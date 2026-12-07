@@ -1,0 +1,50 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>15 Graph Representation</title>
+<meta name="render-size" content="1752x900">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>.legend { height: auto; } #area-g .region-sidebar { width: 270px; } #area-g .dv-kv { gap: 1px 8px; } #area-g .panel { margin: 5px 6px; } #area-g .dv-example { max-width: 150px; }</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 15 · Graph Representation',
+  title: 'Connections between any Tiers',
+  sub: 'Example dataset: creature evolutions. Any node can connect to any other, forward, backward or sideways, and every connection carries typed <b>Qualities</b>. The words and fields come from the <b>Graph schema</b>.',
+  areas: [{ id: 'g', editor: 'dataviz', rect: [0, 0, 1, 1], toolbar: false, override: { menus: ['View', 'Data', 'Operation'] } }],
+  after(api) {
+    const a = api.area('g');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    DataViz.create({ header: hdr, main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { preset: 'creatures', rep: 'graph', reduced: false });
+  },
+  callouts: [
+    { sel: '#area-g .dv-example', at: 'b', dy: 8, label: 'Example', desc: 'One list of examples for the whole Data Visualizer.' },
+    { sel: '#area-g .dv-repsw', at: 'b', dy: 8, label: 'Representation menu', desc: 'Cards, Table, Graph, Matrix, Tree, Code: one menu for all.' },
+    { sel: '#area-g .dv-ghdr .dv-seg', at: 'b', dy: 8, label: 'Designer / Player view', desc: 'The Player view enforces Requirements.' },
+    { sel: '#area-g .eg-band:nth-child(2) span', at: 'r', dx: 14, label: 'Tier', desc: 'From the schema’s tier field (here: stage).' },
+    { sel: '#area-g .eg-lbl[data-rid="e8"]', at: 'r', dx: 14, label: 'Forward', desc: 'Grey; the schema calls it “evolve”.' },
+    { sel: '#area-g .eg-lbl[data-rid="e3"]', at: 'l', dx: -14, label: 'Two-way', desc: 'One record; per-way Qualities differ each way.' },
+    { sel: '#area-g .eg-lbl[data-rid="e7"]', at: 'r', dx: 12, label: 'Sideways', desc: 'Purple dashed; here “shift”.' },
+    { sel: '#area-g .eg-lbl[data-rid="e23"]', at: 'l', dx: -14, label: 'Backward, skipping Tiers', desc: 'Teal; routed through the gaps.' },
+    { sel: '#area-g .eg-lbl[data-rid="e22"]', at: 'r', dx: 12, label: 'opacity + dots encodings', desc: 'A 5 % chance draws faint; secret draws dotted.' },
+    { sel: '#area-g .eg-lbl[data-rid="e16"]', at: 'b', dy: 12, label: 'dash encoding', desc: 'A non-default “lasts” draws dash-dot.' },
+    { sel: '#area-g .eg-lbl[data-rid="e10"]', at: 'r', dx: 12, label: 'Requirement', desc: 'Needs Ashwing in the owned Set.' },
+    { sel: '#area-g path[data-rid="e10"][data-req="ashwing"]', at: 'c', label: 'Requirement line', desc: 'Dotted amber from the node that must be reached.' },
+    { sel: '#area-g .eg-node[data-id="sprig"] .eg-owned', at: 'r', dx: 14, label: 'Progress', desc: 'Stored in the data as the Set owned; double-click adds or discards.' },
+    { sel: '#area-g .dv-side .panel:nth-child(2) .dv-kv', at: 'tr', dx: -16, dy: 6, label: 'Schema summary', desc: 'Which fields the engine reads, and how.' },
+    { sel: '#area-g .eg-legendbar .eg-legend > span:nth-child(5)', at: 't', dy: -12, label: 'Generated legend', desc: 'Built from the schema’s Quality encodings.' },
+    { sel: '#area-g .dv-pos', at: 'l', dx: -18, label: 'Operation timeline', desc: 'Graph edits are Operations: undo, Replay and Code echo work here too.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

@@ -1,0 +1,363 @@
+# Blender-like GUI Framework — Architecture Plan
+
+Status: draft v0.1 (2026-12-05). Implementation: milestones 1 and 2 built, and the Tauri 2 window added (2026-12-06); see §11.
+
+## 1. Goals
+
+- A **desktop app framework** whose window is tiled into **areas**, the way Blender's is.
+  Any area can host any **editor**, and the user reshapes the layout freely.
+- **Editors and tools are plugins.** Built-in editors use the same plugin API as third-party ones.
+- **Both a library and a host app**: a reusable core that other apps can embed, plus a reference host app built on it.
+- **Cross-platform**: Windows first, then macOS and Linux.
+- **The user controls the layout.** The v1 priorities:
+  1. Split, join and resize areas, and switch the editor shown in any area.
+  2. Saved **workspaces**: named layouts shown as tabs, restored on launch.
+- Later: themes, rebindable keymaps, UI scale, multiple windows.
+
+### Non-goals for v1
+- A theme editor and a keymap editor. Design tokens and the command system go in from day one so both can be added later without rewrites.
+- Sandboxing untrusted plugins. The API is shaped so a sandbox can be added later (see §6.4).
+- Floating or overlapping panels. Areas always tile the window, as in Blender.
+
+### 1.1 Generality review (applies to every feature)
+
+Prefer one general feature to several special ones. Whenever a feature is designed, built or changed, and before it is called done, check it against this list:
+
+1. **Too specialized?** Is it tied to one domain, one data shape or one editor (creatures, courses, a single collection kind)? If a word, a field name or a rule could become a setting or part of a schema, make it one. Keep the original case as a **preset** or example.
+2. **Overlapping?** Do two or more features do the same job under different names, UI or code paths (two kinds of badge, two detection rules, two view switchers)? Merge them into one concept with options.
+3. **Is the merge real?** Merge only if the result is simpler to explain than the separate features. If it needs a pile of modes or flags, or users think of the two as different things, keep them apart and write down why.
+4. **Record it.** In the feature's design doc, note what was generalized or merged, or why it stays separate. Keep [GLOSSARY.md](../GLOSSARY.md) to one term per concept, and flag aliases.
+5. **Report it.** When presenting the work, say what was checked and what changed, or that nothing was found.
+
+Precedent: the creature-evolution graph became the universal **Graph schema** ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)). Creatures, skills, courses and orders are now presets of it.
+
+Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences).
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Desktop shell | **Tauri 2** (Rust host + system webview) | Cross-platform, small binaries and low memory. A Rust side is available for native or heavy work. Plugins can use TypeScript. |
+| UI language | **TypeScript** | The plugin author's language. |
+| Shell UI | **SolidJS** (fine-grained reactivity) | Dragging to resize re-renders every frame, and Solid updates only the affected nodes. Plugins do *not* have to use Solid (see §6.2). |
+| Build | **Vite** + **npm workspaces** monorepo | Fast hot reload. Each package builds on its own. (The plan said pnpm; npm workspaces are used because pnpm is not installed here. Switching later is mechanical.) |
+| Tests | **Vitest** (with fast-check for property tests), **Playwright** for end-to-end tests | The layout engine is pure logic and should be tested heavily. |
+| Rendering inside editors | DOM, Canvas 2D, WebGL/WebGPU | The editor chooses. |
+
+**Alternative considered: Electron.** It bundles Chromium, so rendering is the same on every OS. The cost is about 100 MB more per install and higher memory use.
+Tauri uses WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux, so some rendering differences will need testing (§9).
+The core packages contain nothing specific to Tauri. Switching shells later would mean replacing only `apps/desktop` and a small platform adapter.
+
+---
+
+## 3. Core concepts (vocabulary)
+
+The terms are defined in [GLOSSARY.md](../GLOSSARY.md), and labelled mockups are in [DESIGN.md](DESIGN.md).
+
+```
+App
+└── Window (one OS window; v1 has one) ── shows the active Workspace
+    ├── Workspace "Layout"   ─┐
+    ├── Workspace "Editing"   ├─ each owns one Layout
+    └── Workspace "Debug"    ─┘
+          Layout
+          ├── Area ── Editor (+ remembered state for other editor types)
+          │            └── Regions: header | toolbar | main | sidebar | footer
+          ├── Area ...
+          └── shared Vertices / Edges (runs of collinear edges = Dividers)
+```
+
+The most important architectural rule follows Blender's split between data-blocks and spaces:
+**editors are views, and data lives outside them.** Closing an area must never lose user data.
+Two areas showing the same data stay in sync through the shared model, not by talking to each other.
+
+---
+
+## 4. Layout engine (`packages/layout-core`)
+
+This package is pure TypeScript with no DOM. It is the heart of the "Blender feel", so it gets the most tests.
+
+### 4.1 Data model: shared vertices, not a binary tree
+
+Most docking libraries store a binary split tree. Blender instead stores **vertices, edges and areas**, and each area references four shared vertices.
+This plan uses Blender's model because:
+
+- **Join** works between *any* two areas that share a full edge, even when they would not be siblings in a split tree.
+- **Dragging an edge** moves every connected, collinear edge segment together, the way Blender does. A long divider spanning several areas moves as one.
+- **No gaps by construction.** Neighbouring areas share vertex objects, so they always round to the same pixel.
+
+```ts
+type VertId = string; type AreaId = string;
+
+interface Vert { id: VertId; x: number; y: number }      // normalized 0..1 of window size; y grows downwards
+interface Area {
+  id: AreaId;
+  v1: VertId; v2: VertId; v3: VertId; v4: VertId;          // bottom-left, top-left, top-right, bottom-right
+  editor: { type: string; state: unknown; key: string };   // active editor + its serialized state; key = the live instance
+  editorHistory: Record<string, unknown>;                  // remembered state per editor type (Blender's spacedata list)
+  regions: RegionLayoutState;                              // which regions are shown, and their sizes
+}
+interface Layout {
+  version: number; verts: Record<VertId, Vert>; areas: Record<AreaId, Area>;
+  maximized?: { area: AreaId; saved: Layout };            // while one Area is maximized: the layout to go back to
+}
+// Edges are derived from the areas, not stored.
+// editor.key follows the editor, not the Area: Swap and Maximize move the key, so the shell moves the editor's
+// elements instead of re-creating them (§5.2). Switching the editor type makes a new key.
+```
+
+### 4.2 Operations (all pure: `(layout, args) → layout | Error`)
+
+| Operation | Behaviour |
+|---|---|
+| `splitArea(area, axis, factor)` | Adds two vertices and a new area. The new area starts with a copy of the editor. |
+| `joinAreas(keep, remove)` | Allowed only when the two areas share one *full* edge. `keep` grows to cover `remove`. Leftover vertices are cleaned up. |
+| `moveEdge(edge, delta)` | Selects every connected, collinear edge, moves them together, and clamps so no area goes below its minimum size. |
+| `swapAreas(a, b)` | Swaps the editors and their state. The geometry stays the same. |
+| `maximizeArea(a)` / `restore` | Toggles a temporary one-area layout. The original layout is kept and restored afterwards. |
+| `resolveWindowResize(layout, px, min)` | Positions are normalized, so they scale by themselves. Enforces each Area's own minimum pixel size by pushing lines forwards, then backwards. If a chain of minimums is longer than the window, every minimum on that axis is scaled down by the same factor. |
+| `validate(layout)` | Checks the invariants: the areas exactly tile the window, every edge is shared or on the window border, and no area is degenerate. |
+
+**Invariant tests:** fast-check generates random sequences of split, join, move and resize operations.
+After every step, `validate()` must pass and serializing then deserializing the layout must reproduce it exactly.
+
+Implementation notes (packages/layout-core):
+- Operations return `Layout | LayoutError` and never mutate their input (the property test checks this too).
+- A split snaps to a vertex already on the edge it crosses, and `moveEdge` merges vertices that land on the same place (Blender's "remove doubles"). Both keep lines connected, so a divider that lines up with another becomes one Divider.
+- Split, join, move and swap are refused while an Area is maximized; restore first.
+- Minimum sizes come in through one rule (`MinSize`, a value or a function of the Area), used by split, `moveEdge` and `resolveWindowResize` alike.
+
+### 4.3 Coordinates
+- Vertex positions are stored **normalized (0..1)** so a layout survives any window size.
+- They are converted to pixels at render time with one rounding function. Shared vertices therefore produce identical pixel edges.
+- Minimum sizes come from the editor in pixels, such as the header height. The resolver enforces them when the window resizes.
+
+---
+
+## 5. Shell UI (`packages/shell`)
+
+The shell draws the layout and turns mouse gestures into layout-core operations.
+
+### 5.1 Interactions (v1)
+| Gesture | Result |
+|---|---|
+| Drag an edge between areas | Resize. The cursor changes, and dragging snaps to sensible values with an optional modifier key. |
+| Drag from an area **corner** inward | Split. A live preview line shows the split, and the drag direction chooses vertical or horizontal. |
+| Drag from an area corner **into a neighbour** | Join. An arrow overlay marks the area that will be removed. Esc or right-click cancels. |
+| Right-click an edge | Context menu: Vertical Split, Horizontal Split, Join Areas, Swap Areas. |
+| Editor-type dropdown in the area header | Switches the editor. The previous editor's state goes into `editorHistory`. |
+| `Ctrl+Space` | Maximize or restore the area. |
+| Workspace tabs in the top bar | Switch, add, duplicate, rename, reorder and delete workspaces. |
+
+All of these go through the **command system** (§7.1), so shortcuts and menus are added as data, not as hard-coded handlers.
+
+### 5.2 Rendering
+- Each area is an absolutely positioned container. Edges and corner zones are thin hit-target overlays.
+- During a drag, only the affected areas' CSS rects change. Editors receive a `resize` notification **once per animation frame**, debounced.
+- Each editor mounts into its own container element. Moving or swapping an area moves that element; it is not re-created.
+
+---
+
+## 6. Plugin & editor system (`packages/plugin-api`)
+
+### 6.1 Plugin manifest
+```jsonc
+// plugins/text-editor/plugin.json
+{
+  "id": "core.text-editor",
+  "name": "Text Editor",
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",               // compatible host plugin-API range
+  "main": "dist/index.js",              // frontend ES module
+  "backend": null,                      // optional: Rust plugin or sidecar (later phase)
+  "permissions": ["fs:read-user-docs"], // checked by the host; every native access goes through the host API
+  "contributes": {
+    "editors":  [{ "id": "text", "title": "Text Editor", "icon": "icons/text.svg" }],
+    "commands": [{ "id": "text.save", "title": "Save" }],
+    "keymap":   [{ "command": "text.save", "key": "Ctrl+S", "when": "editor == text" }],
+    "menus":    { "area.header": [{ "command": "text.save" }] },
+    "settings": { "text.fontSize": { "type": "number", "default": 13 } }
+  }
+}
+```
+Plugins declare their contributions statically in the manifest. The host can then show menus and editor lists **without running plugin code**, and loads each plugin's code only when it is first needed.
+
+### 6.2 Editor contract (framework-agnostic)
+```ts
+export interface EditorType<S = unknown> {
+  id: string;
+  regions?: RegionSpec[];                       // header, toolbar, sidebar, footer…
+  minSize?: { w: number; h: number };
+  create(ctx: EditorContext, initialState?: S): EditorInstance<S>;
+}
+
+export interface EditorInstance<S = unknown> {
+  mount(regions: Record<RegionId, HTMLElement>): void;  // render with React, Solid, Svelte, vanilla, canvas…
+  resize?(size: { w: number; h: number }): void;
+  activate?(): void; deactivate?(): void;               // area focus changes
+  getState(): S;                                         // serializable; saved with the workspace
+  dispose(): void;
+}
+
+export interface EditorContext {
+  commands: CommandService; settings: SettingsService;
+  data: DataService;        // shared documents/model (§3)
+  notify: NotifyService;    // transient messages in the standard place (§7.5)
+  motion: MotionKit;        // shared effects; reduced motion handled for you (§7.6)
+  area: { id: string; setTitle(t: string): void };
+  host: HostApi;            // fs, dialogs, clipboard; gated by permissions
+}
+```
+Built so far (packages/plugin-api, API 0.2.0): `commands`, `notify`, `area`, `data`, `properties` and `menu`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label. `settings`, `motion` and `host` come with the rest of milestone 3.
+
+- `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
+- A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data.
+- `properties.mount(el, target)` draws those Panels, so the Properties editor and any Sidebar show the same Fields. The target is `'selection'` (the active Item), `'document'`, a fixed `{ doc, item }` (a pinned view), or `{ doc, selection: true }` (one Document's Selection, for an editor's own Sidebar). A Field without a `path` shows a computed `value`, read-only.
+- `menu.open(anchor, items)` opens the host's standard popup menu. `area.id` follows the editor when its Area is swapped. The host reads `getState()` before every layout change, so editors never push their state.
+Because the contract is only "here is a DOM element", plugin authors are free to use any UI library.
+
+### 6.3 Lifecycle
+discover (read manifests) → validate (schema and `apiVersion`) → register contributions → **lazy activate** on first use → `create`/`mount` per area → `dispose` → deactivate on unload.
+
+**Error isolation:** each editor mounts inside an error boundary. If an editor throws, it becomes a *failed editor*: its area shows the error with "Reload editor" and "Show details", and the app keeps running.
+
+### 6.4 Trust & sandboxing
+- **v1:** plugins run in the main webview, with no separate sandbox, so they must be trusted (the same model as Blender add-ons or Obsidian plugins).
+  Native access is still limited to the host API, which uses Tauri capabilities and checks each plugin's declared `permissions`.
+- **Later:** the host API is **async and message-shaped from day one**, with serializable arguments.
+  Untrusted plugins can then move into iframes or Web Workers without changing the API.
+
+### 6.5 Dogfooding
+Every built-in editor ships as a plugin in `plugins/`. If a built-in editor needs a private hook, the public API is missing something.
+
+---
+
+## 7. Core services (`packages/core`)
+
+### 7.1 Command system
+- A registry of `{ id, title, run(ctx, args), when?: ContextExpr }`.
+- Menus, buttons, keymaps and a **command search** (like Blender's F3) all invoke commands by id.
+- `when` clauses such as `editor == text && area.focused` drive context-aware enabling and keymaps.
+
+### 7.2 Undo
+- A global undo stack of **Undo steps** (`{ label, undo, redo }`). Layout changes and data changes both push steps.
+- Layout undo is cheap because layouts are immutable snapshots. Editors push their own data transactions through `DataService`.
+
+### 7.3 Settings & persistence
+- A layered settings store with two layers: defaults from manifests, then the user's **Preferences**. Preferences are the same in every Workspace.
+- There is **no per-workspace settings layer**. Anything that varies by Workspace or by Area is **Editor state** (saved with each Area) or Workspace data (its name and Layout). If a real per-workspace preference turns up later, it becomes an explicit, named Workspace property, not a general override layer. This keeps one rule per kind of setting ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 9).
+- Storage is JSON in the OS app-data folder, written through a `PlatformAdapter` that wraps Tauri's fs and path APIs. This keeps the core free of Tauri.
+- Files: `userprefs.json`, `workspaces/*.json`, `plugins.json` (which plugins are enabled).
+- Every persisted file has a **schema version** and a **migration** chain from day one.
+
+### 7.4 Theming (groundwork only in v1)
+- All shell styling uses **CSS custom properties** (design tokens), for example `--area-bg`, `--header-height` and `--edge-hover`.
+- Plugins are told to use the tokens. A theme is then just a JSON file of token values, and a later theme editor only has to edit those values.
+
+### 7.5 Notify
+- `notify(message, { kind: 'info' | 'error', areaId? })` shows a **Notification**: a short message that fades out after about 3 s. Editors never draw their own.
+- **Standard place:** the bottom centre of the Area's Main region when `areaId` is given (feedback about something the user just did there), otherwise the Status bar. At most three are stacked; older ones are dropped.
+- Error Notifications use `role="alert"`, others `role="status"`, so screen readers announce them. Messages are plain text plus `<b>` for emphasis; no buttons (anything that needs a decision is a dialog or a panel, not a Notification).
+- An editor hosted inside another (the Graph Representation inside the Data Visualizer) uses its host's `notify`, so the message lands in the same place whichever Representation is showing.
+
+### 7.6 Motion kit
+- An optional module of shared effects, exported to plugins: `enter`, `exit`, `move` (FLIP), `pop`, `pulse`, `flash`, `ring`, `shake`, `drawIn` (line draw), plus the two standard easing curves (*settle* and *overshoot*).
+- A kit is bound to the editor's duration function, so the Area's **Speed** scales every effect. Speed is Editor state, one value per Area (¼× to 4×): the editor's speed control, the Step bar and any hosted Representation share it. It is a working choice, so it is not a Preference.
+- **Reduced motion is handled once, in the kit, for every editor.** It follows the **Reduced motion** Preference, which defaults to the OS setting. An editor may show a shortcut button for it; the button sets the Preference, so every Area follows, and editors redraw when it changes. When on: nothing moves, scales or draws in; feedback that relies on movement (shake) becomes a colour ring; flashes keep their colour only.
+- Editors may still write bespoke animations (the Data Visualizer's drill-in flight), using the kit's easing curves and duration.
+- Prototype: [`prototypes/shared/motion.js`](../prototypes/shared/motion.js), used by both the Data Visualizer and the Graph Representation.
+
+### 7.7 Step-through engine
+- **An optional module, like the Motion kit, not a field of `EditorContext`.** Only editors that animate algorithms need it. It is promoted to a core service if a second, unrelated editor (a node-graph evaluator, a shader debugger) needs it ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 15).
+- **Algorithms are entries in one list.** Each is `{ id, label, group, fits(target), needs?(target), *run(target, input) }`, where `group` is `sort`, `search`, `traverse` or `timeline`. `run` is a generator: it yields steps and returns a summary. It never sleeps, draws or touches the DOM, so it can also be run to the end instantly or stopped at step *n* (a frozen frame).
+- **A step** is `{ caption, marks: [{ ids, tone }], act?, weight? }`. `act` is the change the step makes (a swap). Tones are shared words (`cmp`, `ok`, `cur`, `out`, `found`, `reach`, `blocked`); each editor decides how a tone looks.
+- **A target** is a small adapter the editor builds over its own data: a *sequence* (length, value, compare, swap), a *graph* (start, moves from a node, whether a connection is open) or a *timeline* (length, label, go to entry).
+- **Replay is a Step-through of the Operation timeline.** Any editor with undo history can offer it by building a timeline target, and it gets the same Step bar controls for free. Any editor that can build one gets every algorithm that fits, with no algorithm code of its own.
+- **The player** (one per editor, made from the module) owns pacing, the caption, the speed button (which edits the Area's one Speed), pause, single steps, Finish and Stop, all in one **Step bar** at the bottom centre of the Area's Main region. Keys: Space pauses, → steps once, Esc stops. Stop undoes the run's changes; a finished sort is one Operation on the timeline. Notifications move up while the Step bar is showing.
+- `fits` decides whether an algorithm is listed for a target at all; `needs` is a precondition the user can fix (binary search needs a sorted list), reported as an error Notification instead of running.
+- An editor hosted inside another uses its host's player, so only one Step-through runs per Area.
+- Prototype: [`prototypes/shared/steps.js`](../prototypes/shared/steps.js) (insertion, selection and bubble sort; linear and binary search; breadth-first and depth-first traversal; Replay), used by the Data Visualizer's one **Step through** panel, which lists what the Representation on screen offers for the Selection (sorts and searches in Cards, traversals in the Graph).
+
+---
+
+## 8. Workspaces (v1 feature)
+
+- A **workspace** is `{ id, name, layout, activeAreaId }`. Per-Area values live in each Area's Editor state inside `layout`; there are no per-workspace setting overrides (§7.3).
+- The top bar shows tabs. Workspaces can be added (from a template or by duplicating the current one), renamed, reordered and deleted.
+- **Startup state:** the last session is restored automatically. The user can also save the current set of workspaces as their **default**, the way Blender saves a startup file. "Load Factory Settings" resets everything.
+- **Import/export** a single workspace as JSON, so users can share layouts.
+- **Missing plugins:** if a saved area references an editor type that is not installed, the area shows a placeholder naming the missing plugin. Its saved state is kept untouched and is never discarded.
+
+---
+
+## 9. Cross-platform notes
+
+- **Windows first:** WebView2, with installers built by `tauri build` (MSI or NSIS). Check behaviour at high DPI and with display scaling above 100%.
+- **macOS:** WKWebView. Expect differences in cmd/ctrl keys, the menu bar and trackpad gestures. The keymap layer maps `Mod` to Ctrl or Cmd.
+- **Linux:** WebKitGTK is the slowest and most inconsistent of the three. Test canvas and WebGL performance early.
+- CI runs on all three operating systems from Phase 5 onward, using GitHub Actions with Tauri's action.
+- **Multiple windows** (later phase): each Tauri window is a separate JS context. Shared state must therefore live in a single authority, either the main window or the Rust side, and other windows receive it through events. This is a further reason to keep data out of editors.
+
+---
+
+## 10. Repository layout
+
+```
+BlenderlikeGUI/
+├── packages/
+│   ├── layout-core/     # pure layout geometry + ops + validation (no DOM)
+│   ├── core/            # commands, settings, undo, persistence, data, notify, motion kit
+│   ├── plugin-api/      # public, versioned TS types (published to npm for plugin authors)
+│   ├── shell/           # SolidJS rendering of areas, gestures, top bar, menus
+│   └── platform-tauri/  # PlatformAdapter implementation for Tauri
+├── apps/
+│   └── desktop/         # reference host app (Vite + Tauri; src-tauri/ Rust)
+├── plugins/             # built-in editors, written against plugin-api only
+│   ├── data-visualizer/ # built (DV2): animated collections editor (docs/DATA-VISUALIZER.md)
+│   ├── text-editor/
+│   ├── properties/      # built: the Properties editor (target menu, pin)
+│   ├── outliner/
+│   ├── canvas-demo/     # WebGL/canvas performance canary
+│   └── demo-editors/    # built now: Text, Canvas Demo, Info and Crash Test, for exercising the shell
+├── prototypes/          # throwaway prototypes that answer design questions (shared/ = motion kit, Notify, Step-through engine)
+└── docs/
+```
+Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and supply their own `PlatformAdapter`.
+
+---
+
+## 11. Milestones
+
+| Phase | Deliverable | Done when |
+|---|---|---|
+| **0. Scaffold** | pnpm monorepo, Vite, Tauri 2 window on Windows, lint, typecheck, Vitest, CI | An empty window opens from `pnpm dev`, and CI is green. |
+| **1. Layout core** | Data model, split, join, moveEdge, swap, maximize, resize resolver, validate, serialize | Property tests pass over thousands of random operation sequences. |
+| **2. Shell** | Areas drawn on screen, edge drag, corner split and join gestures with previews, edge context menu, editor-type dropdown with placeholder editors | Every layout operation can be done with the mouse, and the result matches Blender's feel. |
+| **3. Editor API v0** | Plugin manifest, registry, editor lifecycle, per-area state and `editorHistory`, command registry, error boundaries, 2–3 built-in editors as plugins | Built-in editors use only `plugin-api`. One crashing editor does not take down the app. |
+| **4. Workspaces** | Workspace tabs, persistence with migrations, startup and default files, import/export, missing-plugin placeholders | Closing and reopening the app restores everything exactly. |
+| **5. External plugins** | Plugin folder discovery, enable/disable UI, permissions, dev-mode hot reload, `plugin-api` published | A plugin written outside the repo installs and runs. |
+| **6. Customization II** | Theme tokens and theme files, keymap editor, UI scale, command search | Users can restyle the app and rebind keys without editing code. |
+| **7. Platforms & windows** | macOS and Linux builds, drag an area into a new window | The app runs on all three operating systems, and multiple windows share state. |
+
+**Progress (2026-12-06):**
+- **0. Scaffold:** npm workspaces, Vite dev server (`npm run dev`, the `desktop` entry in `.claude/launch.json`), strict TypeScript (`npm run typecheck`), Vitest (`npm test`), and the Tauri 2 window: `npm run tauri:dev` opens it on Windows, `npm run tauri:build` makes an NSIS installer. The Tauri app lives in `apps/desktop/src-tauri` (generated by `tauri init`, identifier `dev.blgui.desktop`, a strict CSP, only `core:default` permissions). Not yet: lint, CI.
+- **1. Layout core:** done. 40 tests, including property tests over 2,000 random sequences of up to 80 operations each.
+- **2. Shell:** done in the browser. Edge drag with live preview (Ctrl snaps to 5%), corner split and join with overlays, the edge context menu (interactive Vertical/Horizontal Split, Join keeping either side, Swap), the Editor-type menu with Remembered state, Maximize (button and Ctrl+Space), layout Undo/Redo, Notifications in the Area or Status bar, failed editors with Reload, Placeholders for missing editor types. Everything runs through Commands and the Keymap in `packages/core`.
+- **3. Editor API v0:** started. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The default layout is the "Data" template; `?layout=shapes` gives the Shapes one. Not yet: manifests, the registry, lazy activation, settings.
+
+The **Data Visualizer** editor runs as a separate track (DV1–DV6) alongside phases 3–5. See [DATA-VISUALIZER.md](DATA-VISUALIZER.md).
+
+Phases 1 and 2 carry the most risk, so a throwaway prototype of the corner split/join gesture is worth building early to confirm it feels right.
+
+---
+
+## 12. Open questions
+
+1. **What will the first real editors be?** For example code or text, node graphs, 3D viewports or data tables.
+   The answer decides how heavy `DataService` needs to be, from a simple key-value store to a full document model with change events.
+2. **Plugin backends:** will plugins need native code, such as file processing or hardware access?
+   If yes, choose between Rust plugins loaded as dynamic libraries, which are fast but fragile across ABI versions, and **sidecar processes** that talk over IPC, which are safer and can be written in any language.
+3. **Distribution of third-party plugins:** a manual folder drop for v1, or a plugin registry later?
+4. **Licensing** of the core library if others will embed it, for example MIT or Apache-2.0.

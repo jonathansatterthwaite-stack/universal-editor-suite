@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+.vite/
+target/
+apps/desktop/src-tauri/gen/schemas/
+.claude/settings.local.json

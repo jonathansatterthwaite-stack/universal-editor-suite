@@ -1,0 +1,55 @@
+/**
+ * Reference host app: the shell, the Data Visualizer, Properties and the demo editors.
+ * Until Workspaces arrive (milestone 4), `?layout=shapes` picks the Shapes layout instead of the Data one.
+ */
+import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@blgui/layout-core';
+import { mountShell } from '@blgui/shell';
+import { demoDocumentKinds, demoEditors, sampleScene } from '@blgui/demo-editors';
+import { propertiesEditor } from '@blgui/properties';
+import { dataKind, dataVisualizer } from '@blgui/data-visualizer';
+
+type Step = (l: Layout) => ReturnType<typeof splitArea>;
+
+/** Layouts are built from ordinary operations, so they are valid by construction. */
+function build(first: string, steps: Step[]): Layout {
+  let l = createLayout({ type: first });
+  for (const s of steps) {
+    const r = s(l);
+    if (isError(r)) throw r;
+    l = r;
+  }
+  return l;
+}
+
+const LAYOUTS: Record<string, () => Layout> = {
+  /** The "Data" Workspace template (DATA-VISUALIZER.md §2): the Data Visualizer, Properties, and a second Document. */
+  data: () =>
+    build('data-visualizer', [
+      l => splitArea(l, 'a1', 'vertical', 0.74), // a1 Data Visualizer | a2 right column
+      l => splitArea(l, 'a2', 'horizontal', 0.62), // a2 Properties | a3 Shapes
+      l => switchEditor(l, 'a2', 'properties'),
+      l => switchEditor(l, 'a3', 'shapes'),
+    ]),
+  shapes: () =>
+    build('text', [
+      l => splitArea(l, 'a1', 'vertical', 0.7),
+      l => splitArea(l, 'a1', 'horizontal', 0.72),
+      l => splitArea(l, 'a2', 'horizontal', 0.6),
+      l => switchEditor(l, 'a1', 'shapes'),
+      l => switchEditor(l, 'a2', 'properties'),
+      l => switchEditor(l, 'a4', 'properties'),
+      l => setEditorState(l, 'a4', { target: 'document' }),
+    ]),
+};
+
+const which = new URLSearchParams(location.search).get('layout') ?? 'data';
+const shell = mountShell(document.getElementById('app')!, {
+  editors: [dataVisualizer, propertiesEditor, ...demoEditors],
+  documentKinds: [dataKind, ...demoDocumentKinds],
+  documents: [{ id: 'scene', kind: 'scene', name: 'Scene', data: sampleScene() }],
+  layout: (LAYOUTS[which] ?? LAYOUTS.data!)(),
+  title: 'Blender-like GUI',
+});
+
+// For poking at the shell from the dev tools console.
+(window as unknown as { shell: typeof shell }).shell = shell;

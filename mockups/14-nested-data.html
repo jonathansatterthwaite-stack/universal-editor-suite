@@ -1,0 +1,56 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>14 Nested data</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<style>#area-viz .region-sidebar { width: 286px; } #area-viz .dv-kv { gap: 1px 8px; } #area-viz .panel { margin: 5px 6px; } #area-viz .dv-help { display: none; } #area-viz .dv-detect { display: none; }</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 14 · Data Visualizer',
+  title: 'Nested data',
+  sub: 'Any Item can hold a <b>Collection</b> or <b>Record</b>, to any depth. Here <code>party[1].moves</code> is caught mid <b>Drill-in</b>: its items fly out of their parent into a Card of their own.',
+  areas: [{ id: 'viz', editor: 'dataviz', rect: [0, 0, 1, 1] }],
+  after(api) {
+    const a = api.area('viz');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { reduced: false, vars: [
+      { name: 'party', kind: 'list', area: 'a', values: [
+        { $record: 'Creature', name: 'Sprig', level: 12, moves: ['Tackle', 'Leafage'], stats: { hp: 45, atk: 49 } },
+        { $record: 'Creature', name: 'Emberkit', level: 9, moves: ['Scratch', 'Ember', 'Growl'], stats: { hp: 39, atk: 52 } }] },
+      { name: 'bag', kind: 'dict', area: 'b', values: [['potion', 3], ['moon-dew', 1], ['badges', { $set: ['leaf', 'stone'] }]] },
+      { name: 'spawn', kind: 'tuple', area: 'd', values: ['meadow', { $tuple: [12, 40] }] },
+    ] });
+    viz.quiet(v => {
+      v.op('party[0].moves', 'append', { value: 'Vine Whip' });
+      v.toggle('party[1].stats');
+    });
+    viz.pin('party[1].moves');
+    viz.freeze(0.32);
+    viz.select('party[0].moves', 2);
+  },
+  callouts: [
+    { sel: '#area-viz .k-list > .dv-body .dv-nest.k-record .dv-nest-h .dv-type', at: 'r', dx: 14, label: 'Nested Record', desc: 'A Creature inside a list, drawn inside its slot.' },
+    { sel: '#area-viz .dv-nest.k-record .dv-f', at: 'l', dx: -14, label: 'Fields', desc: 'Fixed and named; adding one is Rejected.' },
+    { sel: '#area-viz .dv-nest.k-record .dv-nest.k-list .dv-nest-h .dv-len', at: 'r', dx: 12, label: 'Nested list', desc: 'A list in a Record in a list: three levels deep.' },
+    { sel: '#area-viz .dv-nest.k-record .dv-nest.k-list .dv-cell.sel', at: 'b', dy: 12, label: 'Selected nested item', desc: 'Operations act on its own Collection.' },
+    { sel: '#area-viz .dv-side .panel:nth-child(1) .dv-kv dd', at: 'r', dx: -14, label: 'Path', desc: 'How to reach it in the Notation: party[0].moves[2].' },
+    { sel: '#area-viz .dv-code', at: 'tr', dx: -14, dy: 2, label: 'Code echo with Path', desc: 'Operations on nested values echo their full Path.' },
+    { sel: '#area-viz .dv-nest.k-dict .dv-tog', at: 'l', dx: -12, label: 'Collapse', desc: 'Folds a Nested value into a Summary chip.' },
+    { sel: '#area-viz .dv-sum:not(.pinned)', at: 'r', dx: 14, label: 'Summary chip', desc: 'Type and size only; click to expand in place.' },
+    { sel: '#area-viz .dv-sum.pinned', at: 'r', dx: 14, label: 'Opened elsewhere', desc: 'Now shown in its own Card: same Value, not a copy.' },
+    { sel: '#area-viz .dv-card.pinned .dv-card-h .dv-x', at: 'b', dy: 16, label: 'Drill-in Card', desc: 'Items fly in from the parent; ↑ sends them back.' },
+    { sel: '#area-viz .k-dict .dv-chips', at: 'r', dx: 12, label: 'Set inside a dict', desc: 'A Python set refuses lists: they’re unhashable.' },
+    { sel: '#area-viz .dv-card.k-tuple .dv-nest.k-tuple .dv-nest-h .dv-type', at: 'r', dx: 14, label: 'Tuple inside a tuple', desc: 'Both locked: neither can change in place.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

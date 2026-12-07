@@ -1,0 +1,24 @@
+{
+  "name": "@blgui/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@blgui/data-visualizer": "*",
+    "@blgui/demo-editors": "*",
+    "@blgui/layout-core": "*",
+    "@blgui/properties": "*",
+    "@blgui/shell": "*",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

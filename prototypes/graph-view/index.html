@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Graph Representation · moved</title>
+<script>
+  // The Graph is a Representation of the Data Visualizer now, not an editor of its own.
+  // Old links (?preset=creatures|skills|courses|orders) open the same example there, drawn as a graph.
+  const p = new URLSearchParams(location.search).get('preset') || 'creatures';
+  location.replace(`../data-visualizer/?example=${encodeURIComponent(p === 'blank' ? 'creatures' : p)}&rep=graph`);
+</script>
+</head>
+<body><p>The Graph Representation now lives in the <a href="../data-visualizer/?example=creatures&amp;rep=graph">Data Visualizer</a>.</p></body></html>

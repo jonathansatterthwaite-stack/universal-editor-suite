@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>20 Graph mode</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>#area-viz .region-sidebar { width: 286px; } #area-viz .dv-kv { gap: 1px 8px; } #area-viz .panel { margin: 5px 6px; } #area-viz .dv-example { max-width: 150px; }</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 20 · Data Visualizer',
+  title: 'The same data, as a Graph',
+  sub: 'After <b>Open as Graph</b> the Area switches <b>Representation</b>. The Graph view borrows the editor’s regions, and every gesture is an ordinary <b>Operation</b> on the same Bindings: here a new prerequisite was appended and a course marked completed.',
+  areas: [{ id: 'viz', editor: 'dataviz', rect: [0, 0, 1, 1] }],
+  after(api) {
+    const a = api.area('viz');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { preset: 'courses', reduced: true });
+    viz.openSetup();
+    document.querySelector('#area-viz [data-gs-act="open"]').click();
+    viz.graph.addConnection('math201', 'cs302');
+    viz.graph.toggleProgress('cs201');
+    viz.graph.select('cs301');
+    viz.pinReduced(false);
+  },
+  callouts: [
+    { sel: '#area-viz .dv-repsw', at: 'b', dy: 8, label: 'Representation menu', desc: 'Cards, Table, Graph, Matrix, Tree, Code; the data is shared.' },
+    { sel: '#area-viz [data-gs-edit]', at: 'b', dy: 8, label: 'Schema…', desc: 'Reopens the Graph schema setup with the confirmed choices.' },
+    { sel: '#area-viz .dv-ghdr .dv-seg', at: 'b', dy: 8, label: 'Designer / Progress view', desc: 'Only shown because the schema names a Progress Set.' },
+    { sel: '#area-viz .eg-band:nth-child(1) span', at: 'r', dx: 14, label: 'Tiers from “year”', desc: 'Inferred from the data, named after the field.' },
+    { sel: '#area-viz .eg-node.sel', at: 'r', dx: 14, label: 'Selected course', desc: 'Coloured by “dept”; its prerequisites lead in.' },
+    { sel: '#area-viz .eg-lbl:not(.empty)', at: 'l', dx: -12, label: 'Per-way Qualities on the line', desc: 'grade and term, inferred from the values.' },
+    { sel: '#area-viz .dv-gside .panel:nth-child(2) .panel-h', at: 'r', dx: -30, label: 'Connects to', desc: 'Built from the same records as the Cards.' },
+    { sel: '#area-viz .dv-gside .dv-storedpanel .dv-code', at: 'tr', dx: -14, dy: 2, label: 'Stored as', desc: 'In the data’s own names: courses[…], dept, year.' },
+    { sel: '#area-viz .eg-legendbar .eg-legend > span:nth-child(3)', at: 't', dy: -12, label: 'Generated legend', desc: 'From the inferred schema: forward, backward, sideways…' },
+    { sel: '#area-viz .dv-pos', at: 'l', dx: -18, label: 'Operation timeline', desc: 'Schema saved, prerequisites.append(…), completed.add(…): each can be undone.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

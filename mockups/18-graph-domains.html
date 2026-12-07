@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>18 One engine, many domains</title>
+<meta name="render-size" content="1752x1240">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>
+  .page { align-items: stretch; }
+  .board { width: 1280px; box-sizing: border-box; background: var(--app-bg); border-radius: 8px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    box-shadow: 0 0 0 1px #2c3038, 0 18px 40px rgba(20, 24, 32, .35); }
+  .fr { background: var(--area-bg); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
+  .fr-h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; background: var(--header-bg); font-weight: 600; color: #fff; flex: none; }
+  .fr-h .n { width: 22px; height: 22px; border-radius: 50%; background: var(--callout); color: var(--callout-ink); font-weight: 700; text-align: center; line-height: 22px; font-size: 12px; }
+  .fr-h .sub { color: var(--text-faint); font-weight: 400; font-size: 11px; }
+  .fr-b { position: relative; height: 520px; overflow: hidden; }
+  .fr-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .fr-f { height: 32px; flex: none; border-top: 1px solid #1f2226; background: var(--region-bg); overflow: hidden; }
+  .fr-f .eg-legend { font-size: 10px; gap: 6px; }
+  .legend { height: auto; }
+  .legend code { font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="board" id="board"></div>
+  <aside class="legend">
+    <div class="eyebrow">Mockup 18 · Graph Representation</div>
+    <h1>One engine, any domain</h1>
+    <p class="sub">The same code draws all four. Each dataset carries a <b>Graph schema</b> that names its fields, its <b>Tiers</b>, its <b>Relations</b>, its <b>Qualities</b> and which Binding holds <b>Progress</b>.</p>
+    <ol>
+      <li><span class="n">1</span><div><b>Creature evolutions</b><span class="d">Tier field <code>stage</code>; relations evolve / revert / shift; Progress is the Set <code>owned</code>; chance, lasts, secret and once Qualities.</span></div></li>
+      <li><span class="n">2</span><div><b>RPG skill tree</b><span class="d">Tier field <code>tier</code>, grouped by branch; Progress is the Set <code>learned</code>; exclusive choices drawn dashed; gold-cost badges; a refund link from Tier IV back to Tier I.</span></div></li>
+      <li><span class="n">3</span><div><b>Course prerequisites</b><span class="d">This example has <i>no</i> schema: everything is inferred from the values. Stored as <code>before</code> → <code>after</code>; Tier field <code>year</code>; Progress is the existing Set <code>completed</code>; grade and term (found inside <code>when</code>) become per-way Qualities; concurrent, recommended and waivable become yes/no Qualities.</span></div></li>
+      <li><span class="n">4</span><div><b>Order status (state machine)</b><span class="d">The states are a <i>list</i> of Records keyed by their <code>id</code> field, not a dict. No tier field, so the steps are <i>derived</i> from the transitions. No Progress. Event and guard are per-way Qualities; actor, automatic and timeout are drawn as badges. Returns go back up in teal.</span></div></li>
+    </ol>
+    <div class="foot">Schema reference: docs/GRAPH-REPRESENTATION.md §2 · Prototype: prototypes/data-visualizer</div>
+  </aside>
+</div>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+  const FRAMES = [['creatures', 'Creature evolutions', 'creatures · evolutions'], ['skills', 'RPG skill tree', 'skills · links'], ['courses', 'Course prerequisites', 'courses · prerequisites · inferred schema'], ['orders', 'Order status', 'states · transitions · derived steps']];
+  const board = document.getElementById('board');
+  FRAMES.forEach(([preset, title, sub], i) => {
+    const f = document.createElement('div');
+    f.className = 'fr';
+    f.innerHTML = `<div class="fr-h"><span class="n">${i + 1}</span>${title}<span class="sub">${sub}</span></div><div class="fr-b"><div class="fr-in"></div></div><div class="fr-f"></div>`;
+    board.appendChild(f);
+    const inner = f.querySelector('.fr-in');
+    inner.style.width = '1100px'; inner.style.height = '1100px';
+    GraphView.create({ main: inner, footer: f.querySelector('.fr-f') }, { dataset: DataViz.graphDataset(preset), reduced: true });
+    const cv = inner.querySelector('.eg-canvas'), w = parseFloat(cv.style.width), h = parseFloat(cv.style.height);
+    inner.style.width = w + 'px'; inner.style.height = h + 'px';
+    const box = f.querySelector('.fr-b'), s = Math.min(box.clientWidth / w, box.clientHeight / h);
+    inner.style.transform = `scale(${s})`;
+    inner.style.left = (box.clientWidth - w * s) / 2 + 'px';
+  });
+</script>
+</body></html>

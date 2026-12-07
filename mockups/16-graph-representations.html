@@ -1,0 +1,64 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>16 Same data, other Representations</title>
+<meta name="render-size" content="1752x1140">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>
+  .page { align-items: stretch; }
+  .board { width: 1280px; box-sizing: border-box; background: var(--app-bg); border-radius: 8px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    box-shadow: 0 0 0 1px #2c3038, 0 18px 40px rgba(20, 24, 32, .35); }
+  .fr { background: var(--area-bg); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
+  .fr-h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; background: var(--header-bg); font-weight: 600; color: #fff; flex: none; }
+  .fr-h .n { width: 22px; height: 22px; border-radius: 50%; background: var(--callout); color: var(--callout-ink); font-weight: 700; text-align: center; line-height: 22px; font-size: 12px; }
+  .fr-h .sub { color: var(--text-faint); font-weight: 400; font-size: 11px; }
+  .fr-b { position: relative; height: 500px; }
+  .fr-b::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, var(--area-bg)); pointer-events: none; }
+  .fr .eg-alt, .fr .dv-altview { padding: 10px 14px; }
+  .fr .eg-alt-intro, .fr .dv-alt-intro { font-size: 11.5px; }
+  .fr .dv-tbl { font-size: 11px; }
+  .fr .dv-codeview { font-size: 11px; }
+  .legend { height: auto; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="board" id="board"></div>
+  <aside class="legend">
+    <div class="eyebrow">Mockup 16 · Graph Representation</div>
+    <h1>One dataset, four more views</h1>
+    <p class="sub">The same creatures and connections as mockup 15, picked from the one <b>Representation</b> menu. Switching never changes the data, and each view answers a different question.</p>
+    <ol>
+      <li><span class="n">1</span><div><b>Matrix</b><span class="d">“Is every link present, and which way does it go?” ↓ forward, ↑ backward, ↔ sideways, ⇄ two-way in both mirrored cells; cells far from the diagonal are skips. A good audit view, but a poor storage format: almost every cell is empty.</span></div></li>
+      <li><span class="n">2</span><div><b>Table</b><span class="d">“Edit many links at once.” The generic Table Representation, not a graph feature: one row per record of <code>evolutions</code>, one column per field. It fits any Sequence or Mapping of similar Records, and its edits are ordinary Operations.</span></div></li>
+      <li><span class="n">3</span><div><b>Tree from one creature</b><span class="d">“What can this one become?” Friendly for players, but loops and convergence force repeats (↺), which is why the data isn’t <i>stored</i> as a tree.</span></div></li>
+      <li><span class="n">4</span><div><b>Code</b><span class="d">Every Binding as a literal in the current Notation, plus the Graph schema that says how to read them. This is the recommended storage: creatures keyed by id, a flat list of connections and the owned Set. Relation, Tiers and adjacency are derived.</span></div></li>
+    </ol>
+    <div class="foot">Full reasoning: docs/GRAPH-REPRESENTATION.md · Prototype: prototypes/data-visualizer</div>
+  </aside>
+</div>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+  const FRAMES = [['matrix', 'Matrix', 'adjacency: rows connect to columns'], ['table', 'Table', 'evolutions, one row per record'], ['tree', 'Tree', 'from Emberkit'], ['code', 'Code', 'every Binding and the schema, in Python']];
+  const board = document.getElementById('board');
+  FRAMES.forEach(([rep, title, sub], i) => {
+    const f = document.createElement('div');
+    f.className = 'fr';
+    f.innerHTML = `<div class="fr-h"><span class="n">${i + 1}</span>${title}<span class="sub">${sub}</span></div><div class="fr-b"></div>`;
+    board.appendChild(f);
+    const main = f.querySelector('.fr-b');
+    if (rep === 'table' || rep === 'code') {
+      DataViz.create({ main }, { preset: 'creatures', rep, target: 'evolutions', reduced: true });
+      return;
+    }
+    const g = GraphView.create({ main }, { dataset: DataViz.graphDataset('creatures'), rep, reduced: true });
+    if (rep === 'tree') g.select('emberkit');
+    else g.select(g.edgeId('e10'), 'edge');
+  });
+</script>
+</body></html>

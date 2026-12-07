@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>10 Failed editor and Placeholder</title><link rel="stylesheet" href="mockup.css">
+<style>
+  .fail, .ph { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 22px 26px; }
+  .fail { background: repeating-linear-gradient(135deg, #2a2426 0 12px, #282326 12px 24px); }
+  .fail-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #ffb4b4; }
+  .fail-p, .ph-p { color: var(--text-dim); max-width: 520px; line-height: 1.5; }
+  .trace { font: 11.5px/17px var(--mono); color: #e6a0a0; background: #1b1718; border: 1px solid #4a3034; border-radius: 5px; padding: 8px 10px; white-space: pre; }
+  .btns { display: flex; gap: 8px; }
+  .ph { align-items: center; justify-content: center; text-align: center; background: repeating-linear-gradient(135deg, #25272c 0 12px, #23252a 12px 24px); }
+  .ph-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: #3a3426; color: var(--warn); }
+  .ph b { font-size: 14px; }
+  .ph code { font-family: var(--mono); color: var(--text); }
+  .status-err { color: #ff9a9a; display: flex; align-items: center; gap: 5px; }
+</style></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 10',
+  title: 'When an editor fails or is missing',
+  sub: 'Plugins are isolated per Area. A <b>Failed editor</b> affects only its own Area, and a missing Plugin shows a <b>Placeholder</b> that keeps the Area\'s saved state until the Plugin returns. In both cases the rest of the app keeps running.',
+  areas: [
+    { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
+    { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
+    { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .56] },
+    { id: 'text', editor: 'text', rect: [.18, .56, .5, .44] },
+    { id: 'console', editor: 'console', rect: [.68, .56, .32, .44], btnClass: 'warn', override: { title: 'Node Graph', icon: 'node', menus: [], right: '<span class="hchip">not installed</span>' } },
+  ],
+  status: `<span class="hk"><span class="kbd">LMB</span>Select</span><span class="hk"><span class="kbd">MMB</span>Pan</span>
+    <span class="status-right"><span class="status-err">● 1 editor failed</span><span>board.canvas — saved</span><span>5 plugins</span><span>v0.1.0</span></span>`,
+  after(api) {
+    const i = api.icon;
+    api.area('text').querySelector('.region-main').innerHTML = `<div class="fail">
+      <div class="fail-h">${i('warn', 18)}Text Editor stopped working</div>
+      <div class="fail-p">The <code>core.text-editor</code> plugin threw an error while drawing. Other Areas are unaffected, and your Documents have not changed.</div>
+      <div class="trace" id="trace">TypeError: Cannot read properties of undefined (reading 'lines')
+    at render (core.text-editor/dist/index.js:812:19)
+    at mount  (core.text-editor/dist/index.js:77:5)</div>
+      <div class="btns"><span class="btn primary" id="reload">${i('reload', 13)}Reload editor</span><span class="btn">Show details</span><span class="btn">Change editor…</span></div></div>`;
+    api.area('console').querySelector('.region-main').innerHTML = `<div class="ph" id="ph">
+      <div class="ph-icon">${i('plug', 24)}</div>
+      <b>Node Graph isn't installed</b>
+      <div class="ph-p" id="ph-p">This Area uses an editor from <code>acme.node-graph 1.2.0</code>.<br>Its saved state is kept until the Plugin is back.</div>
+      <div class="btns"><span class="btn primary">${i('search', 13)}Find plugin…</span><span class="btn">Change editor</span></div></div>`;
+  },
+  callouts: [
+    { sel: '#area-text', at: 'tr', dx: -30, dy: 50, box: true, boxPad: 1, label: 'Failed editor', desc: 'Only this Area is replaced by the error view; the rest of the app keeps running.' },
+    { sel: '#trace', at: 'r', dx: 16, label: 'Error details', desc: 'The first lines of the error, with the Plugin\'s id, so it is clear which Plugin to report.' },
+    { sel: '#reload', at: 'b', dy: 8, label: 'Reload editor', desc: 'Creates the Editor again from its last saved Editor state.' },
+    { sel: '.status-err', at: 'l', dx: -14, label: 'Status bar notice', desc: 'Counts failed editors. Click it to jump to them.' },
+    { sel: '#area-console .editor-type-btn', at: 'r', dx: 14, label: 'Missing Editor type', desc: 'The header still names the editor the Area expects, marked in the warning colour.' },
+    { sel: '#ph', at: 'c', dy: -90, label: 'Placeholder', desc: 'Shown when a Workspace uses a Plugin that is not installed or is disabled, for example after importing someone else\'s Workspace.' },
+    { sel: '#ph-p', at: 'r', dx: 14, label: 'State is kept', desc: 'The Area\'s saved state is never thrown away. Installing the Plugin restores the Area as it was.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

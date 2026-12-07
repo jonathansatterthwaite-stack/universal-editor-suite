@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>06 Edge context menu</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 06',
+  title: 'Area options on an Edge',
+  sub: 'Right-clicking an <b>Edge</b> offers the same layout operations as the drag gestures. Use it if you prefer menus, use a trackpad, or need to be precise. Each item is a <b>Command</b>, so each one can also get a <b>Shortcut</b> or be found in Command search.',
+  after(api) {
+    const t = api.rect('text'), ex = Math.round(api.lx(.68)), cy = Math.round(api.ly(.82));
+    api.add(`<div class="ov" id="edge" style="left:${ex - 2}px;top:${t.y}px;width:4px;height:${t.h}px;background:var(--accent);border-radius:2px"></div>`);
+    api.cursor(ex - 2, cy - 2);
+    const i = api.icon;
+    api.add(`<div class="menu" id="em" style="left:${ex + 10}px;top:${cy - 268}px;width:270px">
+      <div class="mh">Area options</div>
+      <div class="mi" id="mi-vs">${i('split')}Vertical Split</div>
+      <div class="mi">${i('splith')}Horizontal Split</div>
+      <div class="sep"></div>
+      <div class="mi hl" id="mi-j1">${i('join')}Join, keep Text Editor</div>
+      <div class="mi" id="mi-j2"><svg class="ic" viewBox="0 0 16 16" width="14" height="14" style="transform:scaleX(-1)">${''}<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 8h6M9 6l2 2-2 2"/></svg>Join, keep Console</div>
+      <div class="mi" id="mi-swap">${i('swap')}Swap Areas</div>
+      <div class="sep"></div>
+      <div class="mi" id="mi-max">${i('max')}Maximize Text Editor<span class="r"><span class="kbd">Ctrl Space</span></span></div>
+    </div>`);
+  },
+  callouts: [
+    { sel: '#edge', at: 'b', dy: -26, label: 'Right-clicked Edge', desc: 'It is highlighted so it is clear which two Areas the menu acts on.' },
+    { sel: '#em', at: 'tl', dx: 2, dy: 2, label: 'Area options menu', desc: 'Built from Commands that plugins can extend through their Manifest.' },
+    { sel: '#mi-vs', at: 'r', dx: -20, label: 'Split', desc: 'Splits the Area under the cursor. A preview appears, just as in the drag gesture.' },
+    { sel: '#mi-j2', at: 'r', dx: -20, label: 'Join, with a choice', desc: 'The menu names which Area stays, which avoids the most common mistake in the drag gesture.' },
+    { sel: '#mi-swap', at: 'r', dx: -20, label: 'Swap', desc: 'Exchanges the two Editors and keeps the Layout the same.' },
+    { sel: '#mi-max .kbd', at: 'l', dx: -16, label: 'Shortcut', desc: 'Shown from the Keymap. Rebinding the Shortcut updates every menu that shows it.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

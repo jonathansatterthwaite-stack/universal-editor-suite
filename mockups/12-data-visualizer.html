@@ -1,0 +1,69 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>12 Data Visualizer</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<style>#area-viz .region-sidebar { width: 296px; } #area-viz .dv-kv { gap: 1px 8px; } #area-viz .panel { margin: 5px 6px; }</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 12 · Plugin core.data-visualizer',
+  title: 'Data Visualizer',
+  sub: 'Each <b>Binding</b> is a <b>Card</b> whose shape shows its rules, and every <b>Operation</b> animates. Caught mid-insert: 42 drops in as later items slide right.',
+  areas: [
+    { id: 'viz', editor: 'dataviz', rect: [0, 0, .78, 1] },
+    { id: 'outliner', editor: 'outliner', rect: [.78, 0, .22, .58], override: { main: () => {
+      const i = window.mockIcon;
+      const rows = [[0, 'chev', 'dataviz', 'Scratch', ''], [1, '', 'props', 'scores', 'list · 7', true], [1, '', 'props', 'ages', 'dict · 4'], [1, '', 'props', 'tags', 'set · 4'], [1, '', 'props', 'point', 'tuple · 2'], [1, '', 'props', 'route', 'LinkedList · 3'], [0, 'chevr', 'file', 'data.json', 'Document']];
+      return `<div class="tree-filter">${i('search', 12)}Filter…</div><div class="tree">${rows.map(([d, tw, ic, name, sub, sel]) =>
+        `<div class="trow${sel ? ' sel' : ''}" style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? i(tw, 10) : ''}</span><span class="ti">${i(ic, 13)}</span>${name}<span style="margin-left:auto;color:var(--text-faint);font-size:11px">${sub}</span></div>`).join('')}</div>`;
+    } } },
+    { id: 'console', editor: 'console', rect: [.78, .58, .22, .42], override: { main: () => `<div class="console"><span class="p">&gt;&gt;&gt;</span> tags.add('teal')
+<span class="p">&gt;&gt;&gt;</span> ages['dee'] = 19
+<span class="p">&gt;&gt;&gt;</span> 'teal' in tags
+True
+<span class="p">&gt;&gt;&gt;</span> point[0] = 5
+<span style="color:#ff9a9a">TypeError: 'tuple' object
+does not support item
+assignment</span>
+<span class="p">&gt;&gt;&gt;</span> scores.insert(2, 42)
+<span class="p">&gt;&gt;&gt;</span> <span style="background:#d5d8de">&nbsp;</span></div>` } },
+  ],
+  after(api) {
+    const a = api.area('viz');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { reduced: false });
+    viz.quiet(v => {
+      v.op('tags', 'add', { value: 'teal' });
+      v.op('ages', 'put', { key: 'dee', value: 19 });
+    });
+    viz.op('scores', 'insert', { index: 2, value: 42 });
+    viz.freeze(0.26);
+  },
+  callouts: [
+    { sel: '#area-viz .editor-type-btn', at: 'b', dy: 8, label: 'Data Visualizer', desc: 'An Editor type from a built-in Plugin. It can go in any Area.' },
+    { sel: '#area-viz .dv-src', at: 'b', dy: 8, label: 'Data source', desc: 'Scratch in v1. Documents and Live sessions come later.' },
+    { sel: '#area-viz .dv-seg[title="Notation"]', at: 'b', dy: 8, label: 'Notation, speed, motion', desc: 'Python or JavaScript names; animation speed; reduced motion.' },
+    { sel: '#area-viz .k-list .dv-len', at: 'r', dx: 16, label: 'Card', desc: 'One Binding: its name, type in the Notation, and length.' },
+    { sel: '#area-viz .k-list .dv-cell.sel', at: 'b', dy: 24, label: 'Operation in motion', desc: 'The new Item drops in while later Items slide right.' },
+    { sel: '#area-viz .k-dict .dv-row:last-child .dv-v', at: 'r', dx: 16, label: 'Mapping', desc: 'Unique keys → values, kept in insertion order.' },
+    { sel: '#area-viz .k-set .dv-chips', at: 'b', dy: 2, label: 'Set', desc: 'Chips in a loose cluster: no order and no duplicates.' },
+    { sel: '#area-viz .k-tuple .dv-lock', at: 'r', dx: 14, label: 'Tuple', desc: 'Hatched cells and a lock: changes are Rejected operations.' },
+    { sel: '#area-viz .k-linked .dv-null', at: 'r', dx: 16, label: 'Linked list', desc: 'Nodes joined by Reference arrows, from head to None.' },
+    { sel: '#area-viz .region-toolbar [data-tool="insert"]', at: 'r', dx: 14, label: 'Tools', desc: 'Select (drag to reorder), Insert, Delete, New collection.' },
+    { sel: '#area-viz .dv-side .panel:nth-child(1) .dv-kv', at: 'tr', dx: -14, dy: 4, label: 'Item details', desc: 'Path in the Notation (scores[2]), value and type.' },
+    { sel: '#area-viz .dv-side .dv-sub', at: 'r', dx: -60, label: 'Facts and cost', desc: 'The Collection\'s rules and the big-O cost of its Operations.' },
+    { sel: '#area-viz .dv-code', at: 'tr', dx: -14, dy: 2, label: 'Code echo', desc: 'The code for the last Operation, including real error messages.' },
+    { sel: '#area-viz .dv-pos', at: 'l', dx: -18, label: 'Operation timeline', desc: 'Undo, redo, Replay, or jump to any step, all animated.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

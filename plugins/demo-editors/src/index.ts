@@ -1,0 +1,499 @@
+/**
+ * Demo editors for the shell (milestone 2). Not "placeholders": in the glossary a Placeholder is what an Area shows
+ * when its Editor type's Plugin is missing. Written against @blgui/plugin-api only, in plain DOM, to show
+ * that the editor contract needs no UI library. Each one exercises a different part of the contract:
+ * Text (state, header region), Canvas (toolbar region, resize, animation), Info (sidebar and footer regions,
+ * activate/deactivate), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
+ * Properties through `ctx.data`).
+ */
+import type { DocumentKind, EditorType, Json, PropertyPanel } from '@blgui/plugin-api';
+
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
+  const el = document.createElement(tag);
+  const { class: cls, ...rest } = props;
+  if (cls) el.className = cls;
+  Object.assign(el, rest);
+  el.append(...kids);
+  return el;
+};
+
+const CSS = `
+.ph-text { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding: 8px 12px;
+  background: transparent; color: #cdd3de; font: 12.5px/19px var(--mono); user-select: text; }
+.ph-chip { padding: 2px 7px; border-radius: 4px; background: var(--field-bg); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-hbtn { height: 20px; padding: 0 7px; border-radius: 4px; color: var(--text-dim) !important; white-space: nowrap; }
+.ph-hbtn:hover { background: #3b4049 !important; color: var(--text) !important; }
+.ph-hbtn.on { background: var(--accent-soft) !important; color: #fff !important; }
+.ph-canvas { position: absolute; inset: 0; display: block; }
+.ph-tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-dim) !important; font-size: 15px; }
+.ph-tool:hover { background: #3b4049 !important; }
+.ph-tool.on { background: var(--accent) !important; color: #fff !important; }
+.ph-info { position: absolute; inset: 0; padding: 14px 16px; overflow: auto; user-select: text; }
+.ph-info h2 { margin: 0 0 8px; font-size: 14px; }
+.ph-kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
+.ph-kv dt { color: var(--text-dim); } .ph-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ph-panel { margin: 6px; border-radius: 5px; background: var(--panel-bg); padding: 6px 8px 8px; }
+.ph-panel b { display: block; margin-bottom: 4px; }
+.ph-log { font: 11px/16px var(--mono); color: var(--text-dim); white-space: pre-wrap; }
+.ph-crash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); text-align: center; padding: 12px; }
+.ph-btn { height: 24px; padding: 0 10px; border-radius: 5px; background: #3b4049 !important; color: var(--text) !important; font-weight: 600; }
+.ph-btn:hover { background: #454b55 !important; }
+.ph-hbtn:disabled { opacity: .4; }
+.ph-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.ph-svg .shape { cursor: default; }
+.ph-svg .shape.hidden { opacity: .28; }
+.ph-svg .sel-ring { fill: none; stroke: var(--accent); stroke-width: 2; pointer-events: none; vector-effect: non-scaling-stroke; }
+.ph-svg .sel-ring.active { stroke: #fff; stroke-dasharray: 5 3; }
+.ph-svg .label { fill: var(--text-dim); font: 11px var(--font); pointer-events: none; text-anchor: middle; }
+`;
+let styled = false;
+const style = () => {
+  if (styled) return;
+  styled = true;
+  document.head.append(h('style', { textContent: CSS }));
+};
+
+// ---- Text ----
+
+export const textEditor: EditorType<{ text: string; wrap: boolean }> = {
+  id: 'text',
+  title: 'Text Editor',
+  regions: [{ id: 'header' }],
+  minSize: { w: 120, h: 60 },
+  create(ctx, initial) {
+    let state = { text: initial?.text ?? 'Notes\n\nThis Area is a plain <textarea>. Split, swap or maximize it:\nthe text stays, because editors are moved, not re-created.\n', wrap: initial?.wrap ?? true };
+    const ta = h('textarea', { class: 'ph-text', spellcheck: false, value: state.text });
+    const count = h('span', { class: 'ph-chip' });
+    const wrap = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Wrap', title: 'Wrap long lines' });
+    const sync = () => {
+      const lines = ta.value.split('\n').length;
+      count.textContent = `${lines} ${lines === 1 ? 'line' : 'lines'} · ${ta.value.length} chars`;
+      ta.style.whiteSpace = state.wrap ? 'pre-wrap' : 'pre';
+      wrap.classList.toggle('on', state.wrap);
+    };
+    ta.addEventListener('input', sync);
+    wrap.addEventListener('click', () => {
+      state = { ...state, wrap: !state.wrap };
+      sync();
+    });
+    return {
+      mount(r) {
+        style();
+        r.main.append(ta);
+        r.header?.append(count, wrap);
+        sync();
+      },
+      getState: () => ({ text: ta.value, wrap: state.wrap }),
+      dispose() {},
+    };
+  },
+};
+
+// ---- Canvas demo ----
+
+type Shape = 'circle' | 'square' | 'triangle';
+
+export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
+  id: 'canvas-demo',
+  title: 'Canvas Demo',
+  regions: [{ id: 'toolbar' }, { id: 'header' }],
+  minSize: { w: 140, h: 80 },
+  create(ctx, initial) {
+    let shape: Shape = initial?.shape ?? 'circle';
+    let hue = initial?.hue ?? 215;
+    const canvas = h('canvas', { class: 'ph-canvas' });
+    const g = canvas.getContext('2d')!;
+    const size = { w: 0, h: 0 };
+    const fps = h('span', { class: 'ph-chip' });
+    const hueBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Colour', title: 'Next colour' });
+    hueBtn.addEventListener('click', () => (hue = (hue + 47) % 360));
+    const tools: Record<Shape, HTMLButtonElement> = {
+      circle: h('button', { class: 'ph-tool', type: 'button', textContent: '●', title: 'Circles' }),
+      square: h('button', { class: 'ph-tool', type: 'button', textContent: '■', title: 'Squares' }),
+      triangle: h('button', { class: 'ph-tool', type: 'button', textContent: '▲', title: 'Triangles' }),
+    };
+    const pick = (s: Shape) => {
+      shape = s;
+      for (const [k, b] of Object.entries(tools)) b.classList.toggle('on', k === s);
+    };
+    for (const [k, b] of Object.entries(tools)) b.addEventListener('click', () => pick(k as Shape));
+    let raf = 0, frames = 0, last = performance.now();
+    const draw = (t: number) => {
+      raf = requestAnimationFrame(draw);
+      frames++;
+      if (t - last > 500) {
+        fps.textContent = `${Math.round((frames * 1000) / (t - last))} fps · ${size.w}×${size.h}`;
+        frames = 0;
+        last = t;
+      }
+      const dpr = devicePixelRatio || 1;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = '#212429';
+      g.fillRect(0, 0, size.w, size.h);
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const a = t / 1400 + (i / n) * Math.PI * 2;
+        const rad = Math.min(size.w, size.h) * 0.32;
+        const x = size.w / 2 + Math.cos(a) * rad, y = size.h / 2 + Math.sin(a * 1.3) * rad;
+        const s = 6 + 5 * Math.sin(t / 500 + i);
+        g.fillStyle = `hsl(${(hue + i * 9) % 360} 75% 62%)`;
+        g.beginPath();
+        if (shape === 'circle') g.arc(x, y, s, 0, Math.PI * 2);
+        else if (shape === 'square') g.rect(x - s, y - s, s * 2, s * 2);
+        else (g.moveTo(x, y - s), g.lineTo(x + s, y + s), g.lineTo(x - s, y + s), g.closePath());
+        g.fill();
+      }
+    };
+    return {
+      mount(r) {
+        style();
+        r.main.append(canvas);
+        r.toolbar?.append(...Object.values(tools));
+        r.header?.append(hueBtn, fps);
+        pick(shape);
+        raf = requestAnimationFrame(draw);
+      },
+      resize({ w, h: ht }) {
+        const dpr = devicePixelRatio || 1;
+        size.w = w;
+        size.h = ht;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(ht * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = ht + 'px';
+      },
+      getState: () => ({ shape, hue }),
+      dispose: () => cancelAnimationFrame(raf),
+    };
+  },
+};
+
+// ---- Info ----
+
+export const infoEditor: EditorType<{ opened: number }> = {
+  id: 'info',
+  title: 'Info',
+  regions: [{ id: 'sidebar', size: 200 }, { id: 'footer' }],
+  minSize: { w: 260, h: 80 }, // room for the 200px sidebar
+  create(ctx, initial) {
+    const opened = (initial?.opened ?? 0) + 1;
+    const dd = (s = '—') => h('dd', { textContent: s });
+    const fields = { area: dd(), size: dd(), focus: dd('no'), opened: dd(String(opened)) };
+    const log = h('div', { class: 'ph-log' });
+    const note = (s: string) => {
+      log.textContent = (s + '\n' + log.textContent).split('\n').slice(0, 8).join('\n');
+    };
+    const foot = h('span');
+    const refresh = () => {
+      fields.area.textContent = ctx.area.id;
+      foot.textContent = `Area ${ctx.area.id}`;
+    };
+    const pingBtn = h('button', { class: 'ph-btn', type: 'button', textContent: 'Notify here' });
+    pingBtn.addEventListener('click', () => ctx.notify(`Hello from <b>Area ${ctx.area.id}</b>.`, { area: true }));
+    return {
+      mount(r) {
+        style();
+        r.main.append(
+          h('div', { class: 'ph-info' },
+            h('h2', { textContent: 'Area info' }),
+            h('dl', { class: 'ph-kv' }, h('dt', { textContent: 'Area' }), fields.area, h('dt', { textContent: 'Main region' }), fields.size, h('dt', { textContent: 'Focused' }), fields.focus, h('dt', { textContent: 'Times created' }), fields.opened),
+          ),
+        );
+        r.sidebar?.append(h('div', { class: 'ph-panel' }, h('b', { textContent: 'Events' }), log), h('div', { class: 'ph-panel' }, pingBtn));
+        r.footer?.append(foot);
+        refresh();
+        note('mounted');
+      },
+      resize({ w, h: ht }) {
+        fields.size.textContent = `${w} × ${ht} px`;
+        refresh();
+      },
+      activate() {
+        fields.focus.textContent = 'yes';
+        refresh();
+        note('activate');
+      },
+      deactivate() {
+        fields.focus.textContent = 'no';
+        note('deactivate');
+      },
+      getState: () => ({ opened }),
+      dispose() {},
+    };
+  },
+};
+
+// ---- Crash test ----
+
+export const crashTest: EditorType<{ crashOnSave: boolean }> = {
+  id: 'crash-test',
+  title: 'Crash Test',
+  create(ctx, initial) {
+    if (initial?.crashOnSave) throw new Error('Crash Test was saved while armed, so it fails to start.');
+    let armed = false;
+    const btn = h('button', { class: 'ph-btn', type: 'button', textContent: 'Arm: fail on next layout change' });
+    const msg = h('div', { textContent: 'This editor checks the error boundary. Arm it, then split or resize any Area.' });
+    btn.addEventListener('click', () => {
+      armed = true;
+      btn.textContent = 'Armed';
+    });
+    return {
+      mount(r) {
+        style();
+        r.main.append(h('div', { class: 'ph-crash' }, msg, btn));
+      },
+      getState() {
+        if (armed) throw new Error('Crash Test was armed: getState() threw on purpose.');
+        return { crashOnSave: false };
+      },
+      dispose() {},
+    };
+  },
+};
+
+// ---- Shapes: a Document kind and an editor that shows it ----
+
+type ShapeKind = 'circle' | 'square' | 'triangle';
+type SceneShape = {
+  id: string;
+  name: string;
+  shape: ShapeKind;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  visible: boolean;
+};
+export type Scene = {
+  width: number;
+  height: number;
+  background: string;
+  shapes: SceneShape[];
+};
+
+export const sampleScene = (): Scene => ({
+  width: 640,
+  height: 400,
+  background: '#1f2329',
+  shapes: [
+    { id: 'sun', name: 'Sun', shape: 'circle', x: 130, y: 110, size: 70, color: '#f0b43c', visible: true },
+    { id: 'house', name: 'House', shape: 'square', x: 330, y: 250, size: 110, color: '#4a8cff', visible: true },
+    { id: 'roof', name: 'Roof', shape: 'triangle', x: 330, y: 160, size: 80, color: '#ff6b6b', visible: true },
+    { id: 'tree', name: 'Tree', shape: 'circle', x: 520, y: 230, size: 60, color: '#5ccf8a', visible: true },
+  ],
+});
+
+const shapesOf = (data: Json): SceneShape[] => ((data as unknown as Scene | null)?.shapes ?? []);
+
+/** How Properties describes a Scene and its shapes. Item ids are the shapes' `id` fields, so they survive reordering. */
+export const sceneKind: DocumentKind = {
+  id: 'scene',
+  title: 'Scene',
+  itemName: (data, item) => shapesOf(data).find(s => s.id === item)?.name,
+  describe(data, item): PropertyPanel[] {
+    if (item === undefined) {
+      return [
+        {
+          title: 'Canvas',
+          fields: [
+            { path: '/width', label: 'Width', type: 'number', min: 100, max: 4000, step: 10, unit: 'px' },
+            { path: '/height', label: 'Height', type: 'number', min: 100, max: 4000, step: 10, unit: 'px' },
+            { path: '/background', label: 'Background', type: 'color' },
+            { path: '/shapes', label: 'Shapes', readonly: true },
+          ],
+        },
+      ];
+    }
+    const i = shapesOf(data).findIndex(s => s.id === item);
+    if (i < 0) return [];
+    const p = (k: keyof SceneShape) => `/shapes/${i}/${k}`;
+    return [
+      {
+        title: 'Shape',
+        fields: [
+          { path: p('name'), label: 'Name', type: 'text' },
+          { path: p('shape'), label: 'Shape', type: 'choice', options: [{ value: 'circle' }, { value: 'square' }, { value: 'triangle' }] },
+          { path: p('visible'), label: 'Visible', type: 'boolean' },
+        ],
+      },
+      {
+        title: 'Transform',
+        fields: [
+          { path: p('x'), label: 'X', type: 'number', step: 1, unit: 'px' },
+          { path: p('y'), label: 'Y', type: 'number', step: 1, unit: 'px' },
+          { path: p('size'), label: 'Size', type: 'number', min: 4, max: 1000, step: 1, unit: 'px' },
+        ],
+      },
+      { title: 'Appearance', fields: [{ path: p('color'), label: 'Color', type: 'color' }] },
+    ];
+  },
+};
+
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+};
+
+function shapeEl(s: SceneShape, pad = 0): SVGElement {
+  const r = s.size / 2 + pad;
+  if (s.shape === 'circle') return svg('circle', { cx: s.x, cy: s.y, r });
+  if (s.shape === 'square') return svg('rect', { x: s.x - r, y: s.y - r, width: r * 2, height: r * 2, rx: pad ? 4 : 2 });
+  return svg('polygon', { points: `${s.x},${s.y - r} ${s.x + r},${s.y + r * 0.8} ${s.x - r},${s.y + r * 0.8}` });
+}
+
+export const shapesEditor: EditorType<{ doc?: string }> = {
+  id: 'shapes',
+  title: 'Shapes',
+  regions: [{ id: 'header' }],
+  minSize: { w: 160, h: 90 },
+  create(ctx, initial) {
+    const pickDoc = () => {
+      const docs = ctx.data.documents().filter(d => d.kind === 'scene');
+      return docs.find(d => d.id === initial?.doc)?.id ?? docs[0]?.id;
+    };
+    let doc = pickDoc();
+    const root = svg('svg', { class: 'ph-svg', preserveAspectRatio: 'xMidYMid meet' }) as SVGSVGElement;
+    const count = h('span', { class: 'ph-chip' });
+    const addBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: '+ Add', title: 'Add a shape' });
+    const delBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Delete', title: 'Delete the selected shapes' });
+
+    const scene = () => (doc ? (ctx.data.get(doc) as unknown as Scene | undefined) : undefined);
+    const toLocal = (e: { clientX: number; clientY: number }) => {
+      const m = root.getScreenCTM();
+      return m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : new DOMPoint(0, 0);
+    };
+
+    function draw() {
+      const sc = scene();
+      if (!doc || !sc) {
+        root.replaceChildren();
+        count.textContent = 'No Scene Document';
+        return;
+      }
+      const sel = ctx.data.selection(doc);
+      root.setAttribute('viewBox', `0 0 ${sc.width} ${sc.height}`);
+      const kids: SVGElement[] = [svg('rect', { x: 0, y: 0, width: sc.width, height: sc.height, fill: sc.background, 'data-bg': 1 })];
+      for (const s of sc.shapes) {
+        const el = shapeEl(s);
+        el.setAttribute('fill', s.color);
+        el.setAttribute('class', 'shape' + (s.visible ? '' : ' hidden'));
+        el.dataset.id = s.id;
+        kids.push(el);
+      }
+      for (const s of sc.shapes) {
+        if (!sel.items.includes(s.id)) continue;
+        const ring = shapeEl(s, 5);
+        ring.setAttribute('class', 'sel-ring' + (sel.active === s.id ? ' active' : ''));
+        kids.push(ring);
+        const t = svg('text', { x: s.x, y: s.y + s.size / 2 + 20, class: 'label' });
+        t.textContent = s.name;
+        kids.push(t);
+      }
+      root.replaceChildren(...kids);
+      count.textContent = `${sc.shapes.length} shapes · ${sel.items.length} selected`;
+      delBtn.disabled = !sel.items.length;
+      ctx.area.setTitle(ctx.data.info(doc)?.name ?? '');
+    }
+
+    // Click selects (Shift or Ctrl adds/removes); dragging moves the selected shapes, as one Undo step on release.
+    root.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !doc) return;
+      const id = (e.target as SVGElement).dataset?.id;
+      const sel = ctx.data.selection(doc);
+      if (!id) {
+        if (!e.shiftKey && !e.ctrlKey) ctx.data.select(doc, []);
+        return;
+      }
+      if (e.shiftKey || e.ctrlKey) {
+        const on = sel.items.includes(id);
+        ctx.data.select(doc, on ? sel.items.filter(x => x !== id) : [...sel.items, id], on ? undefined : id);
+        return;
+      }
+      if (!sel.items.includes(id)) ctx.data.select(doc, [id]);
+      else ctx.data.select(doc, sel.items, id);
+      const moving = new Set(ctx.data.selection(doc).items);
+      const start = toLocal(e);
+      let dx = 0, dy = 0;
+      root.setPointerCapture(e.pointerId);
+      const els = [...root.querySelectorAll<SVGElement>('.shape, .sel-ring, .label')].filter(el => {
+        const sid = el.dataset.id;
+        return sid ? moving.has(sid) : true;
+      });
+      const move = (ev: PointerEvent) => {
+        const p = toLocal(ev);
+        dx = Math.round(p.x - start.x);
+        dy = Math.round(p.y - start.y);
+        for (const el of els) el.setAttribute('transform', `translate(${dx} ${dy})`);
+      };
+      const up = () => {
+        root.removeEventListener('pointermove', move);
+        root.removeEventListener('pointerup', up);
+        root.removeEventListener('pointercancel', up);
+        if (!dx && !dy) return draw();
+        ctx.data.change(doc!, moving.size > 1 ? `Move ${moving.size} shapes` : 'Move shape', (d: Scene) => {
+          for (const s of d.shapes) if (moving.has(s.id)) (s.x += dx), (s.y += dy);
+        });
+      };
+      root.addEventListener('pointermove', move);
+      root.addEventListener('pointerup', up);
+      root.addEventListener('pointercancel', up);
+    });
+
+    addBtn.addEventListener('click', () => {
+      const sc = scene();
+      if (!doc || !sc) return;
+      const n = sc.shapes.length + 1;
+      let id = `shape${n}`;
+      for (let k = n; sc.shapes.some(s => s.id === id); k++) id = `shape${k}`;
+      const kinds: ShapeKind[] = ['circle', 'square', 'triangle'];
+      const shape: SceneShape = {
+        id, name: `Shape ${n}`, shape: kinds[n % 3]!, x: Math.round(sc.width * (0.2 + 0.6 * Math.random())), y: Math.round(sc.height * (0.25 + 0.5 * Math.random())),
+        size: 50, color: hslToHex((n * 67) % 360, 70, 62), visible: true,
+      };
+      ctx.data.change(doc, 'Add shape', (d: Scene) => void d.shapes.push(shape));
+      ctx.data.select(doc, [id]);
+    });
+    delBtn.addEventListener('click', () => {
+      if (!doc) return;
+      const gone = new Set(ctx.data.selection(doc).items);
+      ctx.data.change(doc, gone.size > 1 ? `Delete ${gone.size} shapes` : 'Delete shape', (d: Scene) => {
+        d.shapes = d.shapes.filter(s => !gone.has(s.id));
+      });
+      ctx.data.select(doc, []);
+    });
+
+    let off = () => {};
+    return {
+      mount(r) {
+        style();
+        r.main.append(root);
+        r.header?.append(addBtn, delBtn, count);
+        ctx.data.show(doc);
+        off = ctx.data.onChange(e => {
+          if (e.type === 'documents') {
+            if (!doc || !ctx.data.info(doc)) ctx.data.show((doc = pickDoc()));
+            draw();
+          } else if ('doc' in e && e.doc === doc && e.type !== 'active') draw();
+        });
+        draw();
+      },
+      getState: () => ({ doc }),
+      dispose: () => off(),
+    };
+  },
+};
+
+function hslToHex(hue: number, sat: number, light: number) {
+  const s = sat / 100, l = light / 100;
+  const f = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+export const demoEditors = [shapesEditor, textEditor, canvasDemo, infoEditor, crashTest];
+export const demoDocumentKinds = [sceneKind];

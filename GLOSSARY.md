@@ -1,0 +1,470 @@
+# BlenderlikeGUI
+
+This is a desktop framework whose window is tiled into Areas. Each Area shows an Editor that a Plugin provides, and users reshape the tiling and save it as Workspaces.
+
+Labelled mockups of most of these terms are in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Language
+
+### Window and layout
+
+**Window**:
+An OS-level window of the app. It shows exactly one Workspace at a time.
+_Avoid_: Screen, frame
+
+**Workspace**:
+A named, saved Layout that the user switches to through its tab in the Top bar.
+_Avoid_: Perspective, screen, layout tab, page
+
+**Layout**:
+The arrangement of Areas that exactly tiles a Workspace, with no gaps and no overlaps.
+_Avoid_: Arrangement, grid, dock
+
+**Area**:
+One rectangular tile of a Layout. It shows exactly one Editor at a time.
+_Avoid_: Panel, pane, tile, view, dock, frame
+
+**Edge**:
+The boundary between two neighbouring Areas, or between an Area and the window border.
+_Avoid_: Splitter, sash, border
+
+**Divider**:
+A run of connected, collinear Edges that move together when the user drags any one of them.
+_Avoid_: Splitter, gutter
+
+**Vertex**:
+A point where Edges meet. Neighbouring Areas share it.
+_Avoid_: Node, joint, corner point
+
+**Area corner**:
+The grab zone at each corner of an Area. The user drags from it to Split or Join.
+_Avoid_: Action zone, handle, grip
+
+**Top bar**:
+The strip across the top of a Window. It holds the app menus, the Workspace tabs and Command search.
+_Avoid_: Title bar, menubar, toolbar
+
+**Status bar**:
+The strip across the bottom of a Window. It shows input hints for the current gesture and the app's status.
+_Avoid_: Footer (reserved for a Region)
+
+**Notification**:
+A short message the Host app shows in a standard place and then fades out, such as why an Operation was rejected. Feedback about an Area appears at the bottom of its Main region; anything else appears in the Status bar. Editors ask the host for one; they never draw their own.
+_Avoid_: Toast (an implementation word), popup, alert, snackbar
+
+### Inside an Area
+
+**Region**:
+A named part of an Area: header, toolbar, main, sidebar or footer. The Editor type decides which Regions exist, and the user can show, hide and resize them.
+_Avoid_: Panel, section, pane
+
+**Area header**:
+The Region along the top of every Area. It holds the Editor-type menu, the Editor's own menus and the Maximize button.
+_Avoid_: Title bar, toolbar
+
+**Editor-type menu**:
+The menu at the left of an Area header that switches which Editor type the Area shows.
+_Avoid_: Editor switcher, view picker
+
+**Main region**:
+The Region where an Editor shows its content. Every Editor has one.
+_Avoid_: Viewport, canvas, body
+
+**Toolbar**:
+The Region that holds an Editor's Tools.
+_Avoid_: Tool shelf, palette
+
+**Sidebar**:
+The Region along the right of an Area. It holds settings for the current Selection or view.
+_Avoid_: Inspector, drawer, N-panel
+
+**Panel**:
+A collapsible, titled group of controls inside a Region.
+_Avoid_: Section, group box; never use "panel" to mean an Area or a Region
+
+### Editors and tools
+
+**Editor type**:
+A kind of view that a Plugin contributes, such as Text Editor or Outliner.
+_Avoid_: View type, panel type, tool window
+
+**Editor**:
+One live instance of an Editor type, shown in one Area.
+_Avoid_: View, panel, widget
+
+**Editor state**:
+What an Editor needs to look the same after a restart, such as scroll position, zoom or the open Document. It is saved with the Workspace.
+_Avoid_: View state, UI state
+
+**Remembered state**:
+The Editor state an Area keeps for each Editor type it has shown before. It is restored when the user switches the Area back to that Editor type.
+_Avoid_: History, cache
+
+**Tool**:
+An interaction mode that the user picks from an Editor's Toolbar, such as Select, Insert or Delete. Tools belong to the Editor, not to one Representation: each Representation says what a Tool means in it (Insert adds an Item in Cards, a row in a Table, a node in a Graph).
+_Avoid_: Using "tool" to mean a Plugin or an Editor
+
+**Properties**:
+The Editor type that shows the Fields of one target, picked from the target menu in its Area header: the **Selected item** (the active Item of the Active document's Selection) or the **Document** itself. **Pin** keeps showing what is there now, whatever is selected later. Its Panels are drawn by the host, the same way in any Sidebar.
+_Avoid_: Inspector, property editor, details pane
+
+**Failed editor**:
+An Editor that has stopped working. Its Area shows the error and offers a reload while the rest of the app keeps running.
+_Avoid_: Crashed area, error panel
+
+**Placeholder**:
+What an Area shows when its Editor type belongs to a Plugin that is not installed or not enabled. The Area keeps its Editor state until the Plugin returns.
+_Avoid_: Missing editor, broken area
+
+### Layout operations
+
+**Split**:
+Dividing one Area into two. Both start with the same Editor type.
+_Avoid_: Subdivide, cut
+
+**Join**:
+Merging two Areas that share one full Edge. One Area grows to cover both, and the other is removed.
+_Avoid_: Merge, combine, close
+
+**Resize**:
+Moving a Divider to change the size of the Areas on both sides of it.
+_Avoid_: Drag edge, scale
+
+**Swap**:
+Exchanging the Editors of two Areas without changing the Layout.
+_Avoid_: Switch, exchange
+
+**Maximize**:
+Temporarily showing one Area across the whole Workspace. Restoring brings back the Layout unchanged.
+_Avoid_: Fullscreen, zoom
+
+**Minimum size**:
+The smallest width and height an Area can shrink to. Its Editor type sets it, above a floor the Host app sets. Splitting, Resizing and resizing the Window all follow the same Minimum size; if the Window is too small for every Minimum size along a row of Areas, they all shrink in proportion.
+_Avoid_: Min bounds, clamp
+
+### Commands and input
+
+**Command**:
+A named action that the user can run, such as Split Area or Save. Menus, Shortcuts and Command search all run Commands.
+_Avoid_: Action, operator, function
+
+**Shortcut**:
+A key or mouse combination bound to a Command.
+_Avoid_: Hotkey, keybinding, accelerator
+
+**Keymap**:
+The full set of Shortcuts, together with the Context in which each one applies.
+_Avoid_: Bindings, key config
+
+**Command search**:
+A searchable list of every Command available in the current Context, opened from the Top bar.
+_Avoid_: Command palette, operator search, quick open
+
+**Context**:
+The current situation (the focused Area, its Editor type and the Selection) that decides which Commands and Shortcuts apply.
+_Avoid_: Scope, mode
+
+**Undo step**:
+One user-visible change that Undo reverses as a unit. It can be a change to a Layout or to a Document.
+_Avoid_: Transaction, history entry
+
+### Data
+
+**Document**:
+A unit of the user's data, such as a file, a canvas or a dataset, that Editors show and change. Documents live apart from Editors, so closing an Area never loses data.
+_Avoid_: Data-block, model, asset
+
+**Selection**:
+The items of a Document that the user has picked. All Editors showing that Document share it. One of them is the **active** Item, the one shown where only one can be. Changing the Selection is not an Undo step.
+_Avoid_: Active items, focus
+
+**Active document**:
+The Document shown by the most recently focused Area that shows one. Properties follows it.
+_Avoid_: Current file, focused document
+
+**Document kind**:
+What a kind of Document is, contributed by a Plugin: its title and, optionally, how its Items are described as Panels of Fields.
+_Avoid_: Document type, schema (a Graph schema is something else)
+
+**Field**:
+One labelled control in a Panel that shows and edits one value of a Document, such as Width or Color. Editing it is an Undo step.
+_Avoid_: Property, widget, input; not a Record's field, though a derived Field often shows one
+
+### Plugins
+
+**Plugin**:
+An installable package that adds Editor types, Commands, Shortcuts, menus or settings to the app. Built-in features are Plugins too.
+_Avoid_: Add-on, extension, module, mod
+
+**Built-in plugin**:
+A Plugin that ships with the Host app.
+_Avoid_: Core plugin, bundled extension
+
+**Manifest**:
+A Plugin's description of itself: its identity, its version, what it contributes and what it needs.
+_Avoid_: Package file, config
+
+**Contribution**:
+One thing that a Plugin adds to the app, such as an Editor type, Command or Shortcut. Each one is declared in the Manifest.
+_Avoid_: Extension point (that is the slot, not the thing that fills it)
+
+**Permission**:
+Access to something outside the app, such as the user's files or the network. A Plugin must declare it before the Host app allows it.
+_Avoid_: Capability, scope, grant
+
+**Plugin API**:
+The versioned set of services that the Host app offers to Plugins. Each Plugin states which Plugin API versions it works with.
+_Avoid_: SDK, host API, extension API
+
+**Activation**:
+The moment a Plugin's code first runs. It happens only when one of the Plugin's Contributions is first used.
+_Avoid_: Loading, startup
+
+**Developer mode**:
+A Preference that makes the Host app reload a Plugin whenever the Plugin's files change.
+_Avoid_: Debug mode, hot reload
+
+### Product and customization
+
+**Framework**:
+The reusable core that apps embed to get Areas, Workspaces and Plugins.
+_Avoid_: Engine, SDK, library
+
+**Host app**:
+An app built on the Framework that loads Plugins. The project ships a reference Host app.
+_Avoid_: Runtime, client, editor app
+
+**Preferences**:
+The user's own settings for the Host app and its Plugins. They are the same in every Workspace; there are no per-Workspace overrides.
+_Avoid_: Settings, options, config, workspace overrides
+
+**Reduced motion**:
+A Preference, defaulting to the OS setting, under which nothing moves, scales or draws in. Feedback stays visible as colour instead. It is applied once, by the shared motion kit, so every Editor follows it. An Editor may offer a shortcut button for it; the button sets the Preference, so every Area changes together.
+_Avoid_: Animations off, low motion
+
+**Speed**:
+How fast an Area animates and steps through, from ¼× to 4×. It is Editor state: one value per Area, shared by the Editor's speed control, the **Step bar** and any Representation the Editor hosts. It is a working choice, so unlike **Reduced motion** it is not a Preference.
+_Avoid_: Animation speed setting (as if each control had its own)
+
+**Workspace template**:
+A ready-made Workspace that the user can add as a starting point.
+_Avoid_: Preset, default
+
+**Default workspaces**:
+The set of Workspaces that a new session opens with. The user can replace them with their own.
+_Avoid_: Startup file, template
+
+**Factory settings**:
+The Default workspaces and Preferences that the Host app shipped with.
+_Avoid_: Reset state, original config
+
+**Theme**:
+A named set of colors, fonts and spacing that the user can pick or edit.
+_Avoid_: Skin, style
+
+### Data Visualizer
+
+**Data Visualizer**:
+The Editor type that draws data structures as Cards and animates every Operation on them.
+_Avoid_: Debugger view, inspector, data viewer
+
+**Value**:
+Any piece of data the Data Visualizer can show, such as a number, a string or a Collection.
+_Avoid_: Object, datum
+
+**Binding**:
+A name that refers to a Value, such as `scores`. Each Card is headed by its Binding.
+_Avoid_: Variable, label, field
+
+**Alias**:
+A second Binding for the same Value. A change made through one shows through the other.
+_Avoid_: Copy (a copy is a separate Value)
+
+**Collection**:
+A Value that contains other Values. Its kind is Sequence, Tuple, Set, Mapping, Record or Linked list.
+_Avoid_: Container, data structure, data object
+
+**Item**:
+One Value inside a Collection. In a Mapping, an Item is a key together with its value.
+_Avoid_: Element, entry, member
+
+**Sequence**:
+An ordered, indexed Collection that can change, such as a Python `list` or a JavaScript `Array`.
+_Avoid_: Array, list (those are Notation names, not the model's)
+
+**Tuple**:
+An ordered Collection of fixed length that cannot change after it is made.
+_Avoid_: Frozen list, record
+
+**Set**:
+An unordered Collection in which each Value appears at most once.
+_Avoid_: Bag, unique list
+
+**Mapping**:
+A Collection of unique keys, each paired with a value, such as a Python `dict` or a JavaScript `Map`.
+_Avoid_: Dictionary, map, hash, object
+
+**Record**:
+A Collection with a fixed set of named fields, such as a JavaScript object or a Python dataclass.
+_Avoid_: Struct, object, class
+
+**Linked list**:
+A Collection of nodes in which each node holds a Value and a Reference to the next node.
+_Avoid_: List (on its own, "list" means a Python Sequence)
+
+**Reference**:
+An arrow from one Value to another, such as a node's link to the next node or two Bindings sharing one Collection.
+_Avoid_: Pointer, link, edge (Edge is a layout term)
+
+**Card**:
+The box in the Data Visualizer that shows one Binding and its Value.
+_Avoid_: Panel, widget, node
+
+**Representation**:
+How data is drawn: cells, chips, key rows, nodes, a summary, or a Graph, Matrix, Table, Tree or Code. Each Collection kind has a default inside Cards; the Area as a whole switches Representation from one Representation menu. Each Representation has a fit test, settings and a renderer, and edits only through Operations.
+_Avoid_: View, layout, style
+
+**Representation menu**:
+The one switcher in the Data Visualizer header: Cards, Table, Graph, Matrix, Tree, Code. It lists only the Representations that fit the current data.
+_Avoid_: Mode switch, view tabs
+
+**Suggestion**:
+A banner offering the Representation that best fits some Bindings, from its fit test's score. It can be dismissed.
+_Avoid_: Detection (that is how a suggestion is found, not what the user sees), hint, prompt
+
+**Table**:
+A Representation of a Sequence or Mapping of similar Records: one row per Record, one column per field. It works on any data of that shape, not only graphs.
+_Avoid_: Grid (a Grid is a Sequence of equal-length Sequences), spreadsheet
+
+**Code** (Representation):
+A Representation that prints every Binding as a literal in the current Notation, with any saved schemas. It shows exactly what would be saved. Not to be confused with the Code echo, which shows one Operation.
+_Avoid_: Source (clashes with Data source), raw, stored data
+
+**Notation**:
+The programming language whose type names and syntax the Data Visualizer uses, such as Python or JavaScript.
+_Avoid_: Language mode, syntax
+
+**Operation**:
+One change to a Collection, such as insert, remove, set or sort. Every Operation is animated and is one Undo step.
+_Avoid_: Mutation, action, edit
+
+**Rejected operation**:
+An Operation that the Collection's rules forbid, such as changing a Tuple. It is animated and explained but changes nothing.
+_Avoid_: Error, failed edit
+
+**Code echo**:
+The code that performs the last Operation, written in the current Notation.
+_Avoid_: Snippet, code preview
+
+**Operation timeline**:
+The list of Operations performed so far on the Data Visualizer's Document: its own view of the app's one Undo history. The user can step back, jump to any point, or Replay it.
+_Avoid_: History, log
+
+**Replay**:
+Playing the Operation timeline again from the start, with animation. It is a Step-through of the timeline, so it uses the same **Step bar**: it can be paused, stepped, sped up or finished, and Stop returns to where you were.
+_Avoid_: Playback, rerun
+
+**Step-through**:
+An animated, one-step-at-a-time run of an algorithm (a sort, a search, a graph traversal, or a **Replay** of the Operation timeline) that shows each comparison or move. Every Step-through uses the same engine and the same **Step bar**; the algorithms are entries in one list.
+_Avoid_: Trace, walk, debug mode
+
+**Step bar**:
+The control strip a Step-through shows at the bottom of the Area's Main region: the algorithm, the step number, the caption, and pause, next step, **Speed** (the Area's one value), Finish and Stop. Stop undoes the run.
+_Avoid_: Player, transport
+
+**Data source**:
+Where the Data Visualizer's Bindings come from: Scratch, a Document or a Live session.
+_Avoid_: Backend, provider, feed
+
+**Scratch**:
+A Data source for experimenting and learning: a Document that only the Data Visualizer shows (kind `dataviz.data`), not a file.
+_Avoid_: Sandbox, playground
+
+**Live session**:
+A Data source connected through a Plugin to a running program, whose Values it reads and can change.
+_Avoid_: Debugger, runtime, attach
+
+**Nested value**:
+A Collection held as the value of an Item inside another Collection.
+_Avoid_: Child object, sub-collection, inner list
+
+**Path**:
+The way to reach a Value from its Binding, written in the current Notation, such as `party[0].moves[1]`.
+_Avoid_: Address, key path, selector
+
+**Summary chip**:
+The collapsed form of a Nested value, showing only its type and size.
+_Avoid_: Preview, badge, pill
+
+**Drill-in**:
+Opening a Nested value as a Card of its own, headed by its Path. The Value is the same, not a copy.
+_Avoid_: Pop out, detach, zoom
+
+**Graph**:
+A Representation that draws Records as boxes and the References between them as arrows. It is used when Records point at each other rather than nest.
+_Avoid_: Diagram, network, node map
+
+**Graph schema**:
+The data that tells the Graph how to read a dataset: where its nodes and connections are, which fields set the label, Tier and colour, the names of its Relations, its Qualities, and which Binding holds Progress. It is the Graph's settings, saved with the data.
+_Avoid_: Config, mapping, settings
+
+**Tier**:
+A horizontal band in a Graph. Its value comes from a tier field (such as stage or year) or, when there is none, is derived from the connections. Arrows between Tiers are vertical; arrows within a Tier are horizontal.
+_Avoid_: Layer, rank, level, row
+
+**Progress**:
+The set of Records the user has reached, such as owned, learned or completed ones. It is ordinary data: a Set Binding of node keys, named by the Graph schema (or left out). Marking a Record is a Set Operation. Requirements are checked against it.
+_Avoid_: Owned, unlocked, completed set (those are one domain's names for it)
+
+**Relation**:
+How a Reference moves between Tiers: forward, backward or sideways. It is derived from the Tiers at each end and never stored.
+_Avoid_: Edge type, link type, kind
+
+**Span**:
+The number of Tiers a Reference crosses. A span above 1 skips Tiers.
+_Avoid_: Distance, jump
+
+**Quality**:
+A named, typed property stored on a Reference, such as chance, cost, actor, level or item. Each is declared in the Graph schema. A **per-way** Quality can have a different value for each direction of a Two-way Reference and is shown on the label; any other Quality has one value, a default and a visual encoding.
+_Avoid_: Attribute, tag, property, flag, Condition (merged into Quality: a former Condition is a per-way Quality)
+
+**Two-way**:
+A Reference that can be followed in both directions. It is stored once; its per-way Qualities can differ for each way.
+_Avoid_: Bidirectional, mutual, pair
+
+**Requirement**:
+A Record that must already be in Progress before a Reference can be followed. In a Graph it is drawn as a lock on the arrow it guards.
+_Avoid_: Prerequisite, unlock, dependency
+
+**Reachable set**:
+Every Record that can be reached from a starting Record by following References whose Requirements are met.
+_Avoid_: Descendants, closure, subtree
+
+## Relationships
+
+- A **Window** shows one **Workspace** at a time, and each **Workspace** owns exactly one **Layout**.
+- A **Layout** is made of **Areas**, **Edges** and **Vertices**. Neighbouring **Areas** share their **Edges** and **Vertices**.
+- A **Divider** is one or more **Edges**. A **Resize** always moves a whole **Divider**.
+- An **Area** shows exactly one **Editor** and keeps **Remembered state** for the other **Editor types** it has shown.
+- An **Editor** is an instance of one **Editor type**. One **Editor type** can have many **Editors** at the same time.
+- Each **Editor type** comes from exactly one **Plugin**, and a **Plugin** can contribute many.
+- An **Editor type** decides which **Regions** its **Areas** have. Every **Area** has an **Area header** and a **Main region**.
+- **Editors** show **Documents** but never own them. Many **Editors** can show the same **Document** and its **Selection**.
+- Every **Shortcut**, menu item and **Command search** entry runs exactly one **Command**.
+- The **Data Visualizer** shows the **Bindings** from one **Data source**, one **Card** per **Binding**. A **Binding** names exactly one **Value**.
+- A **Collection** contains **Items**, and an **Item**'s value can itself be a **Collection**.
+- Every **Operation** becomes one **Undo step** and one entry in the **Operation timeline**. A **Rejected operation** becomes neither.
+- A **Document** can be a **Data source**; the **Data Visualizer** is then one more **Editor** showing that **Document**.
+- A **Nested value** is drawn inside its parent, as a **Summary chip**, or as its own **Card** after a **Drill-in**. In every case it is one **Value**, reached by one **Path**.
+- A **Graph** works in any domain: its **Graph schema** supplies the vocabulary, and the engine supplies the drawing.
+- A **Graph** draws one Mapping (or keyed Sequence) of **Records** plus their **References**. Each **Reference** may join any two **Tiers**. Its **Relation** and **Span** are derived; its **Qualities** and **Requirements** are stored.
+- The same data can have several **Representations** (Cards, Table, Graph, Matrix, Tree, Code), all picked from one **Representation menu**. Switching between them never changes the data, and every edit in any of them is an **Operation**.
+
+## Flagged ambiguities
+
+- "Tool" was used early on to mean any plugin-provided feature ("modular tools and editors"). Confirmed: it now means only an interaction mode in a **Toolbar**. Use **Plugin** or **Editor type** for the larger meaning.
+- "Screen" (a Blender term) was used in the first plan for the layer between **Window** and **Workspace**. It is dropped, and a **Window** shows a **Workspace** directly.
+- "List" is ambiguous: it was used for both a Python `list` and a chain of nodes. The model calls the first a **Sequence** and the second a **Linked list**; `list` appears only as a **Notation** name.
+- "Edge" stays a layout term. Arrows between data Values are **References**.
+- "Mapping" was also the label of the Graph's setup button ("Mapping…"). The button is now **Schema…**, since it edits the **Graph schema**; **Mapping** means only the dict-like Collection.
+- "Settings" is not used on its own. Use **Preferences** for the user's app-wide choices and **Editor state** for per-Area values.

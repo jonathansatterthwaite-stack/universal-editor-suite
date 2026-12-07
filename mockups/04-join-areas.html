@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>04 Join Areas</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 04',
+  title: 'Join two Areas',
+  sub: 'Drag from an <b>Area corner</b> into a neighbouring Area. A <b>Join</b> is only offered when the two Areas share one full <b>Edge</b>. The Area you drag from stays; the one you drag into is removed. Its Editor state is kept and can be undone.',
+  areas: [
+    { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
+    { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
+    { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66] },
+    { id: 'text', editor: 'text', rect: [.18, .66, .5, .34], hotCorner: 'tr' },
+    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+  ],
+  statusOp: true,
+  status: `<span class="opname">Join Areas</span><span class="hk"><span class="kbd">LMB</span>Confirm</span><span class="hk"><span class="kbd">RMB</span><span class="kbd">Esc</span>Cancel</span>
+    <span class="hk">Drag back to keep the other Area instead</span>`,
+  after(api) {
+    const t = api.rect('text'), c = api.rect('console');
+    api.add(`<div class="ov" id="kept" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;border-radius:5px;box-shadow:inset 0 0 0 2px var(--accent)"></div>`);
+    api.add(`<div class="ov" id="removed" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:5px;background:rgba(8,10,14,.66);display:grid;place-items:center">
+      <svg width="150" height="90" viewBox="0 0 150 90"><path d="M10 30h80V8l50 37-50 37V60H10z" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>`);
+    const ex = Math.round(api.lx(.68));
+    api.add(`<div class="ov" id="shared" style="left:${ex - 2}px;top:${t.y}px;width:4px;height:${t.h}px;background:var(--accent);border-radius:2px"></div>`);
+    const x0 = t.x + t.w - 6, y0 = t.y + 6, cx = c.x + 120, cy = c.y + 150;
+    api.add(`<svg class="ov" style="left:0;top:0;width:${api.LW}px;height:${api.LH}px;z-index:31">
+      <path d="M${x0} ${y0} Q ${x0 + 60} ${y0 + 10} ${cx} ${cy}" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-dasharray="2 5" fill="none" stroke-linecap="round"/></svg>`);
+    api.cursor(cx, cy);
+    api.add(`<div class="hint" id="hint" style="left:${cx + 22}px;top:${cy + 20}px"><b>Join</b><span class="dim">Console will be removed</span></div>`);
+  },
+  callouts: [
+    { sel: '#area-text .corner.tr', at: 'bl', dx: -16, dy: 18, label: 'Area corner (drag start)', desc: 'Starting from the same corner as a Split. Dragging across the Edge turns it into a Join.' },
+    { sel: '#kept', at: 'c', label: 'Area that stays', desc: 'Outlined in the accent colour. It grows to cover both Areas.' },
+    { sel: '#removed', at: 'tr', dx: -26, dy: 26, label: 'Area that is removed', desc: 'Dimmed, with an arrow in the drag direction. Its Remembered state stays in the Undo step.' },
+    { sel: '#shared', at: 't', dy: -2, label: 'Shared Edge', desc: 'A Join needs one full shared Edge. Areas that only partly touch can\'t be joined, and the cursor shows a "not allowed" sign.' },
+    { sel: '#hint', at: 'r', dx: 16, label: 'Live hint', desc: 'Names the Area that will be removed, so there are no surprises.' },
+    { sel: '.opname', at: 't', dy: -16, label: 'Status bar hints', desc: 'Lists the keys to confirm, cancel or keep the other Area.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

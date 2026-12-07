@@ -1,0 +1,321 @@
+# Generality review — 2026-12-06
+
+The first review under [PLAN.md §1.1](PLAN.md#11-generality-review-applies-to-every-feature). It covers every term in [GLOSSARY.md](../GLOSSARY.md), the design docs, and the two prototypes (`prototypes/data-visualizer`, `prototypes/graph-view`).
+
+**Verdicts:** **Merge** (several features become one) · **Generalize** (a special case becomes a setting or a preset) · **Keep** (checked; stays separate, with the reason) · **Done** (already general).
+
+## Summary
+
+| # | Finding | Verdict | Status |
+|---|---|---|---|
+| 1 | The Graph view edits data along its own path, not through **Operations** | Merge | Applied |
+| 2 | Two Representation switchers: **Cards / Graph**, and the Graph view's own **Graph / Matrix / Table / Tree / Stored data** | Merge | Applied |
+| 3 | Detection proposes only the Graph view | Generalize | Applied |
+| 4 | **Progress** is stored outside the data | Generalize | Applied |
+| 5 | **Conditions** are **Qualities** that differ by direction | Merge | Applied |
+| 6 | Two lists of example presets, with the same examples in both | Merge | Applied |
+| 7 | Toasts and animation helpers are written twice; the framework has no notification service | Merge | Applied |
+| 8 | Trace from here, sort Step-through and linked-list Find are three engines for one idea | Merge | Applied |
+| 9 | Workspace overrides in the settings store conflict with **Preferences** | Keep apart, fix the docs | Applied |
+| 10 | Requirement vs Quality | Keep | — |
+| 11 | Workspace template vs Default workspaces | Keep | — |
+| 12 | Graph schema vs Editor state | Keep, with one storage rule | — |
+| 13 | Operation timeline vs Undo, the Graph schema itself, the meaning of Representation | Done | — |
+
+---
+
+## 1. Graph edits should be Operations — Merge
+
+**Found:** inside the Data Visualizer, the Graph view keeps its own copy of the data and its own Selection. It writes the data back in one block, which becomes a single coarse timeline entry ("edited prerequisites as a graph") when the user returns to Cards. While the graph is open, edits have no undo of their own. The Graph view also writes its Code echo with its own Python-only formatter (`py()` in `graph.js`), so it ignores the **Notation** switch.
+
+**Proposal:** each graph gesture becomes an ordinary Operation on the underlying Collections:
+
+| Gesture | Operation |
+|---|---|
+| Add a connection | `append` a record to the connections Sequence |
+| Change a Quality or a Condition | `set` a field on that record |
+| Make it two-way, or flip it | `set` the `direction`, `from` and `to` fields |
+| Delete a node or a connection | `remove` the record |
+
+With that, undo, the Operation timeline, the Code echo in either Notation, Rejected operations (for example, a self-connection) and the shared Selection all work the same in every Representation. The Graph view keeps only the drawing and the gestures.
+
+**Applied (2026-12-06):** after each gesture the Graph view hands the Data Visualizer a snapshot; the host diffs it against the Bindings (the same snapshot diffing the spec already planned for Documents) and records field `set`, `append`, `del` and Set Operations as one timeline step with one Code echo, in Python or JavaScript. The Graph view's own `py()` formatter and coarse write-back are gone. See [GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing).
+
+## 2. One Representation menu — Merge
+
+**Found:** the glossary already treats Graph, Matrix, Table and Tree as **Representations**. The UI, though, has two switchers: **Cards | Graph** in the Data Visualizer header, and a second row inside the Graph view. Also, "Stored data" (the literal as it would be saved) isn't graph-specific. Any Card could show its Value as source.
+
+**Proposal:** one Representation menu per Card, or per detected pair of Cards. It lists only what fits the data: Cards, Graph, Matrix, Table, Tree, and **Code** (the literal in the current Notation) for every Collection. (First proposed as "Source", renamed because it clashed with **Data source**.) Each Representation registers itself with three things: a fit test, a settings panel and a renderer. Plugins can then add their own Representations, which answers [DATA-VISUALIZER.md](DATA-VISUALIZER.md) open question 2.
+
+**Applied (2026-12-06):** one menu, Cards · Table · Graph · Matrix · Tree · Code, for the whole Area (not per Card yet: per-Card Representations stay a later step). The Table is now generic, working on any Sequence or Mapping of similar Records, and replaces the graph-only connection table. Code replaces "Stored data". See [DATA-VISUALIZER.md §5](DATA-VISUALIZER.md#representations).
+
+## 3. Detection → Representation suggestions — Generalize
+
+**Found:** detection, inference and the confirm panel exist only for the Graph view, but the pattern is general.
+
+**Proposal:** each Representation's fit test returns a confidence score and inferred settings. The banner suggests the best fit. Examples:
+
+| Data shape | Suggestion |
+|---|---|
+| A Sequence of Records with the same fields | Table |
+| A Mapping of Records plus connection Records | Graph (today's rule) |
+| Records with a `parent` field, or a Sequence of Records keyed by `id` | Tree, or Graph |
+| A Sequence of Sequences of the same length | Grid (already automatic) |
+
+This also fixes the known limit that a Sequence of node Records with `id` fields isn't detected. The setup panel becomes each Representation's settings panel, and the Graph schema is the Graph's settings.
+
+**Applied (2026-12-06):** fit tests with scores for Graph and Table; the banner suggests the best fit and can be dismissed. Graph detection now accepts a list of node Records keyed by `id`, `key`, `slug`, `code` or `name` (`bind.key`); the orders example uses one. Tree as a *suggestion* (records with a `parent` field) is not built yet.
+
+## 4. Progress as data — Generalize
+
+**Found:** Progress (owned, learned, completed) is a list kept beside the dataset (`dataset.progress` in `graph.js`). Graph-mode write-back doesn't save it, and it isn't a Card, so a Live session can't read it.
+
+**Proposal:** `progress.bind` names a Binding in the data. That Binding is either a Set of node keys, or a boolean field on each node. Progress is then a normal Card, its changes are Set Operations, and it is saved with the data. Detection can find it too: a Set or Sequence whose values are all node keys.
+
+**Applied (2026-12-06):** `schema.progress = { bind, label, view }`; the old `verb` is gone. Marking a node is `owned.add(…)` / `owned.discard(…)`, and saving a schema creates an empty Set if the named Binding is missing. The boolean-field form is not built.
+
+## 5. Conditions as direction-specific Qualities — Merge
+
+**Found:** Qualities and Conditions are declared with the same shape (key, label, type, options), are edited with the same controls, and neither is evaluated. Only Requirements gate traversal. The one real difference is that Conditions can differ for each direction of a two-way connection (`when` / `whenBack`).
+
+**Proposal:** one declaration list. A Quality gets `perWay: true` when each direction can have its own value, and it is still stored in `when` / `whenBack`, so existing data doesn't change. The term **Condition** is dropped, or kept only as a UI label for per-way Qualities.
+
+**Against:** users may think of "when can I follow this" as different from "what is this link like". That is why this needed your decision.
+
+**Decided and applied (2026-12-06): merge.** The schema has one `qualities` list; a Quality with `perWay: true` is stored in `when` / `whenBack`, so existing data doesn't change. The term **Condition** is dropped from the glossary and the UI: the connection editor shows per-way Qualities once for each direction (tagged *per way*), and **Add a quality** has a *Per way* option. Inference marks keys found inside `when` as per-way Qualities. Schemas that still have a `conditions` list are folded in on load.
+
+## 6. One example list — Merge
+
+**Found:** `graph.js` has the presets creatures, skills, courses, orders and blank. `dataviz.js` has basics, nested, creatures and courses. The creatures and courses data are written twice, in different shapes.
+
+**Proposal:** after item 2, there is a single example list in the Data Visualizer, and the standalone `graph-view` page becomes the Data Visualizer opened on a graph example.
+
+**Applied (2026-12-06):** one list (basics, nested, creatures, skills, courses, orders) in `dataviz.js`; the blank graph preset was dropped. Courses deliberately ships without a schema, to show inference. `prototypes/graph-view/index.html` redirects to the Data Visualizer.
+
+## 7. Shared motion kit and host notifications — Merge
+
+**Found:** each prototype has its own `toast`, shake, pop and FLIP code. Every future editor would need the same.
+
+**Proposal:**
+- A **Notify** host service in the Plugin API, with toasts shown in a standard place (Status bar or Area overlay). Reduced motion is respected once, for everyone.
+- A small **motion** module (FLIP, enter/exit, shake, pulse, line draw) that is exported for plugins but optional.
+
+Both go into [PLAN.md §7](PLAN.md#7-core-services-packagescore) when that phase is designed.
+
+**Applied (2026-12-06):** [PLAN.md §7.5 Notify and §7.6 Motion kit](PLAN.md#75-notify), with `notify` and `motion` added to the `EditorContext`. Glossary terms **Notification** and **Reduced motion**. In the prototypes, [`prototypes/shared/motion.js`](../prototypes/shared/motion.js) (and `motion.css`) replaces both copies of the toast, shake, pop, pulse, flash, ring, line-draw, enter/exit and FLIP-move helpers. Reduced motion is decided in the kit (a shake becomes a red ring), and the Graph view sends its messages through the Data Visualizer's Notify, so they appear in the same place in every Representation. Bespoke choreography (drill-in flights, ghosts, Set conversion) stays in the Data Visualizer and uses the kit's easing.
+
+## 8. One Step-through engine — Merge
+
+**Found:** the glossary already has one term, **Step-through**, but there are three implementations: the insertion-sort comparisons, the linked-list walk, and the graph's breadth-first trace.
+
+**Proposal:** one engine, in which an algorithm yields steps (highlight, compare, caption, Operation) and the engine handles pacing, captions, speed and cancelling. Sorts, searches and graph traversals become entries in a list. This is low priority until there are more algorithms.
+
+**Applied (2026-12-06):** [PLAN.md §7.7 Step-through engine](PLAN.md#77-step-through-engine), with `steps` added to the `EditorContext`; glossary term **Step bar**. In the prototypes, [`prototypes/shared/steps.js`](../prototypes/shared/steps.js) (and `steps.css`) replaces the three loops. Algorithms are generators over a small target adapter (sequence or graph), and one player gives every editor the same Step bar: pause, single step, speed, Finish, and Stop, which undoes the run. The list now holds seven algorithms (three sorts, two searches, two traversals) at no cost to either editor. The Data Visualizer's "Sort step by step" and "Find (walk)" buttons became one **Step through** panel, and the Graph's "Trace from here" became the same panel with its traversals. The Graph uses the Data Visualizer's player when hosted, so one Step bar serves the Area.
+
+**Also merged (2026-12-06):** the review of this change found that **Replay** had its own timed loop for the same idea. It is now the engine's `replay` entry over a *timeline* target, so it gained pause, single steps, speed and Finish, and Stop returns to where you were. The prototypes no longer have any timed loop of their own.
+
+## 9. Workspace overrides vs Preferences — Keep apart, fix the docs
+
+**Found:** [PLAN.md §7.3](PLAN.md#73-settings--persistence) layers "defaults, then user settings, then workspace overrides". The glossary says **Preferences** are the same in every Workspace, and per-Area values are **Editor state**.
+
+**Proposal:** drop workspace overrides. Anything that varies per Workspace is Editor state, or Workspace data such as its name and Layout. This keeps one rule per kind of setting. If a real per-workspace preference turns up later, add it as an explicit Workspace property.
+
+**Applied (2026-12-06):** [PLAN.md §7.3](PLAN.md#73-settings--persistence) now has two layers (manifest defaults, then Preferences), and §8 drops `settingsOverrides` from the workspace record. The glossary's **Preferences** entry says there are no per-Workspace overrides.
+
+## Checked and kept
+
+| Pair | Why they stay separate |
+|---|---|
+| **Requirement** vs Quality | A Requirement is *evaluated* against Progress, and it locks and unlocks things. Qualities, per way or not, only describe. |
+| **Workspace template** vs **Default workspaces** | A template is one ready-made Workspace; Default workspaces is the user's startup set. They share a file format; the startup set can be built from templates. |
+| **Graph schema** vs **Editor state** | The schema's words and Qualities belong to the data, so the schema travels with it. Layout positions, the current Representation and collapse state are Editor state. Rule: *if another person opening the data should see it, it's data; otherwise it's Editor state.* |
+| Area operations (Split, Join, Swap, Maximize) | Each is a different change to the Layout. They already share one Command and Undo path. |
+
+## Already general
+
+- The **Operation timeline** is defined as the Data Visualizer's view of the global Undo stack, not a second history.
+- The **Graph schema** replaced the creature-specific design. Domains are presets.
+- **Representation** is already one glossary term, covering every way of drawing data (item 2 brought the UI in line with it).
+
+---
+
+# Second review — 2026-12-06
+
+Run after items 1–9 were applied. It covers what those changes added (Notify, the motion kit, the Step-through engine, the Representation menu) and looks again at every Data Visualizer and Graph feature for what the first review missed. Numbering continues from the first review.
+
+## Summary
+
+| # | Finding | Verdict | Status |
+|---|---|---|---|
+| 14 | Three speed settings: the header's animation speed, the Step bar's speed, and the hosted Graph's own speed, which never receives the header's value | Merge | Applied |
+| 15 | The Step-through engine is on the core `EditorContext`, but only the Data Visualizer family uses it | Generalize less: make it an optional module | Applied |
+| 16 | Tools (Select, Insert, Delete) work only in Cards; Table and Graph each have their own add and delete controls | Generalize | Applied |
+| 17 | Two item-detail panels and two Step through panels, one built by each editor | Merge | Applied |
+| 18 | Matrix and Tree are offered only for graphs | Generalize | Proposed (later) |
+| 19 | "Mapping" names both a Collection kind and the Graph setup button | Rename | Applied |
+| 20 | The header's motion toggle is a per-editor switch; PLAN.md makes Reduced motion a Preference | Keep the control, fix its scope | Applied |
+| 21 | Tuple is the only Collection that can be immutable | Generalize | Proposed (later) |
+| 22 | Linked list vs Graph | Keep | — |
+| 23 | Graph Checks vs Suggestions vs Rejected operations | Keep | — |
+| 24 | The progress view's name; Step-through refusals | Done | — |
+
+## 14. One speed — Merge
+
+**Found:** the Data Visualizer header sets animation speed (¼× to 2×), and the Step bar added its own (½× to 4×) that multiplies the pause on top of it. The hosted Graph has a third, `o.speed`, which stays at 1× because the host passes Notify, the motion setting and the player down, but not speed. So a user who picks ½× in the header still sees full-speed Graph animations.
+
+**Proposal:** one speed per Area, kept as Editor state. The Step bar's speed button and the header control edit the same value, and a hosted editor reads its host's value the same way it uses its host's Notify and player.
+
+**Applied:** one list of speeds (¼× to 4×, `Motion.SPEEDS`). The player takes the Area's speed as `{ get, set }` and divides its pause by it, so the Step bar's button and the header select change one value. The host passes `motion: { reduced(), speed() }` to the Graph, which reads both live. The Graph's `setMotion` is gone.
+
+## 15. The Step-through engine is a module, not a core service — Generalize less
+
+**Found:** item 8 put `steps: StepPlayer` on the core `EditorContext` next to `notify`. Every editor needs Notify. Only editors that animate algorithms need Step-through, and today that is one plugin and the Graph it hosts. A core service is a promise to every plugin author and a cost in every API review.
+
+**Proposal:** treat it like the Motion kit (PLAN.md §7.6): an optional module exported for plugins, not a field of `EditorContext`. The engine, the algorithm list and the Step bar are unchanged. If a second, unrelated editor (a node-graph evaluator, a shader debugger) wants it, promote it then.
+
+**Applied:** `steps` removed from `EditorContext`; PLAN.md §7.7 now opens by calling it an optional module, with the condition for promoting it.
+
+## 16. Tools in every Representation — Generalize
+
+**Found:** the Toolbar's **Tools** (Select, Insert, Delete) are hidden outside Cards. Table adds rows with its own "+ Add row" button. Graph adds nodes from a sidebar form, connects by dragging, and deletes with the Delete key. These are three interfaces for the same three acts.
+
+**Proposal:** Tools belong to the Data Visualizer, not to Cards. Each Representation says what a Tool means in it:
+
+| Tool | Cards | Table | Graph |
+|---|---|---|---|
+| Select | select an Item | select a row or cell | select a node or connection |
+| Insert | add an Item next to the clicked one | add a row after the clicked one | click empty space: add a node; drag between nodes: connect |
+| Delete | remove the clicked Item | remove the clicked row | remove the clicked node or connection |
+
+The existing buttons can stay as shortcuts. All of them are already Operations (item 1), so only the gesture mapping is new.
+
+**Applied:** the Toolbar shows in every Representation. Each has a tooltip per Tool, and a Tool with no meaning there is greyed out (Tree and Code are read-only; New collection is enabled only where a new Binding is visible). Graph Insert on a node adds a node one Tier on, connected from it. Matrix Insert on an empty cell connects its row to its column, and Delete on a filled cell removes the connection. Table Insert adds a row after the clicked one. A click that ends a drag no longer counts as a click, which also fixes a new connection losing its selection.
+
+## 17. One sidebar contract — Merge
+
+**Found:** in Cards, the Data Visualizer sidebar shows Item (path, value, type), the Collection's facts and cost, Code and Operations. In Graph, the Graph replaces the whole sidebar with its own panels: a node panel with its fields and "Stored as", Connects to, Comes from, and Step through. As a result:
+
+- Two panels describe the selected record, in different words.
+- The Collection facts and cost panel disappears in Graph, though the nodes are still a Mapping or Sequence.
+- Item 8 produced two "Step through" panels with nearly the same markup, one built in each file.
+
+**Proposal:** the host owns the shared panels: Item (Path in the Notation, value, type), Code, and Step through, which lists `Steps.list(target)` for whatever target the current Representation gives for the selection. A Representation adds only its own panels (Connects to, Comes from, Checks, Schema). The Graph's "Stored as" becomes the host's Item panel.
+
+**Applied:** the Graph no longer draws a sidebar when hosted. It returns `sideParts()`: a title and rows for the Item panel, its own panels, and its action buttons. The host draws, in the same order in every Representation: Item, the Representation's panels, **Stored as** (for any Item holding a Collection, in Cards too), Code, the Collection's facts and cost (now also in Graph), Operations where the Representation has no edit panels, and Step through. Step through is one panel built from `stepSource()`, which the Representation on screen supplies: the selected list in Cards, or traversals from the selected node in Graph. The Graph's own Step through panel, its "Stored as" and its `nodePath`/`connPath` notation helpers are gone. Code now comes before the Collection's facts, because it changes after every Operation.
+
+## 18. Matrix and Tree for any data that fits — Generalize (later)
+
+**Found:** the Representation menu offers Matrix and Tree only when a graph is detected. Both are general shapes:
+
+- **Tree:** an outline with expand and collapse. It fits any nested Value (dicts of lists of dicts, a JSON document) as well as a graph's reachability, where repeats are marked.
+- **Matrix:** a grid with row and column headers. It fits a list of equal-length lists or a Mapping of Mappings as well as a graph's adjacency.
+
+**Proposal:** give each its own fit test over the data, with the graph as one case. This is the same move item 3 made for detection. Later, because Cards already shows nesting with drill-in; do it when large nested data (Live sessions, Documents) arrives.
+
+## 19. "Mapping" means two things — Rename
+
+**Found:** **Mapping** is the glossary term for a dict-like Collection. The Graph header's **Mapping…** button means "how the data's fields map to the Graph schema". The docs and mockup 20 use both meanings near each other: GRAPH-REPRESENTATION.md §5 says "a **Mapping** with at least two entries" a few lines before "**Mapping…** in Graph mode reopens it".
+
+**Proposal:** rename the button **Schema…** (it opens the Graph schema setup), and add the old use to the glossary's flagged ambiguities.
+
+**Applied:** button, mockup 20 callout, GRAPH-REPRESENTATION.md §5 and DESIGN.md renamed; flagged in GLOSSARY.md.
+
+## 20. The motion toggle is the Preference — Keep the control, fix its scope
+
+**Found:** PLAN.md §7.6 says Reduced motion follows the OS and the **Reduced motion** Preference. The prototype's header toggle changes only that editor (and the Graph it hosts). Another Data Visualizer Area keeps animating.
+
+**Proposal:** keep the button as a shortcut, but make it set the Preference, so every Area follows. Speed (item 14) stays per Area because it is a working choice, not an accessibility need. Update DATA-VISUALIZER.md §5, which says only "can be toggled".
+
+**Applied:** `Motion.reduced()`, `setReduced()` and `onReduced()` hold the Preference (defaulting to the OS setting, and following OS changes until the user sets it). Every Data Visualizer header redraws when it changes; checked with two editors on one page. A page can still pin one editor (`opts.reduced`, `viz.pinReduced()`) to render frozen mockup frames. GLOSSARY.md gains **Speed** and updates **Reduced motion**, **Tool** and **Step bar**.
+
+## 21. Immutability as a property of any Collection — Generalize (later)
+
+**Found:** Tuple is the only Collection that can refuse changes. It gets the lock, the hatched cells, the **Rejected operation** and the real error. Python also has `frozenset`, `types.MappingProxyType` and frozen dataclasses. JavaScript has `Object.freeze` on anything and `as const`. A Live session will show these.
+
+**Proposal:** add an *immutable* flag to every Collection kind, with the same lock, hatching and Rejected operation. A Tuple is then an immutable Sequence, still named `tuple` in the Notation. Later: nothing in Scratch needs it yet.
+
+## Checked and kept (second review)
+
+| Pair | Why they stay separate |
+|---|---|
+| **Linked list** vs Graph | A Linked list is a Collection with its own costs (O(n) access, O(1) insert after a node). Teaching those is the point, so it keeps its own kind and Operations. Its arrows are already **References**, the same drawing the Graph uses. |
+| Graph **Checks** vs **Suggestions** vs **Rejected operations** | A Rejected operation stops a change that the type forbids. A Check reports a problem in data that is allowed (an unreachable node, a requirement nobody can meet) and may offer a fix. A Suggestion proposes a better Representation, not a change to the data. Checks have one user today; if Table gains checks (missing fields, type mismatches), they become a shared panel. |
+
+## Already general (second review)
+
+- The progress view's name comes from the schema (`progress.view`, "Player view" in the game presets), not the code.
+- A Step-through that can't run (binary search on an unsorted list) gives the same feedback as a Rejected operation: a shake or ring and an error Notification.
+- Notify, the motion kit and the Step-through engine are each one module used by both prototypes, with no remaining copies.
+
+# Third review — framework build (milestones 1–2), 2026-12-06
+
+Checked the first framework code (`packages/`, `plugins/demo-editors`, `apps/desktop`) against §1.1 before calling it done.
+
+## 22. One Minimum size rule — Merge (applied)
+Split and Resize used the Editor type's `minSize`, but resizing the Window used one shell-wide floor, so an Area could be squeezed below its Editor's minimum by the window and then refuse every Resize. Now one `MinSize` (a value or a function of the Area) feeds split, `moveEdge` and `resolveWindowResize`. When a row of minimums cannot fit, all of them shrink in proportion instead of falling back to equal shares.
+
+## 23. No `area.saveState()` — Remove (applied)
+`EditorContext.area.saveState()` overlapped the host reading `getState()` before every layout change, and nothing used it. Removed; persistence (milestone 4) reads `getState()` at save time too.
+
+## 24. Names follow the glossary (applied)
+- The demo editors package was "placeholder-editors", but a **Placeholder** is what an Area shows for a missing Plugin. Renamed `@blgui/demo-editors`.
+- Undo entries are **Undo steps** (`UndoStep`), not transactions. The divider command is **Resize** (`screen.divider.move`), not "Move Edge".
+
+## Checked and kept (third review)
+
+| Pair | Why they stay separate |
+|---|---|
+| Status bar **hint** vs **Notification** | A hint describes the gesture in progress and lasts as long as it; a Notification reports something that happened and fades. Same place, different lifetimes. |
+| Corner-drag split vs menu split vs `screen.area.split` | Not separate: both gestures end in the one `screen.area.split` Command, and both draw the same split overlay. Only how the place is picked differs. |
+| Command `when` vs Keymap `when` | Not separate: one `compileWhen` parser serves both. |
+
+# Fourth review — Properties editor and shared data, 2026-12-06
+
+Checked the Properties editor, `ctx.data`, `ctx.properties` and `ctx.menu` against §1.1 before calling them done.
+
+## 25. One property renderer for Properties and every Sidebar — Merge (applied)
+The mockups draw the same kind of Fields twice: the Properties editor (Document, Selection, Appearance) and an editor's Sidebar "Item" tab (Name, Transform, Blur). The Data Visualizer prototype has a third copy, its host-drawn Item panel (item 17). Now the host draws Panels in one place: `ctx.properties.mount(el, target)`. The Properties editor is only a frame around it (target menu, pin), and any editor's Sidebar can call the same function. A Field looks the same and every edit is one Undo step wherever it appears. In DV2, the Data Visualizer's Item panel becomes a description from its Document kind, so Properties shows it too.
+
+## 26. Fields address data, not one editor's model — Generalize (applied)
+A Field names its value by a JSON Pointer into the Document's data, so the host can read and write it without knowing the domain. A **Document kind** may describe its Items (labels, units, ranges, choices); without a description, the host derives Fields from the value itself (number, text, checkbox, colour; nested values read-only). The Scene kind in the demo editors is an example, not a special case: a "settings" Document with no kind code got working Fields.
+
+## 27. Editors open the host's menu — Merge (applied)
+The Properties target menu needed a popup. Drawing its own would have been a second menu with its own keyboard and closing rules, and the dogfooding rule (PLAN §6.5) says a built-in editor needing a private hook means the API is missing something. `ctx.menu.open(anchor, items)` opens the same Menu that the Editor-type menu and the edge menu use.
+
+## 28. Targets are a short list — Keep, generalize later
+The target menu offers **Selected item** and **Document**. A pinned view is not a third target: it is a fixed `{ doc, item }`, which is also what a Sidebar uses for its own Document. Targets stay a closed list until a real third one appears (the focused Editor's settings, Preferences). It then becomes a registry that Plugins add to, like Editor types.
+
+## Checked and kept (fourth review)
+
+| Pair | Why they stay separate |
+|---|---|
+| Selection change vs data change | A data change is an Undo step; a Selection change is not. The Selection is where the user is looking, not their work, so undoing a property edit must not also have to undo three clicks. Blender undoes selection; most document editors don't. Revisit if users ask. |
+| Document **Name** vs the kind's Fields | The name belongs to the host (it is shown in Area titles and, later, in Workspace files), so the host's own Document panel edits it. Everything else comes from the kind. |
+| One active Item vs multi-edit | With several Items selected, Properties shows the active one and says how many are selected. Editing all of them at once is a later option on the same Fields, not a separate view. |
+
+# Fifth review — the Data Visualizer as a plugin (DV2), 2026-12-06
+
+Checked the port of the DV1 prototype into `plugins/data-visualizer` against §1.1. The prototype had its own copy of four framework jobs; each now uses the framework's.
+
+## 29. Its data is a Document — Merge (applied)
+The prototype kept its Bindings in the editor. Now they are a Document of kind `dataviz.data` ("Scratch"), so two Areas can show the same data, closing an Area loses nothing, and Properties can describe it. Every Operation replaces the Document's data in one change.
+
+## 30. One Undo history — Merge (applied)
+The prototype had its own undo stack and its own Ctrl+Z. Now every Operation (and loading an example, which the prototype could not undo) is one Undo step in the app's history, and Ctrl+Z is the app's. The **Operation timeline** is this editor's view of that history: Undo and Redo move along it, and an edit made elsewhere (in Properties, or another Area) becomes a new step. Jumping to a step undoes or redoes the app's history until the Document is there, so a Layout change made in between is undone too. That is the honest result of one history, and it is written in the timeline's code.
+
+## 31. The Item panel is a Document kind description — Merge (applied; completes item 25)
+The sidebar's Item panel and Collection facts are gone from the editor. The `dataviz.data` kind describes a selected Item (Path, Key or Field, Value, Type, Depth, and a Record's own fields) or Collection (Path, Type, Size, Rules), and the host draws it: at the top of this editor's sidebar and in the Properties editor, the same Fields. Editing a value in either animates in the Cards or the Graph. Tuple Items and Set Items are shown read-only, with the reason in their Type. The sidebar keeps only what is about this editor: Stored as, Code, Cost, Operations and Step through.
+
+## 32. Notifications and menus are the host's — Merge (applied)
+Messages go through `ctx.notify` (the prototype's small HTML becomes plain text plus `<b>`), so they appear where every editor's do. The New collection popup is `ctx.menu`. The prototype's toast box stays only as the place the Step bar docks.
+
+## 33. Notation in Properties — Generalize (later)
+Properties writes Paths and types in Python, because a Document kind has no Area to ask; the Data Visualizer's own panels follow the Area's Notation switch. Notation reads more like a Preference (the language the user thinks in) than a per-Area choice. Decide when Preferences arrive; if it becomes one, Properties follows it for free.
+
+## Checked and kept (fifth review)
+
+| Pair | Why they stay separate |
+|---|---|
+| `plugins/data-visualizer` vs `prototypes/` | The prototypes stay frozen: mockups 12–20 are rendered from them. The plugin is the live code. Fixes go to the plugin only. |
+| The plugin's motion kit and Step-through engine vs the framework's | They are still files inside the plugin because `ctx.motion` and the Step-through service (PLAN §7.6–7.7) don't exist yet. When they do, these files move there and the Shapes editor can use them too. |
+| `dataviz.*` Commands vs the Toolbar and sidebar buttons | Not separate: the Commands run the same Operations on the Selection. They are registered while a Data Visualizer Area is focused, because two Areas can be open and the focused one is meant. |

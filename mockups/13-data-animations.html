@@ -1,0 +1,82 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>13 Data Visualizer animations</title>
+<meta name="render-size" content="1752x1310">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<style>
+  .page { align-items: stretch; }
+  .board { width: 1280px; box-sizing: border-box; background: var(--app-bg); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 0 0 1px #2c3038, 0 18px 40px rgba(20, 24, 32, .35); }
+  .cols { display: flex; gap: 10px; padding: 0 10px 0 170px; color: var(--text-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  .cols div { width: 348px; }
+  .sb-row { display: flex; gap: 10px; background: #1f2126; border-radius: 8px; padding: 10px; }
+  .sb-label { width: 150px; flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+  .sb-label .t { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 12.5px; color: #fff; }
+  .sb-label .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--callout); color: var(--callout-ink); font-weight: 700; text-align: center; line-height: 22px; font-size: 12px; }
+  .sb-label code { font: 11px/1.45 var(--mono); color: #a5d687; white-space: pre-wrap; }
+  .sb-label code .err { color: #ff9a9a; }
+  .sb-frame { width: 348px; flex: none; background: var(--area-bg); border-radius: 6px; overflow: hidden; position: relative; }
+  .sb-frame .dv-canvas { padding: 8px; }
+  .sb-frame .dv-ll { gap: 11px; }
+  .sb-frame .dv-np { width: 13px; }
+  .sb-frame .dv-np::after { left: 4px; }
+  .sb-frame .dv-nv { padding: 0 8px; }
+  .sb-frame .dv-head { padding: 2px 4px; font-size: 10px; }
+  .sb-frame .dv-null { padding: 3px 5px; font-size: 11px; }
+  .sb-frame .ui-toast { font-size: 11px; padding: 4px 9px; white-space: normal; max-width: 300px; }
+  .legend { height: auto; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="board" id="board"><div class="cols"><div>Start</div><div>Mid-animation</div><div>End</div></div></div>
+  <aside class="legend">
+    <div class="eyebrow">Mockup 13 · Storyboard</div>
+    <h1>How each Operation moves</h1>
+    <p class="sub">Each row is one <b>Operation</b>, frozen at the start, in the middle and at the end. The frames are rendered by the real prototype engine, paused part-way through.</p>
+    <ol>
+      <li><span class="n">1</span><div><b>Insert into a Sequence</b><span class="d">Items after the index slide right; the new Item drops in with a slight overshoot. Index labels follow.</span></div></li>
+      <li><span class="n">2</span><div><b>Remove from a Sequence</b><span class="d">The removed Item fades and drops away as the gap closes. The animation follows Item identity, not position.</span></div></li>
+      <li><span class="n">3</span><div><b>Add a duplicate to a Set</b><span class="d">Nothing is added. The existing chip pulses and a note explains why, which teaches uniqueness by showing it.</span></div></li>
+      <li><span class="n">4</span><div><b>Update a Mapping key</b><span class="d">The key already exists, so its value flashes in place. Nothing moves, because nothing new was created.</span></div></li>
+      <li><span class="n">5</span><div><b>Rejected: change a Tuple</b><span class="d">The cell shakes and the real error appears in the Code echo. The Tuple is unchanged and nothing goes on the Operation timeline.</span></div></li>
+      <li><span class="n">6</span><div><b>Insert into a Linked list</b><span class="d">The new node appears and the changed References draw themselves in amber. The nodes after it slide but are not copied.</span></div></li>
+      <li><span class="n">7</span><div><b>Convert a Sequence to a Set</b><span class="d">Each cell flies to its chip. A second 7 lands on the existing chip, which pulses as the duplicates merge.</span></div></li>
+    </ol>
+    <div class="foot">Bold terms: see GLOSSARY.md · Interactive version: prototypes/data-visualizer</div>
+  </aside>
+</div>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+  const ROWS = [
+    { title: 'Insert into a Sequence', code: 'scores.insert(2, 42)', vars: [{ name: 'scores', kind: 'list', values: [12, 7, 31, 18] }], op: ['scores', 'insert', { index: 2, value: 42 }] },
+    { title: 'Remove from a Sequence', code: 'del scores[1]', vars: [{ name: 'scores', kind: 'list', values: [12, 7, 42, 31, 18] }], op: ['scores', 'removeAt', { index: 1 }] },
+    { title: 'Add a duplicate to a Set', code: "tags.add('red')\n# already present", vars: [{ name: 'tags', kind: 'set', values: ['red', 'green', 'blue'] }], op: ['tags', 'add', { value: 'red' }] },
+    { title: 'Update a Mapping key', code: "ages['bo'] = 28", vars: [{ name: 'ages', kind: 'dict', values: [['ana', 31], ['bo', 27]] }], op: ['ages', 'put', { key: 'bo', value: 28 }] },
+    { title: 'Rejected: change a Tuple', code: "point[0] = 5\n<span class=\"err\"># TypeError: 'tuple'\n# object does not support\n# item assignment</span>", vars: [{ name: 'point', kind: 'tuple', values: [3, 4] }], op: ['point', 'tupleSet', { index: 0, value: 5 }] },
+    { title: 'Insert into a Linked list', code: "node = route.find('A')\nnode.next = Node('C',\n                 node.next)", vars: [{ name: 'route', kind: 'linked', values: ['A', 'B'] }], op: ['route', 'insertAfter', { after: 'A', value: 'C' }] },
+    { title: 'Convert a Sequence to a Set', code: 'unique = set(scores)', vars: [{ name: 'scores', kind: 'list', values: [7, 3, 7, 9] }], op: ['scores', 'toSet', {}] },
+  ];
+  const TIMES = [0, 0.4, 1];
+  const board = document.getElementById('board');
+  ROWS.forEach((row, i) => {
+    const r = document.createElement('div');
+    r.className = 'sb-row';
+    r.innerHTML = `<div class="sb-label"><div class="t"><span class="n">${i + 1}</span>${row.title}</div><code>${row.code}</code></div>`;
+    board.appendChild(r);
+    TIMES.forEach(t => {
+      const f = document.createElement('div');
+      f.className = 'sb-frame';
+      const m = document.createElement('div');
+      m.style.position = 'relative';
+      f.appendChild(m); r.appendChild(f);
+      const viz = DataViz.create({ main: m }, { vars: row.vars, compact: true, reduced: false });
+      if (t > 0) { viz.op(...row.op); viz.freeze(t); }  // the start frame is the state before the Operation
+    });
+  });
+</script>
+</body></html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>17 Connection Qualities</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>
+  #area-g .region-sidebar { width: 600px; }
+  #area-g .dv-side { column-count: 2; column-gap: 0; width: 600px; flex: none; }
+  #area-g .dv-side .dv-code { white-space: pre-wrap; word-break: break-word; }
+  #area-g .dv-side .field { min-width: 0; }
+  #area-g .panel { margin: 4px 5px; break-inside: avoid; }
+  #area-g .dv-kv { gap: 1px 8px; }
+  #area-g .eg-view.eg-graph { overflow: hidden; }
+  #area-g .dv-example { max-width: 140px; }
+</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 17 · Graph Representation',
+  title: 'A connection editor built from the schema',
+  sub: 'Same engine, different domain: an <b>RPG skill tree</b>. The editor’s fields (every <b>Quality</b>, whether it differs per way, how it is drawn) all come from this dataset’s <b>Graph schema</b>. A designer has just added a <i>Cooldown</i> Quality.',
+  areas: [{ id: 'g', editor: 'dataviz', rect: [0, 0, 1, 1], toolbar: false, override: { menus: ['View', 'Data', 'Operation'] } }],
+  after(api) {
+    const a = api.area('g');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    const viz = DataViz.create({ header: hdr, main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { preset: 'skills', rep: 'graph', reduced: true });
+    const g = viz.graph, s3 = g.edgeId('s3');
+    g.addQuality('Cooldown', 'text', [], 'badge');
+    g.select(s3, 'edge');
+    g.setQuality(s3, 'cooldown', '1 day');
+    g.setQuality(s3, 'when.level', 10);
+    viz.pinReduced(false);
+  },
+  callouts: [
+    { sel: '#area-g .eg-edge.sel', at: 'c', dy: 18, label: 'Selected connection', desc: 'Cleave ⇄ Shield Wall: a two-way swap within Tier II.' },
+    { sel: '#area-g .dv-side .dv-kv dd:has(.eg-kind)', at: 'r', dx: -14, label: 'Relation (derived)', desc: 'Named by the schema: “swaps with”.' },
+    { sel: '#area-g [data-q="direction"]', at: 'tl', dx: 2, dy: 2, label: 'Direction', desc: 'One-way or two-way; ⇆ flip swaps the ends.' },
+    { sel: '#area-g [data-q="when.level"]', at: 'r', dx: -14, label: 'Per-way Qualities', desc: 'Level and points can differ each way; other domains declare their own.' },
+    { sel: '#area-g [data-q="exclusive"]', at: 'r', dx: 14, label: 'Qualities from the schema', desc: 'Exclusive choice, gold cost, hidden…' },
+    { sel: '#area-g .eg-qform .row:last-child .eg-enc', at: 'r', dx: 12, label: 'Encoding tag', desc: 'How each Quality is drawn: badge, dash, dots, opacity.' },
+    { sel: '#area-g [data-q="cooldown"]', at: 'r', dx: -14, label: 'Newly added Quality', desc: 'Cooldown was added from the editor, not the code.' },
+    { sel: '#area-g .eg-qenc', at: 'r', dx: -14, label: 'Add a quality', desc: 'Name, type, options and how it is drawn.' },
+    { sel: '#area-g .dv-side .dv-storedpanel .dv-code', at: 'tr', dx: -16, dy: 4, label: 'Stored as', desc: 'The record as saved: its own fields, defaults left out.' },
+    { sel: '#area-g .dv-side .dv-codepanel .dv-code', at: 'tr', dx: -16, dy: 4, label: 'Code echo', desc: 'Each edit is an Operation: a field set on that record.' },
+    { sel: '#area-g .eg-lbl[data-rid="s3"]', at: 't', dy: -14, label: 'Live label', desc: 'Per-way values both ways, plus badges.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

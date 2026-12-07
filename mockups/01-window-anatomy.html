@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>01 Window anatomy</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 01',
+  title: 'Window anatomy',
+  sub: 'Five <b>Areas</b> tile the <b>Workspace</b>, and each shows an <b>Editor</b> from a <b>Plugin</b>. Canvas, Outliner and Properties all show the same <b>Document</b>, so they share the selection.',
+  areas: [
+    { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
+    { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
+    { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66], hotCorner: 'bl' },
+    { id: 'text', editor: 'text', rect: [.18, .66, .5, .34] },
+    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+  ],
+  callouts: [
+    { sel: '.menus', at: 'r', dx: 16, label: 'Top bar', desc: 'App menus, Workspace tabs and Command search.' },
+    { sel: '.tab.active', at: 'tr', dx: 2, dy: 3, label: 'Workspace tab', desc: 'One tab per Workspace, each with its own Layout.' },
+    { sel: '.tab-add', at: 'r', dx: 16, label: 'Add workspace', desc: 'Blank, duplicate, or start from a template.' },
+    { sel: '.search', at: 'l', dx: -16, label: 'Command search', desc: 'Finds and runs any Command in the current Context.' },
+    { sel: '#area-canvas', at: 'br', dx: -30, dy: -26, box: true, boxPad: 1, label: 'Area', desc: 'One tile of the Layout. It can show any Editor type.' },
+    { sel: '#area-canvas .area-header .hspacer', at: 'c', label: 'Area header', desc: 'Editor-type menu, Editor menus and Maximize.' },
+    { sel: '#area-canvas .editor-type-btn', at: 'b', dy: 10, label: 'Editor-type menu', desc: 'Switches which Editor type this Area shows.' },
+    { sel: '#area-canvas .region-toolbar', at: 'b', dy: -90, label: 'Toolbar (Region)', desc: 'Holds the Editor\'s Tools. It can be hidden.' },
+    { sel: '#area-canvas .canvas-foot', at: 'r', dx: 20, label: 'Main region', desc: 'Where the Editor draws its content.' },
+    { sel: '#area-canvas .region-sidebar .panel:nth-child(3)', at: 'b', dy: 22, label: 'Sidebar (Region)', desc: 'Settings for the Selection, in collapsible Panels.' },
+    { sel: '#area-canvas .hbtn.max', at: 'l', dx: -14, label: 'Maximize', desc: 'Shows this Area alone; Ctrl+Space restores.' },
+    { lx: .68, ly: .95, label: 'Edge', desc: 'Drag to Resize; right-click for Area options.' },
+    { lx: .18, ly: .66, dx: 24, dy: -24, label: 'Area corner', desc: 'Drag inward to Split, or into a neighbour to Join.' },
+    { sel: '.status-right', at: 'l', dx: -16, label: 'Status bar', desc: 'Input hints for the current gesture, plus app status.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

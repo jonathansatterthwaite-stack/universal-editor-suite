@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>07 Workspaces</title><link rel="stylesheet" href="mockup.css">
+<style>
+  .tab.renaming { background: var(--field-bg); color: #fff; box-shadow: inset 0 0 0 1px var(--accent); }
+  .tab.renaming::after { content: ''; display: inline-block; width: 1px; height: 13px; background: #fff; margin-left: 1px; vertical-align: -2px; }
+</style></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 07',
+  title: 'Managing Workspaces',
+  sub: 'Each <b>Workspace</b> is a named <b>Layout</b> with its own tab. Users add, rename, reorder and delete Workspaces to fit their own tasks, and every change is saved automatically.',
+  workspaces: [{ name: 'Layout', active: true }, { name: 'Editing' }, { name: 'Debug' }, { name: 'Review' }],
+  addOpen: true,
+  after(api) {
+    document.querySelectorAll('.tab')[3].classList.add('renaming');
+    const i = api.icon, L = api.layout.getBoundingClientRect(), b = document.querySelector('.tab-add').getBoundingClientRect();
+    api.add(`<div class="menu" id="wm" style="left:${b.left - L.left - 4}px;top:4px;width:300px">
+      <div class="mh">New workspace</div>
+      <div class="mi" id="mi-blank">${i('blank')}Blank<span class="r"><span class="sub">one empty Area</span></span></div>
+      <div class="mi">${i('dup')}Duplicate “Layout”</div>
+      <div class="mh" id="mh-tmpl">Templates</div>
+      <div class="mi">${i('tmpl')}Writing<span class="r"><span class="sub">Text Editor + Outliner</span></span></div>
+      <div class="mi hl" id="mi-node">${i('tmpl')}Node Editing<span class="r"><span class="sub">Canvas + Properties</span></span></div>
+      <div class="mi">${i('tmpl')}Debugging<span class="r"><span class="sub">Console + Text Editor</span></span></div>
+      <div class="sep"></div>
+      <div class="mi" id="mi-import">${i('import')}Import Workspace…</div>
+    </div>`);
+  },
+  callouts: [
+    { sel: '.tab.active', at: 'b', dy: 22, label: 'Active Workspace', desc: 'Click a tab to switch. Each Workspace keeps its own Layout and the state of every Editor in it.' },
+    { sel: '.tab.renaming', at: 'b', dy: 22, label: 'Rename in place', desc: 'Double-click a tab to rename it. Drag tabs to reorder; right-click for Duplicate, Export and Delete.' },
+    { sel: '.tab-add', at: 'tr', dx: 4, dy: 2, label: 'Add workspace', desc: 'Opens the menu of new-workspace options.' },
+    { sel: '#mi-blank', at: 'r', dx: 16, label: 'Blank or duplicate', desc: 'Start from one empty Area, or copy the current Workspace and change it.' },
+    { sel: '#mh-tmpl', at: 'r', dx: -20, label: 'Workspace templates', desc: 'Ready-made Layouts from the Host app or from Plugins, which can contribute templates in their Manifest.' },
+    { sel: '#mi-import', at: 'r', dx: 16, label: 'Import', desc: 'Loads a Workspace file someone shared. Editor types whose Plugin is missing appear as Placeholders.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

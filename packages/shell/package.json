@@ -1,0 +1,16 @@
+{
+  "name": "@blgui/shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@blgui/layout-core": "*",
+    "@blgui/core": "*",
+    "@blgui/plugin-api": "*",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  }
+}

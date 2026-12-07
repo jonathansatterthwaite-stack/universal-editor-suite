@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>08 File menu and defaults</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 08',
+  title: 'Defaults and sharing layouts',
+  sub: 'The app reopens exactly as you left it. You can also save your Workspaces as the <b>Default workspaces</b> that every new project starts with, and go back to <b>Factory settings</b> at any time.',
+  topMenuOpen: 'File',
+  after(api) {
+    const i = api.icon, L = api.layout.getBoundingClientRect(), f = document.querySelector('[data-menu="File"]').getBoundingClientRect();
+    const x = f.left - L.left;
+    api.add(`<div class="menu" id="fm" style="left:${x}px;top:2px;width:262px">
+      <div class="mi">${i('newf')}New Project<span class="r"><span class="kbd">Ctrl N</span></span></div>
+      <div class="mi">${i('open')}Open…<span class="r"><span class="kbd">Ctrl O</span></span></div>
+      <div class="mi">${i('save')}Save<span class="r"><span class="kbd">Ctrl S</span></span></div>
+      <div class="sep"></div>
+      <div class="mi" id="mi-export">${i('export')}Export Workspace…</div>
+      <div class="mi">${i('import')}Import Workspace…</div>
+      <div class="sep"></div>
+      <div class="mi hl" id="mi-defaults">${i('home')}Defaults<span class="r">${i('chevr', 12)}</span></div>
+      <div class="sep"></div>
+      <div class="mi" id="mi-prefs">${i('gear')}Preferences…<span class="r"><span class="kbd">Ctrl ,</span></span></div>
+      <div class="mi">${i('quit')}Quit<span class="r"><span class="kbd">Ctrl Q</span></span></div>
+    </div>`);
+    const d = document.getElementById('mi-defaults').getBoundingClientRect();
+    api.add(`<div class="menu" id="dm" style="left:${x + 262}px;top:${d.top - L.top - 5}px;width:292px">
+      <div class="mi hl" id="mi-savedef">${i('save')}Save Workspaces as Default</div>
+      <div class="mi" id="mi-factory">${i('reload')}Load Factory Settings…</div>
+    </div>`);
+  },
+  callouts: [
+    { sel: '[data-menu="File"]', at: 'b', dy: 4, dx: -14, label: 'File menu', desc: 'Project and Workspace actions. Each item is a Command, so it is also in Command search.' },
+    { sel: '#mi-export', at: 'r', dx: 16, label: 'Export / Import Workspace', desc: 'Share one Layout as a file, for example with a team or between computers.' },
+    { sel: '#mi-defaults', at: 'l', dx: -2, dy: 0, label: 'Defaults', desc: 'Controls what new projects start with.' },
+    { sel: '#mi-savedef', at: 'r', dx: 16, label: 'Save as Default', desc: 'Your current Workspaces become the Default workspaces. Each new project starts with them.' },
+    { sel: '#mi-factory', at: 'r', dx: 16, label: 'Factory settings', desc: 'Goes back to the shipped Workspaces and Preferences. The app asks first and makes a backup.' },
+    { sel: '#mi-prefs', at: 'r', dx: 16, label: 'Preferences', desc: 'App-wide choices, the same in every Workspace (see mockup 11).' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

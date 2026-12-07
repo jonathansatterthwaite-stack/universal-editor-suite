@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>03 Split an Area</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 03',
+  title: 'Split an Area',
+  sub: 'Drag inward from an <b>Area corner</b>. The direction of the drag picks a vertical or horizontal <b>Split</b>, and a preview follows the cursor until you release. Nothing changes until the drag is confirmed.',
+  areas: [
+    { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
+    { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
+    { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66], hotCorner: 'tr' },
+    { id: 'text', editor: 'text', rect: [.18, .66, .5, .34] },
+    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+  ],
+  statusOp: true,
+  status: `<span class="opname">Split Area</span><span class="hk"><span class="kbd">LMB</span>Confirm</span><span class="hk"><span class="kbd">RMB</span><span class="kbd">Esc</span>Cancel</span>
+    <span class="hk"><span class="kbd">Tab</span>Flip direction</span><span class="hk"><span class="kbd">Ctrl</span>Snap to 25 / 50 / 75%</span>`,
+  after(api) {
+    const r = api.rect('canvas');
+    const x = Math.round(r.x + r.w * 0.58), cy = Math.round(r.y + r.h * 0.42);
+    const cx0 = r.x + r.w - 6, cy0 = r.y + 6;
+    // tint the area that the split will create, and draw the preview line
+    api.add(`<div class="ov" id="newside" style="left:${x + 1}px;top:${r.y}px;width:${r.x + r.w - x - 1}px;height:${r.h}px;background:rgba(74,140,255,.13)"></div>`);
+    api.add(`<div class="ov" id="preview" style="left:${x - 1}px;top:${r.y}px;width:0;height:${r.h}px;border-left:2px dashed #fff"></div>`);
+    api.add(`<svg class="ov" style="left:0;top:0;width:${api.LW}px;height:${api.LH}px">
+      <path d="M${cx0} ${cy0} Q ${x + 120} ${cy0 + 40} ${x + 6} ${cy - 4}" stroke="#ffffff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 5" fill="none" stroke-linecap="round"/></svg>`);
+    api.add(`<i id="m-path" class="ov" style="left:${x + 150}px;top:${cy0 + 62}px"></i>`);
+    api.cursor(x, cy - 2);
+    api.add(`<div class="hint" id="hint" style="left:${x + 20}px;top:${cy + 22}px"><b>Vertical split</b><span class="dim">58% | 42%</span></div>`);
+    api.add(`<div class="pill-label" id="newlabel" style="left:${x + (r.x + r.w - x) / 2 - 70}px;top:${r.y + r.h - 70}px">New Area · Canvas (copy)</div>`);
+    api.add(`<div class="pill-label" style="left:${r.x + (x - r.x) / 2 - 40}px;top:${r.y + r.h - 70}px">This Area</div>`);
+  },
+  callouts: [
+    { sel: '#area-canvas .corner.tr', at: 'bl', dx: -14, dy: 14, label: 'Area corner (drag start)', desc: 'Every Area has four corners. The cursor changes to a crosshair over them.' },
+    { sel: '#m-path', label: 'Drag direction', desc: 'A mostly horizontal drag makes a vertical split; a mostly vertical drag makes a horizontal one. Tab flips the direction.' },
+    { sel: '#preview', at: 't', dy: 60, label: 'Split preview', desc: 'Follows the cursor. Ctrl snaps to common ratios.' },
+    { sel: '#hint', at: 'r', dx: 16, label: 'Live hint', desc: 'Shows the split direction and the ratio as numbers.' },
+    { sel: '#newlabel', at: 'r', dx: 16, label: 'New Area', desc: 'Starts as a copy of the same Editor type. It can be switched to another editor afterwards.' },
+    { sel: '.opname', at: 't', dy: -16, label: 'Status bar hints', desc: 'While a gesture is active, the Status bar lists the keys that confirm, cancel or change it.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>19 Graph detection</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<link rel="stylesheet" href="../prototypes/graph-view/graph.css">
+<style>#area-viz .region-sidebar { width: 262px; } #area-viz .dv-example { max-width: 190px; }</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/graph-view/graph.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 19 · Data Visualizer',
+  title: 'A Representation, suggested',
+  sub: 'Each <b>Representation</b> has a fit test. Two plain Bindings, <code>courses</code> (a dict of dicts) and <code>prerequisites</code> (a list of dicts), fit the Graph best, so it is suggested. A <b>Graph schema</b> is proposed from the values, and the existing Set <code>completed</code> is found as Progress; correct anything, then open it.',
+  areas: [{ id: 'viz', editor: 'dataviz', rect: [0, 0, 1, 1] }],
+  after(api) {
+    const a = api.area('viz');
+    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
+    const hdr = document.createElement('div');
+    a.querySelector('.hspacer').after(hdr);
+    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { preset: 'courses', reduced: false });
+    viz.openSetup();
+    viz.freeze(1);
+  },
+  callouts: [
+    { sel: '#area-viz .dv-detect', at: 'bl', dx: 18, dy: 4, label: 'Suggestion banner', desc: 'The best-fitting Representation. A list of similar Records would suggest a Table.' },
+    { sel: '#area-viz .dv-repsw', at: 'b', dy: 8, label: 'Representation menu', desc: 'Lists only what fits the data: here Graph, Matrix and Tree too.' },
+    { sel: '#area-viz [data-gs="cand"]', at: 'r', dx: -40, label: 'Which data', desc: 'Every detected nodes + connections pair.' },
+    { sel: '#area-viz [data-gs="from"]', at: 'r', dx: -16, label: 'From / To fields', desc: '“before → after” found: values match the dict’s keys.' },
+    { sel: '#area-viz [data-gs="noun"]', at: 'r', dx: -16, label: 'Noun', desc: 'Singular of the dict’s name; used in every message.' },
+    { sel: '#area-viz [data-gs="label"]', at: 'r', dx: -16, label: 'Label', desc: 'First text field, preferring name or title.' },
+    { sel: '#area-viz [data-gs="tier"]', at: 'r', dx: -16, label: 'Tier', desc: 'A small whole-number field; or choose “derive”.' },
+    { sel: '#area-viz [data-gs="group"]', at: 'r', dx: -16, label: 'Colour by', desc: 'A field with repeated values.' },
+    { sel: '#area-viz [data-gs="progress"]', at: 'r', dx: -16, label: 'Progress', desc: 'A Set whose values are all node keys; or none.' },
+    { sel: '#area-viz .dv-gs-found > div:nth-child(2) .eg-qchip:last-child', at: 'r', dx: 16, label: 'Inferred Qualities', desc: 'grade and term per way (from when); concurrent… → yes/no.' },
+    { sel: '#area-viz [data-gs-act="open"]', at: 'b', dy: 10, label: 'Open as Graph', desc: 'Saving the schema is an Operation, so it can be undone.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

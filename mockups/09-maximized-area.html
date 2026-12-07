@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>09 Maximized Area</title><link rel="stylesheet" href="mockup.css"></head>
+<body>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 09',
+  title: 'Maximize an Area',
+  sub: '<b>Maximize</b> shows one Area across the whole Workspace so you can focus on it. The other Areas are hidden, not closed, and Restore brings back the Layout exactly as it was.',
+  areas: [{ id: 'canvas', editor: 'canvas', rect: [0, 0, 1, 1], headerRight: '' }],
+  after(api) {
+    const i = api.icon, a = api.area('canvas');
+    a.querySelector('.hspacer').insertAdjacentHTML('afterend',
+      `<span class="hpill" id="restore">${i('restore', 13)}Restore layout<span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.55)">Ctrl Space</span></span>`);
+    document.querySelector('.tab.active').insertAdjacentHTML('beforeend', ` <span style="color:var(--accent)">●</span>`);
+    const r = api.rect('canvas');
+    api.add(`<div class="hint" id="toast" style="left:${r.x + r.w / 2 - 190}px;top:${r.y + 40}px;padding:8px 14px">${i('max', 13)}<b>Canvas maximized</b><span class="dim">4 other Areas hidden. Press Ctrl Space to restore.</span></div>`);
+  },
+  callouts: [
+    { sel: '#area-canvas', at: 'br', dx: -280, dy: -30, box: true, boxPad: 1, label: 'Maximized Area', desc: 'The same Editor with its state unchanged, now filling the Workspace.' },
+    { sel: '#restore', at: 'l', dx: -16, label: 'Restore layout', desc: 'Replaces the Maximize button while maximized. Ctrl+Space or Esc also restores.' },
+    { sel: '#toast', at: 'r', dx: 16, label: 'Hidden-areas notice', desc: 'A short notice that disappears after a few seconds and says how to get back.' },
+    { sel: '.tab.active', at: 'l', dx: -12, label: 'Workspace marker', desc: 'A dot on the tab shows that this Workspace has a maximized Area, so it is clear on return.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

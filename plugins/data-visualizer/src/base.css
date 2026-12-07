@@ -1,0 +1,32 @@
+/* The shared mockup rules the Data Visualizer was built on (mockups/mockup.css), scoped to its own regions
+   (.dv-scope) so they never reach the shell or other editors. The design tokens come from the shell. */
+.dv-scope svg.ic { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.dv-scope .tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-dim); }
+.dv-scope .tool.active { background: var(--accent); color: #fff; }
+.dv-scope .tool-sep { width: 20px; height: 1px; background: #3a3f47; margin: 3px 0; }
+.dv-scope .panel { margin: 6px; border-radius: 5px; background: var(--panel-bg); padding-bottom: 4px; }
+.dv-scope .panel-h { padding: 5px 8px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.dv-scope .panel-h .ic { color: var(--text-dim); }
+.dv-scope .row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+.dv-scope .row label { width: 58px; flex: none; color: var(--text-dim); text-align: right; }
+.dv-scope .field {
+  flex: 1; min-width: 0; height: 20px; border-radius: 4px; background: var(--field-bg); border: 1px solid var(--field-border);
+  display: flex; align-items: center; padding: 0 7px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+}
+.dv-scope .c { color: #6b7380; } .dv-scope .k { color: #c792ea; } .dv-scope .s { color: #a5d687; } .dv-scope .f { color: #82aaff; } .dv-scope .n { color: #f7a26c; }
+.dv-scope .btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 5px; background: #3b4049; color: var(--text); font-weight: 600; white-space: nowrap; }
+.dv-scope .btn.primary { background: var(--accent); color: #fff; }
+.dv-scope .toggle { width: 32px; height: 18px; border-radius: 9px; background: #454b55; position: relative; flex: none; }
+.dv-scope .toggle::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #c9ccd2; }
+.dv-scope .toggle.on { background: var(--accent); }
+.dv-scope .toggle.on::after { left: 16px; background: #fff; }
+.dv-scope .chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; background: #353a42; color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+.dv-scope .badge { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; background: #3a3f47; color: var(--text-dim); }
+.dv-scope .kbd { font-size: 10.5px; padding: 0 5px; border: 1px solid #3a3f47; border-radius: 3px; color: var(--text-dim); line-height: 15px; }
+
+/* Fitting the regions the shell gives this editor. */
+.dv-scope.region-header { gap: 6px; overflow: hidden; }
+.dv-scope.dv-main { overflow: auto; }
+.dv-scope.region-sidebar { overflow: auto; }
+.dv-scope.region-footer { height: auto; min-height: 30px; padding: 0; }
+.dv-props .blg-props { padding-bottom: 0; }

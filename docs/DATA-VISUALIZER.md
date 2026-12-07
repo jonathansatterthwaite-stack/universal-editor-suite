@@ -1,0 +1,200 @@
+# Data Visualizer — Design Spec
+
+Status: draft v0.2 (2026-12-06). Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md#data-visualizer).
+
+The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.data-visualizer`. It draws data structures as **Cards** and animates every change, so users can manage, edit and *understand* sequences, tuples, sets, mappings, records and linked lists.
+
+- Prototype you can click through: [`prototypes/data-visualizer/index.html`](../prototypes/data-visualizer/index.html)
+- Labelled mockups: [DESIGN.md §12–20](DESIGN.md#12--data-visualizer)
+
+## 1. Goals
+
+1. **See the shape of data.** Each Collection kind gets a Representation that shows its rules. A Sequence is a row of indexed cells. A Set is an unordered cluster of chips. A Mapping is a list of key → value rows. A Tuple has hatched cells and a lock. A Linked list is nodes joined by arrows.
+2. **See every change.** Every **Operation** animates from the old state to the new one. Items keep their identity, so the eye can follow them as they move, appear and disappear.
+3. **Learn the rules by doing.** Operations that teach something are made visible:
+   - Adding a duplicate to a Set pulses the existing chip and changes nothing.
+   - Changing a Tuple is a **Rejected operation**: the Tuple shakes and the error is explained.
+   - Converting a Sequence to a Set shows the duplicates merging.
+   - **Step-through** sorting and searching show each comparison, with one **Step bar** for pausing, stepping and stopping.
+4. **Edit directly.** Users can double-click to edit, drag to reorder and press Delete to remove. Every edit is a **Command** and an **Undo step**.
+5. **Be honest about cost.** The sidebar gives each Collection's rules (ordered, unique, mutable, how Items are accessed) and the big-O cost of its common Operations.
+6. **Speak the user's language.** A **Notation** switch (Python or JavaScript) changes the type names, literals and **Code echo**.
+
+### Non-goals (v1)
+- A debugger. Breakpoints and stepping through a program belong to a Live-session plugin; the visualizer only shows and changes Values.
+- Charts of numeric data. Those belong in a separate charting editor.
+
+## 2. How it fits the framework
+
+| Framework concept | Data Visualizer usage |
+|---|---|
+| Editor type | `core.data-visualizer`, with regions **header**, **toolbar**, **main**, **sidebar** and **footer** |
+| Header | Representation menu, Data source chip, Notation switch, the Area's **Speed**, and a **Reduced motion** shortcut (it sets the Preference, so every Area follows) |
+| Toolbar | Tools: Select, Insert, Delete, and New collection. Tools belong to the editor; each Representation says what they mean in it (§6). A Tool with no meaning in the current Representation is greyed out |
+| Main region | The Cards, laid out in a grid |
+| Sidebar | One contract for every Representation (§7): Item (path, value, type), Stored as, Code echo, Collection facts and costs, Operations, Step through. A Representation adds a title and rows to the Item panel and its own panels |
+| Footer | **Operation timeline**: undo, redo, Replay, and jumping to any step |
+| Commands | Built: `dataviz.op` (any Operation on the selected Collection), `dataviz.delete`, `dataviz.sort`, `dataviz.reverse`, `dataviz.convertToSet`. The focused Data Visualizer owns them. Planned: `dataviz.sortStepThrough` and the rest. All can get Shortcuts and appear in Command search |
+| Undo | Each Operation is one Undo step in the app's history (Ctrl+Z is the app's). The Operation timeline is the editor's own view of it; jumping to a step undoes or redoes the app's history until this Document is there |
+| Selection | The Document's Selection, shared with Properties and any other editor. Item ids are the Items' stable ids. The selected Item's Fields come from the `dataviz.data` Document kind and are drawn by the host, at the top of this sidebar and in Properties |
+| Workspace template | "Data" template: Data Visualizer, Outliner and Console. Until Workspaces and those editors exist, the host app's default layout is Data Visualizer, Properties and Shapes |
+
+## 3. Value model
+
+All Data sources translate their data into one **language-neutral, typed** model. Animation depends on a single rule: **every Item has a stable identity**. FLIP needs identity, not position.
+
+```ts
+type ItemId = string;                     // stable across Operations; never reused
+type Scalar = { t: 'int' | 'float' | 'str' | 'bool' | 'null'; v: unknown };
+type Value  = Scalar | Collection | Ref;  // Ref = Reference to a shared Value (Aliases, cycles)
+
+interface Collection {
+  id: string;
+  kind: 'sequence' | 'tuple' | 'set' | 'mapping' | 'record' | 'linked';
+  items: { id: ItemId; key?: Value; value: Value }[];   // key is used only by 'mapping' and 'record'
+}
+interface Binding { name: string; value: Value }
+```
+
+- **Notation** affects display only. The model never stores `list` or `Array`; it stores `sequence`.
+- **Shared Values** (Aliases) and **cycles** are drawn once, with Reference arrows from every place that refers to them. A Value is never duplicated on screen.
+
+### 3.1 Nesting
+
+Any Item's value can itself be a Collection, to any depth: a list of Records, each holding a list and a dict, and so on. The prototype implements all of the following (choose **Nested data** in its header).
+
+| Concern | Design |
+|---|---|
+| **Drawing** | A **Nested value** is drawn *inside* its parent's slot, as a smaller block with a coloured left border in its kind's colour and its own type badge. Lists whose Items are all lists are drawn as **rows**, which gives 2-D grids. |
+| **Collapsing** | Each nested block has ▾ to collapse it to a **Summary chip** (`▸ list 3`). By default, blocks deeper than 3 levels or larger than 6 Items start collapsed. Collapse state is UI state: it is saved with the Editor state, not with the data. |
+| **Drill-in** | ⤢ opens a nested value as its own **Card**, headed by its **Path** (`party[0].moves`). Its Items *fly* from the parent into the new card, and its place in the parent shows a dashed "opened" chip. It is the same Value, not a copy, so edits in either place are one Operation. ↑ sends it back. |
+| **Paths** | Every Item has a Path in the current Notation: `party[0].moves[1]`, `bag['badges']` (Python) or `bag.get("badges")` (JavaScript), `route.head.next.value`. Paths appear in the sidebar, in Code echo and in Operation labels. |
+| **Operations** | Every Operation works at any depth, on the selected nested Collection. Code echo uses the full Path, for example `party[0].moves.append('Vine Whip')`. |
+| **Input** | Operation inputs accept nested literals: `[1, 2]`, `(3, 4)`, `{'hp': 9}`. |
+| **Rules that only nesting reveals** | Python can't put a mutable value in a Set or use one as a dict key, so the Operation is Rejected with `TypeError: unhashable type: 'list'`. JavaScript allows it and compares by reference, and the Code echo says so. A **Record** has a fixed set of fields, so adding a field is Rejected. |
+| **Animation** | FLIP works across levels: each keyed element subtracts its keyed parent's movement, so a nested list sliding inside a moving card doesn't double-move. Expand, collapse, drill-in and drill-out all animate. |
+| **Selection** | Clicking a nested block's header selects that nested Collection. Clicking inside selects the innermost Item. The sidebar shows its depth and notes that changes are visible through its parent. |
+| **Moving between levels** (later) | Drag an Item from one Collection into another at any depth. That is one Operation (remove + insert) with one Code echo. |
+
+### Turning snapshots into Operations
+Some Data sources can't report Operations and can only give a new snapshot, for example when a Document is reloaded. In that case the visualizer **diffs** the two snapshots and turns the result into Operations:
+- **Mappings and Records:** a keyed diff gives added, removed and changed keys.
+- **Sets:** set difference gives added and removed Items.
+- **Sequences:** Item ids are matched by value plus position (a Myers diff), which gives insert, remove and move.
+
+The result is a plain Operation list, so diffed changes animate exactly like changes the user makes.
+
+The same diff turns **gestures in other Representations** into Operations. The Graph view, for example, hands over a snapshot after each gesture, and the difference becomes `append`, field `set`, `del` and Set `add` / `discard` Operations in one timeline step ([GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing)). A Representation never keeps its own copy of the data.
+
+## 4. Data sources
+
+| Source | v1? | Reads | Writes | Notes |
+|---|---|---|---|---|
+| **Scratch** | ✅ | ✅ | ✅ | In-memory. It is saved with the Workspace and is the learning and experimenting mode. This is what the prototype implements. |
+| **Document** (JSON / YAML / CSV / TOML) | Phase DV3 | ✅ | ✅ | Optional type hints such as `"$set": [...]` and `"$tuple": [...]` cover kinds that JSON lacks. Edits are written back as Document changes. |
+| **Live session** | Phase DV5 | ✅ | optional | Provided by Plugins, one per language runtime: JavaScript in a Web Worker, Python in a sidecar process. Writing back needs the `session:write` Permission. |
+
+A Data source declares its **capabilities** (`read`, `write`, `ops` or `snapshots`). The visualizer hides editing for read-only sources and uses diffing for snapshot-only sources.
+
+## 5. Representations and animations
+
+| Kind | Default Representation | Alternatives (later) |
+|---|---|---|
+| Sequence | Row of indexed cells inside `[ ]` | Bar heights (for sorting), grid (2-D arrays), summary |
+| Tuple | Hatched cells inside `( )`, with a lock badge | — |
+| Set | Chip cluster inside a dashed `{ }` outline | Hash-bucket view (shows *why* lookups are O(1)) |
+| Mapping | Key → value rows | Hash-bucket view, two-column table |
+| Record | Named field rows | Like a Mapping, but fields can't be added |
+| Linked list | Nodes with next-pointer arrows, from `head` to `None`/`null` | Doubly linked list, tree layout |
+| Record (nested) | Field = value rows with a teal border; nested Collections drawn inside | — |
+| Records that reference each other (any domain) | **Graph**, driven by a **Graph schema**: Records as boxes in **Tiers**, References as arrows. Suggested automatically. | Matrix, Tree outline. See [GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing) |
+| Several Records with the same fields (any Collection) | Cards | **Table**: one row per Record, one column per field |
+| Anything | Cards | **Code**: every Binding as a literal in the current Notation |
+
+### Representations
+One **Representation menu** in the header switches how the whole Area draws the data: **Cards · Table · Graph · Matrix · Tree · Code**. It lists only the Representations that fit the current data. Each Representation registers three things:
+
+| Part | Purpose |
+|---|---|
+| **Fit test** | Looks at the Bindings and returns candidates with a confidence score (Graph 0.9; Table on a Sequence 0.6, on a Mapping 0.55). Cards and Code always fit. |
+| **Settings** | What the Representation needs to know, inferred and then confirmed. For the Graph that is the **Graph schema** and its setup panel; for the Table it is which Binding to show (the target picker beside the menu). |
+| **Renderer** | Draws into the Area's main region, says what each Tool means in it, and may add sidebar panels around the shared ones. It edits only through Operations. |
+
+The best-scoring candidate that isn't already shown is offered in a **suggestion banner** above the Cards ("party holds 2 records with the same fields…: a Table shows one row each"). The banner can be dismissed for that Binding. Selection, the Operation timeline, the Code echo and Notation are shared by every Representation, so switching never loses state.
+
+The **Table** works on any Sequence or Mapping of at least two Records sharing at least two fields. Double-click edits a cell (a field `set`); a missing cell adds the field to a dict, and is a Rejected operation on a typed Record; **+ Add row** appends a blank Record shaped like the others; the Insert tool adds one after the clicked row, and the Delete tool (or the Delete key) removes it.
+
+The **Code** Representation prints every Binding, plus any saved schemas, as the literal that would be saved.
+
+### Animation catalogue
+
+| Operation | What moves |
+|---|---|
+| Insert / append | Items to the right slide over, and the new Item drops in with a slight overshoot. The closing bracket and the index labels follow. |
+| Remove / pop | The Item fades and drops out, and the Items after it close the gap. |
+| Set item / update key | The value flashes in the accent colour and scales up briefly. Its identity is kept, so nothing moves. |
+| Move (drag) / swap / reverse / sort | Every Item glides from its old slot to its new one (FLIP). |
+| Step-through sort | The two Items being compared are outlined, the Step bar's caption says "31 > 7 → swap", and swaps animate. The final count of comparisons and swaps is reported, and the sort is one Operation. Stop undoes it. |
+| Step-through search | The Item being checked is outlined. Binary search also dims the half it has ruled out. The found Item gets a ring. |
+| Set add, duplicate | The existing chip pulses twice. Nothing is added, and a Notification explains why. |
+| Set / Mapping lookup | The matched Item is outlined, showing a single jump rather than a scan. |
+| Tuple change | **Rejected:** the cell shakes and the Code echo shows the real error (`TypeError` or `TS2540`). |
+| New tuple + value | Every old cell fades out and new cells fade in, showing that it is a *new* object. |
+| Linked list insert / remove | Nodes slide, and the changed Reference arrows draw themselves in an amber highlight. |
+| Find (walk) | Each node is visited in turn from `head`, showing why access by position is O(n). |
+| Sequence → Set | Each cell flies to its chip in the new Set. When duplicates land on the same chip, it pulses. |
+| Undo / redo / jump / Replay | The state animates between timeline snapshots using the same identity-matched FLIP. Replay runs through the Step bar, so it can be paused, stepped, sped up or finished; Stop returns to where you were. |
+
+### Animation engine
+- **FLIP** (First, Last, Invert, Play) on keyed elements uses the Web Animations API. A move is a `transform`; enter and exit use the separate `translate` and `scale` properties, so effects combine without overwriting each other.
+- Removed elements become **ghost clones** in an overlay layer that animate out. The real DOM is updated at once, so state and display never disagree.
+- Nested keyed elements subtract their parent's movement, which avoids double movement when a whole Card shifts.
+- **Interruptible:** a new Operation measures where elements are *on screen* now, so changes in quick succession blend instead of jumping.
+- **Speed** can be ¼×, ½×, 1×, 2× or 4×. It is Editor state, one value per Area: the header control, the Step bar's speed button and a hosted Representation (the Graph) all read and change the same value.
+- **Reduced motion** is the app-wide Preference, defaulting to the OS setting (`prefers-reduced-motion`). The header's **Motion on/off** button is a shortcut that sets the Preference, so every Area follows it. When on, changes are instant but highlights and Notifications still appear, and a Rejected operation's shake becomes a red ring.
+- The small effects (enter, exit, FLIP move, pop, pulse, flash, ring, shake, line draw), the easing curves, reduced motion and Notifications come from the framework's shared **motion kit** and **Notify** service ([PLAN.md §7.5–7.6](PLAN.md#75-notify)). The Graph Representation uses the same kit and the Data Visualizer's Notify. Only the Data Visualizer's own choreography (FLIP over keyed elements, ghosts, drill-in flights) lives here.
+- **Scale budget:** above about 200 Items a Collection switches to a virtualized, windowed Representation. Above about 50 moved Items in one Operation, FLIP is replaced by a crossfade so the frame rate holds.
+
+## 6. Editing interactions
+
+| Input | Effect |
+|---|---|
+| Click | Select a Card or an Item. The sidebar fills with its details. |
+| Double-click | Edit a value in place (Enter commits, Esc cancels). On a Tuple it is a Rejected operation. In a Set, an edit is a remove plus an add, because Set Items can't change in place. |
+| Drag a Sequence cell | Reorder it. An insertion marker shows where it will land. |
+| Delete key | Remove the selected Item. |
+| Insert / Delete tools | What a Tool does depends on the Representation, and every result is an ordinary Operation:<br>**Cards:** add an Item next to the clicked one, or remove it.<br>**Table:** add a row after the clicked one, or remove it.<br>**Graph:** Insert on empty space adds a node in that Tier, on a node adds a node one Tier on, connected from it; Delete removes the clicked node or connection. Dragging from node to node connects, with Select or Insert.<br>**Matrix:** Insert on an empty cell connects its row to its column; Delete on a filled cell removes that connection.<br>**Tree, Code:** read-only, so only Select. |
+| Card `+` | Quick add (append, add, a new key, a new node, or a new tuple). |
+| Card `×` | Delete the Binding. |
+| Ctrl+Z / Ctrl+Y | Undo / redo, with animation. |
+
+## 7. Understanding features
+
+- **One sidebar for every Representation.** The editor draws the shared panels in the same order everywhere: Item, the Representation's own panels, Stored as, Code, Collection facts and cost, Operations (when the Representation has no edit panels of its own), Step through. The Graph, for example, titles the Item panel with the node's name, adds rows (its Tier, Progress, what it can reach), and adds Connects to, Comes from, the connection editor, Schema and Checks.
+- **Item panel:** the Item's path in the current Notation (`scores[2]`, `ages['bo']`, `route.head.next`), its value and its type.
+- **Stored as:** for an Item that holds a Collection (a record, a nested list), exactly what is stored, written in the current Notation.
+- **Collection facts:** whether it is ordered, whether duplicates are allowed, whether it is mutable, and how Items are accessed.
+- **Cost table:** big-O costs for the kind's common Operations.
+- **Code echo:** the exact code for the last Operation, including real error messages for Rejected operations. It can be copied, and a Live session can run it.
+- **Step-through** panel: one panel for whatever the Representation on screen can step through. For a Sequence in Cards: insertion, selection and bubble sort; linear and binary search (on a Linked list, the walk from the head). For a node in the Graph: breadth-first and depth-first traversal. The algorithms come from the shared engine ([PLAN.md §7.7](PLAN.md#77-step-through-engine)), so adding one there adds it here.
+- **Conversions:** Sequence → Set first; later Sequence → Tuple and Mapping → Sequence of pairs.
+
+## 8. Milestones
+
+This work runs alongside the framework phases in [PLAN.md §11](PLAN.md#11-milestones).
+
+| Phase | Deliverable | Needs framework phase |
+|---|---|---|
+| **DV1 Prototype** ✅ | A standalone HTML prototype of Scratch mode with every animation in §5 | — |
+| **DV2 Editor plugin** ✅ | Port to the editor contract, plus Commands, Undo, a shared Selection and the "Data" Workspace template; its Item panel becomes a Document kind description, so the Properties editor shows the selected Item ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 25) | 3 |
+| **DV3 Documents** | JSON, YAML and CSV Data sources, type hints, snapshot diffing and writing back | 4 |
+| **DV4 Nesting & References** | Nested Values ✅ prototyped, drill-in ✅, Records ✅, Graph Representation ✅ prototyped; Aliases and cycles still to do | DV3 |
+| **DV5 Live sessions** | The Data source plugin API, plus JavaScript (Worker) and Python (sidecar) adapters | 5 |
+| **DV6 Scale** | Virtualization, a summary Representation and the animation budget | DV4 |
+
+## 9. Open questions
+
+1. **First Live-session language:** Python, JavaScript or both? This decides whether the sidecar-process design (PLAN.md open question 2) is needed early.
+2. **Custom classes:** should user-defined classes appear as Records by default? Plugins *can* register their own Representation (fit test, settings, renderer; see §5 Representations), so a tree class could be drawn as a tree. What is still open is the plugin API shape for registering one.
+3. **Teaching mode:** should there be guided lessons (Step-through scripts with narration), or is free exploration enough?
+4. **Large Live sessions:** how should changes be throttled when a running program changes thousands of Items per second?
