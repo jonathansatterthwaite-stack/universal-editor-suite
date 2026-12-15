@@ -1,5 +1,5 @@
 {
-  "name": "@blgui/desktop",
+  "name": "@chimerikal/desktop",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,12 +10,12 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@blgui/data-visualizer": "*",
-    "@blgui/demo-editors": "*",
-    "@blgui/layout-core": "*",
-    "@blgui/properties": "*",
-    "@blgui/shell": "*",
-    "@blgui/undo-history": "*",
+    "@chimerikal/data-visualizer": "*",
+    "@chimerikal/demo-editors": "*",
+    "@chimerikal/layout-core": "*",
+    "@chimerikal/properties": "*",
+    "@chimerikal/shell": "*",
+    "@chimerikal/undo-history": "*",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"
   },

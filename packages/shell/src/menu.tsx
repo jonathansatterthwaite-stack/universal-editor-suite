@@ -38,7 +38,7 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
     };
   });
   return (
-    <div class="menu blg-menu" role="menu" ref={el} style={{ left: props.x + 'px', top: props.y + 'px' }} onContextMenu={e => e.preventDefault()}>
+    <div class="menu ck-menu" role="menu" ref={el} style={{ left: props.x + 'px', top: props.y + 'px' }} onContextMenu={e => e.preventDefault()}>
       <For each={props.items}>
         {it =>
           it === 'sep' ? (
@@ -56,7 +56,7 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
                 it.run?.();
               }}
             >
-              <span class="blg-check">{it.checked ? '✓' : ''}</span>
+              <span class="ck-check">{it.checked ? '✓' : ''}</span>
               {it.label}
               <Show when={it.sub}>
                 <span class="sub">{it.sub}</span>

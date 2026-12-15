@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  blgui_desktop_lib::run();
+  chimerikal_desktop_lib::run();
 }

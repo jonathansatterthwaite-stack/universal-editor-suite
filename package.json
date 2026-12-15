@@ -1,5 +1,5 @@
 {
-  "name": "blgui",
+  "name": "chimerikal",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -8,13 +8,13 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w @blgui/desktop",
-    "build": "npm run build -w @blgui/desktop",
+    "dev": "npm run dev -w @chimerikal/desktop",
+    "build": "npm run build -w @chimerikal/desktop",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "tauri:dev": "npm run tauri -w @blgui/desktop -- dev",
-    "tauri:build": "npm run tauri -w @blgui/desktop -- build",
+    "tauri:dev": "npm run tauri -w @chimerikal/desktop -- dev",
+    "tauri:build": "npm run tauri -w @chimerikal/desktop -- build",
     "site": "node scripts/build-site.mjs"
   },
   "devDependencies": {

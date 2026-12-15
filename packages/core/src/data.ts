@@ -3,7 +3,7 @@
  * Area never loses it and every editor showing a Document sees the same data and Selection. Each change replaces
  * the Document's data with a new value and pushes one Undo step.
  */
-import type { DataEvent, DocumentInfo, Json, Selection } from '@blgui/plugin-api';
+import type { DataEvent, DocumentInfo, Json, Selection } from '@chimerikal/plugin-api';
 import type { UndoStack } from './undo';
 
 interface Doc {

@@ -3,8 +3,8 @@
  * its editor's elements instead of re-creating them (docs/PLAN.md §5.2). Each editor runs inside an error boundary:
  * if it throws, its Area shows a failed editor and the app keeps running (§6.3).
  */
-import type { EditorContext, EditorInstance, EditorType, RegionId } from '@blgui/plugin-api';
-import type { EditorRef } from '@blgui/layout-core';
+import type { EditorContext, EditorInstance, EditorType, RegionId } from '@chimerikal/plugin-api';
+import type { EditorRef } from '@chimerikal/layout-core';
 
 export type InstStatus = 'ok' | 'failed' | 'missing';
 
@@ -157,7 +157,7 @@ export class Instances {
     const title = this.types().get(inst.type)?.title ?? inst.type;
     const box = showProblem(inst, `The “${title}” editor stopped working.`, msg);
     const actions = document.createElement('div');
-    actions.className = 'blg-problem-actions';
+    actions.className = 'ck-problem-actions';
     const reload = button('Reload editor', () => this.reload(inst.key));
     const details = button('Show details', () => {
       pre.hidden = !pre.hidden;
@@ -188,7 +188,7 @@ function makeRegions(type: EditorType | undefined): Inst['regions'] {
 
 function showProblem(inst: Inst, title: string, detail: string): HTMLElement {
   const box = document.createElement('div');
-  box.className = 'blg-problem';
+  box.className = 'ck-problem';
   const h = document.createElement('b');
   h.textContent = title;
   const p = document.createElement('p');
@@ -201,7 +201,7 @@ function showProblem(inst: Inst, title: string, detail: string): HTMLElement {
 function button(label: string, onClick: () => void) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'blg-btn';
+  b.className = 'ck-btn';
   b.textContent = label;
   b.addEventListener('click', onClick);
   return b;

@@ -4,7 +4,7 @@ What the app is for: a single, local, offline-first desktop application for crea
 documents of every kind: rich text, spreadsheets, slides, vector graphics, and
 pixel images. Any of these can live in one file and appear inside one another.
 
-> Status: the application framework is built (a Blender-like window of Areas,
+> Status: the application framework is built (**Chimerikal**: a window of Areas like Blender's,
 > Editors as Plugins, Commands, one Undo history, the Properties and Undo History
 > editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Flow, Grid and
 > Page editors below are not built yet. Architectural decisions have records in
@@ -171,7 +171,7 @@ them as ordering, not promises.
 
 ### Phase 0: Foundations
 
-- Done: the npm-workspaces monorepo, the Blender-like shell, the Plugin API,
+- Done: the npm-workspaces monorepo, the Chimerikal shell, the Plugin API,
   Commands, Undo, Documents with Selections, the Properties and Undo History
   editors, the Tauri 2 window, and the Data Visualizer as a first real Editor
   ([PLAN.md §11](PLAN.md)).

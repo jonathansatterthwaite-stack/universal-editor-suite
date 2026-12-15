@@ -1,12 +1,12 @@
 /**
  * Demo editors for the shell (milestone 2). Not "placeholders": in the glossary a Placeholder is what an Area shows
- * when its Editor type's Plugin is missing. Written against @blgui/plugin-api only, in plain DOM, to show
+ * when its Editor type's Plugin is missing. Written against @chimerikal/plugin-api only, in plain DOM, to show
  * that the editor contract needs no UI library. Each one exercises a different part of the contract:
  * Text (state, header region), Canvas (toolbar region, resize, animation), Info (activate/deactivate,
  * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
-import type { DocumentKind, EditorType, Json, PropertyPanel } from '@blgui/plugin-api';
+import type { DocumentKind, EditorType, Json, PropertyPanel } from '@chimerikal/plugin-api';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
   const el = document.createElement(tag);

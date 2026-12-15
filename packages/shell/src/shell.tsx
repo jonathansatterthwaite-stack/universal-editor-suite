@@ -9,9 +9,9 @@ import {
   type Area, type Divider, type EdgeRef, type Layout, type LayoutError, type Side, type SplitDir,
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
-} from '@blgui/layout-core';
-import { CommandRegistry, DataStore, Keymap, UndoStack, type Command, type KeyBinding, type WhenContext } from '@blgui/core';
-import type { DocumentKind, EditorContext, EditorType, HistoryService, Json, MenuItemSpec } from '@blgui/plugin-api';
+} from '@chimerikal/layout-core';
+import { CommandRegistry, DataStore, Keymap, UndoStack, type Command, type KeyBinding, type WhenContext } from '@chimerikal/core';
+import type { DocumentKind, EditorContext, EditorType, HistoryService, Json, MenuItemSpec } from '@chimerikal/plugin-api';
 import { Instances } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties } from './properties';
@@ -546,13 +546,13 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         }, true);
       return (
         <div
-          class={['blg-area', { active: active() === p.id }]}
+          class={['ck-area', { active: active() === p.id }]}
           data-area={p.id}
           ref={focus}
           onPointerEnter={() => (hoverId = p.id)}
           style={{ left: (rect()?.x ?? 0) + 1 + 'px', top: (rect()?.y ?? 0) + 1 + 'px', width: Math.max(0, (rect()?.w ?? 0) - 2) + 'px', height: Math.max(0, (rect()?.h ?? 0) - 2) + 'px' }}
         >
-          <div class="blg-area-header">
+          <div class="ck-area-header">
             <button
               type="button"
               class={['editor-type-btn', { warn: status() !== 'ok', open: menu()?.owner === p.id }]}
@@ -562,8 +562,8 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
               {typeTitle(area()?.editor.type ?? '')}
               <span class="chev">▾</span>
             </button>
-            <Show when={titles()[key() ?? '']}>{t => <span class="blg-area-title">{t()}</span>}</Show>
-            <div class="blg-hslot" ref={hslot} />
+            <Show when={titles()[key() ?? '']}>{t => <span class="ck-area-title">{t()}</span>}</Show>
+            <div class="ck-hslot" ref={hslot} />
             <button
               type="button"
               class={['hbtn', { on: !!layout().maximized }]}
@@ -573,15 +573,15 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
               {layout().maximized ? '⤡' : '⤢'}
             </button>
           </div>
-          <div class="blg-area-body" ref={body} />
-          <div class="blg-toasts">
+          <div class="ck-area-body" ref={body} />
+          <div class="ck-toasts">
             <For each={toasts().filter(t => t.area === p.id)}>
-              {t => <div class={['blg-toast', { err: t.kind === 'error' }]} role={t.kind === 'error' ? 'alert' : 'status'}><Rich text={t.msg} /></div>}
+              {t => <div class={['ck-toast', { err: t.kind === 'error' }]} role={t.kind === 'error' ? 'alert' : 'status'}><Rich text={t.msg} /></div>}
             </For>
           </div>
           <Show when={!layout().maximized}>
             <For each={['tl', 'tr', 'bl', 'br'] as Corner[]}>
-              {c => <div class={['blg-corner', c]} title="Drag to split or join" onPointerDown={e => startCorner(e, p.id, c)} />}
+              {c => <div class={['ck-corner', c]} title="Drag to split or join" onPointerDown={e => startCorner(e, p.id, c)} />}
             </For>
           </Show>
         </div>
@@ -593,7 +593,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         {o => {
           const box = (id: string) => pixels()[id];
           return (
-            <div class="blg-overlay">
+            <div class="ck-overlay">
               <Show when={o().kind === 'split' && (o() as Extract<Overlay, { kind: 'split' }>)}>
                 {s => {
                   const geo = createMemo(() => {
@@ -612,8 +612,8 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
                   });
                   return (
                     <>
-                      <div class={['blg-ov-shade', { bad: !s().ok }]} style={geo().shade} />
-                      <div class={['blg-ov-line', { bad: !s().ok }]} style={geo().line} />
+                      <div class={['ck-ov-shade', { bad: !s().ok }]} style={geo().shade} />
+                      <div class={['ck-ov-line', { bad: !s().ok }]} style={geo().line} />
                     </>
                   );
                 }}
@@ -621,11 +621,11 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
               <Show when={o().kind === 'join' && (o() as Extract<Overlay, { kind: 'join' }>)}>
                 {j => (
                   <div
-                    class={['blg-ov-join', { bad: !j().ok }]}
+                    class={['ck-ov-join', { bad: !j().ok }]}
                     style={{ left: (box(j().remove)?.x ?? 0) + 1 + 'px', top: (box(j().remove)?.y ?? 0) + 1 + 'px', width: (box(j().remove)?.w ?? 0) - 2 + 'px', height: (box(j().remove)?.h ?? 0) - 2 + 'px' }}
                   >
-                    <span class="blg-ov-arrow">{j().ok && j().side ? ARROW[j().side!] : '✕'}</span>
-                    <span class="blg-ov-label">{j().ok ? `Release to join: this Area is removed and its ${SIDE_WORD[OPPOSITE[j().side!]]} neighbour grows over it` : 'Can’t join: the Areas must share a full edge'}</span>
+                    <span class="ck-ov-arrow">{j().ok && j().side ? ARROW[j().side!] : '✕'}</span>
+                    <span class="ck-ov-label">{j().ok ? `Release to join: this Area is removed and its ${SIDE_WORD[OPPOSITE[j().side!]]} neighbour grows over it` : 'Can’t join: the Areas must share a full edge'}</span>
                   </div>
                 )}
               </Show>
@@ -637,7 +637,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
                       ? { left: toPx(d().pos, sz.w) - 1 + 'px', top: px(d().from, sz.h), width: '2px', height: toPx(d().to, sz.h) - toPx(d().from, sz.h) + 'px' }
                       : { left: px(d().from, sz.w), top: toPx(d().pos, sz.h) - 1 + 'px', width: toPx(d().to, sz.w) - toPx(d().from, sz.w) + 'px', height: '2px' };
                   });
-                  return <div class="blg-ov-line" style={st()} />;
+                  return <div class="ck-ov-line" style={st()} />;
                 }}
               </Show>
             </div>
@@ -650,20 +650,20 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
     const redoLabel = createMemo(() => (undoTick(), undo.labels.undone[0]));
 
     return (
-      <div class="blg-app" onContextMenu={e => menu() && e.preventDefault()}>
-        <div class="blg-topbar">
-          <span class="blg-logo">◧</span>
-          <span class="blg-apptitle">{opts.title ?? 'Blender-like GUI'}</span>
-          <span class="blg-spacer" />
-          <button type="button" class="blg-tbtn" disabled={!undoLabel()} title={undoLabel() ? `Undo ${undoLabel()} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => run('screen.undo')}>↶ Undo</button>
-          <button type="button" class="blg-tbtn" disabled={!redoLabel()} title={redoLabel() ? `Redo ${redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo'} onClick={() => run('screen.redo')}>↷ Redo</button>
+      <div class="ck-app" onContextMenu={e => menu() && e.preventDefault()}>
+        <div class="ck-topbar">
+          <span class="ck-logo">◧</span>
+          <span class="ck-apptitle">{opts.title ?? 'Chimerikal'}</span>
+          <span class="ck-spacer" />
+          <button type="button" class="ck-tbtn" disabled={!undoLabel()} title={undoLabel() ? `Undo ${undoLabel()} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => run('screen.undo')}>↶ Undo</button>
+          <button type="button" class="ck-tbtn" disabled={!redoLabel()} title={redoLabel() ? `Redo ${redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo'} onClick={() => run('screen.redo')}>↷ Redo</button>
         </div>
-        <div class="blg-screen" ref={screenEl}>
+        <div class="ck-screen" ref={screenEl}>
           <For each={areaIds()}>{id => <AreaFrame id={id} />}</For>
           <For each={lines()} keyed={false}>
             {d => (
               <div
-                class={['blg-divider', d().orient]}
+                class={['ck-divider', d().orient]}
                 style={
                   d().orient === 'vertical'
                     ? { left: toPx(d().pos, size().w) - 4 + 'px', top: px(d().from, size().h), width: '8px', height: toPx(d().to, size().h) - toPx(d().from, size().h) + 'px' }
@@ -675,16 +675,16 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
             )}
           </For>
           <OverlayView />
-          <Show when={catcher()}>{c => <div class="blg-catcher" style={{ cursor: c() }} />}</Show>
+          <Show when={catcher()}>{c => <div class="ck-catcher" style={{ cursor: c() }} />}</Show>
         </div>
-        <div class="blg-statusbar">
-          <span class="blg-hint">
+        <div class="ck-statusbar">
+          <span class="ck-hint">
             <Rich text={hint() ?? 'Drag an edge to resize · Drag a corner to split or join · Right-click an edge for more · <b>Ctrl+Space</b> maximize'} />
           </span>
           <For each={toasts().filter(t => !t.area)}>
-            {t => <span class={['blg-stoast', { err: t.kind === 'error' }]} role={t.kind === 'error' ? 'alert' : 'status'}><Rich text={t.msg} /></span>}
+            {t => <span class={['ck-stoast', { err: t.kind === 'error' }]} role={t.kind === 'error' ? 'alert' : 'status'}><Rich text={t.msg} /></span>}
           </For>
-          <span class="blg-status-right">
+          <span class="ck-status-right">
             {areaIds().length} {areaIds().length === 1 ? 'Area' : 'Areas'}
             <Show when={undoLabel()}>{l => <span> · Undo: {l()}</span>}</Show>
           </span>

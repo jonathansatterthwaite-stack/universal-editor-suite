@@ -258,7 +258,7 @@ Split and Resize used the Editor type's `minSize`, but resizing the Window used 
 `EditorContext.area.saveState()` overlapped the host reading `getState()` before every layout change, and nothing used it. Removed; persistence (milestone 4) reads `getState()` at save time too.
 
 ## 24. Names follow the glossary (applied)
-- The demo editors package was "placeholder-editors", but a **Placeholder** is what an Area shows for a missing Plugin. Renamed `@blgui/demo-editors`.
+- The demo editors package was "placeholder-editors", but a **Placeholder** is what an Area shows for a missing Plugin. Renamed `@chimerikal/demo-editors`.
 - Undo entries are **Undo steps** (`UndoStep`), not transactions. The divider command is **Resize** (`screen.divider.move`), not "Move Edge".
 
 ## Checked and kept (third review)
@@ -360,7 +360,7 @@ Fields describe the data: any Editor can show them, a pin can hold them, and an 
 | Toolbar | Its Tools are modes of the Main region (Select, Insert, Delete), so it is part of the one view, not details about it. |
 | Mockups 01 and 12–20 | They draw Sidebars. They are design records from before this rule and are not redrawn; the docs and the code are the reference. |
 
-**Also fixed:** the shell's button reset (`.blg-app button`) outranked editors' own button classes, so the Data Visualizer's Operation buttons drew as plain text. It is now `:where(.blg-app) button`, which any editor class beats.
+**Also fixed:** the shell's button reset (`.ck-app button`) outranked editors' own button classes, so the Data Visualizer's Operation buttons drew as plain text. It is now `:where(.ck-app) button`, which any editor class beats.
 
 # Seventh review — the call behind each Undo step, 2026-12-12
 

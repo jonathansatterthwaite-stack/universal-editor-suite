@@ -4,7 +4,7 @@
  * showing what is there now, whatever is selected later. The Panels themselves are drawn by the host
  * (`ctx.properties`), the same renderer any editor can use in its Sidebar, so this editor is only the frame.
  */
-import type { EditorType, PropertyTarget } from '@blgui/plugin-api';
+import type { EditorType, PropertyTarget } from '@chimerikal/plugin-api';
 
 type Live = 'selection' | 'document';
 export interface PropertiesState {

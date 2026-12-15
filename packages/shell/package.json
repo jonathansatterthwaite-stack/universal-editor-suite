@@ -1,5 +1,5 @@
 {
-  "name": "@blgui/shell",
+  "name": "@chimerikal/shell",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,9 +7,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@blgui/layout-core": "*",
-    "@blgui/core": "*",
-    "@blgui/plugin-api": "*",
+    "@chimerikal/layout-core": "*",
+    "@chimerikal/core": "*",
+    "@chimerikal/plugin-api": "*",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"
   }

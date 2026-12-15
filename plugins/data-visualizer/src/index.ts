@@ -13,7 +13,7 @@
  *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
-import type { DocumentKind, EditorType, Field, Json, PropertyPanel } from '@blgui/plugin-api';
+import type { DocumentKind, EditorType, Field, Json, PropertyPanel } from '@chimerikal/plugin-api';
 import { DataViz, type Coll, type Viz } from './dataviz.js';
 import './base.css';
 import './motion.css';

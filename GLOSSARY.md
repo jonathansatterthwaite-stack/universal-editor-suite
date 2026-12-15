@@ -1,6 +1,6 @@
-# BlenderlikeGUI
+# Chimerikal
 
-This is a desktop framework whose window is tiled into Areas. Each Area shows an Editor that a Plugin provides, and users reshape the tiling and save it as Workspaces.
+**Chimerikal** is a desktop framework whose window is tiled into Areas, the way Blender's is. It is the framework of the Universal Editor Suite ([docs/SUITE.md](docs/SUITE.md)). Each Area shows an Editor that a Plugin provides, and users reshape the tiling and save it as Workspaces.
 
 Labelled mockups of most of these terms are in [docs/DESIGN.md](docs/DESIGN.md).
 

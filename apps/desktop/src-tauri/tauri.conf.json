@@ -1,8 +1,8 @@
 {
   "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Blender-like GUI",
+  "productName": "Chimerikal",
   "version": "0.1.0",
-  "identifier": "dev.blgui.desktop",
+  "identifier": "dev.chimerikal.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Blender-like GUI",
+        "title": "Chimerikal",
         "width": 1280,
         "height": 800,
         "minWidth": 640,

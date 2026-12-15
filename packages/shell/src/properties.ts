@@ -7,8 +7,8 @@
  * as Editor panels (`ctx.properties.contribute`). A view that follows the Selection shows them below the Fields,
  * from the Editor focused last among those showing the same Document.
  */
-import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@blgui/plugin-api';
-import { type DataStore, getAt, joinPointer, parsePointer } from '@blgui/core';
+import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
+import { type DataStore, getAt, joinPointer, parsePointer } from '@chimerikal/core';
 
 /** A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer. */
 type HostField = Field & { set?: (v: Json) => void };
@@ -148,12 +148,12 @@ export function createProperties(
 
   function mount(el: HTMLElement, target: PropertyTarget): () => void {
     const root = document.createElement('div');
-    root.className = 'blg-props';
+    root.className = 'ck-props';
     // Editor panels, below the Fields: only while following the Selection, since they are about the view's own.
     const extra = document.createElement('section');
-    extra.className = 'blg-editor-panels';
+    extra.className = 'ck-editor-panels';
     const extraHead = document.createElement('div');
-    extraHead.className = 'blg-editor-panels-head';
+    extraHead.className = 'ck-editor-panels-head';
     const extraBody = document.createElement('div');
     extra.append(extraHead, extraBody);
     el.append(root);
@@ -197,7 +197,7 @@ export function createProperties(
       const type = f.type ?? inferType(v0);
       if (f.readonly || !type || (f.path === undefined && !f.set)) {
         const s = document.createElement('span');
-        s.className = 'blg-fval';
+        s.className = 'ck-fval';
         return { el: s, update: v => (s.textContent = summary(v) + (f.unit && typeof v === 'number' ? ` ${f.unit}` : '')) };
       }
       if (type === 'boolean') {
@@ -214,7 +214,7 @@ export function createProperties(
       }
       if (type === 'color') {
         const wrap = document.createElement('span');
-        wrap.className = 'blg-fcolor';
+        wrap.className = 'ck-fcolor';
         const c = document.createElement('input');
         c.type = 'color';
         const hex = document.createElement('span');
@@ -246,11 +246,11 @@ export function createProperties(
         }
       });
       const box = document.createElement('span');
-      box.className = 'blg-finput';
+      box.className = 'ck-finput';
       box.append(i);
       if (f.unit) {
         const u = document.createElement('span');
-        u.className = 'blg-funit';
+        u.className = 'ck-funit';
         u.textContent = f.unit;
         box.append(u);
       }
@@ -261,7 +261,7 @@ export function createProperties(
       shape = 'msg:' + text;
       controls = [];
       const m = document.createElement('div');
-      m.className = 'blg-props-empty';
+      m.className = 'ck-props-empty';
       m.textContent = text;
       root.replaceChildren(m);
     }
@@ -285,7 +285,7 @@ export function createProperties(
         shape = sig;
         controls = [];
         const h = document.createElement('div');
-        h.className = 'blg-props-head';
+        h.className = 'ck-props-head';
         const b = document.createElement('b');
         b.textContent = head;
         const s = document.createElement('span');
@@ -294,24 +294,24 @@ export function createProperties(
         const out: HTMLElement[] = [h];
         if (!panels.length) {
           const m = document.createElement('div');
-          m.className = 'blg-props-empty';
+          m.className = 'ck-props-empty';
           m.textContent = 'Nothing to show for this Item.';
           out.push(m);
         }
         for (const p of panels) {
           const d = document.createElement('details');
-          d.className = 'blg-panel';
+          d.className = 'ck-panel';
           d.open = !closed.has(p.title);
           d.addEventListener('toggle', () => (d.open ? closed.delete(p.title) : closed.add(p.title)));
           const sm = document.createElement('summary');
           sm.textContent = p.title;
           const grid = document.createElement('div');
-          grid.className = 'blg-fields';
+          grid.className = 'ck-fields';
           for (const f of p.fields) {
             const lab = document.createElement('label');
-            lab.className = 'blg-field';
+            lab.className = 'ck-field';
             const l = document.createElement('span');
-            l.className = 'blg-flabel';
+            l.className = 'ck-flabel';
             l.textContent = f.label;
             l.title = f.path || f.label;
             const c = control(f, doc);

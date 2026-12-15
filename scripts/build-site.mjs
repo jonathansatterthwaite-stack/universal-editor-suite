@@ -6,7 +6,7 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const out = '_site';
 rmSync(out, { recursive: true, force: true });
 // A relative base, so the demo works under any path (here /universal-editor-suite/demo/).
-execSync(`npm run build -w @blgui/desktop -- --base=./ --outDir=../../${out}/demo --emptyOutDir`, { stdio: 'inherit' });
+execSync(`npm run build -w @chimerikal/desktop -- --base=./ --outDir=../../${out}/demo --emptyOutDir`, { stdio: 'inherit' });
 for (const dir of ['mockups', 'prototypes']) cpSync(dir, `${out}/${dir}`, { recursive: true, filter: f => !f.endsWith('.sh') });
 cpSync('docs/images', `${out}/images`, { recursive: true });
 

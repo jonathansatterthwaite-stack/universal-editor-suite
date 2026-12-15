@@ -5,9 +5,10 @@ every kind: rich text, spreadsheets, slides, vector graphics, and pixel images,
 built from three shared blocks (text flows, grids, and pages) so anything can
 appear inside anything else.
 
-The window works like Blender's: it is tiled into Areas, any Area can show any
-Editor, and you split, join and resize them freely. Editors are Plugins, all
-written against the same Plugin API.
+It is built on **Chimerikal**, its application framework. The window works like
+Blender's: it is tiled into Areas, any Area can show any Editor, and you split,
+join and resize them freely. Editors are Plugins, all written against the same
+Plugin API.
 
 **Try it:** [the browser demo and the design mockups](https://jonathansatterthwaite-stack.github.io/universal-editor-suite/),
 published from `main` by GitHub Pages.
@@ -44,7 +45,7 @@ npm run site         # the public site (demo, mockups, prototypes) into _site/
 
 ## Docs
 
-- [docs/PLAN.md](docs/PLAN.md): the framework's architecture and milestones.
+- [docs/PLAN.md](docs/PLAN.md): Chimerikal, the framework: its architecture and milestones.
 - [docs/SUITE.md](docs/SUITE.md): the product plan: the three blocks, the phases and the file format.
 - [docs/adr/](docs/adr/): architecture decisions.
 - [GLOSSARY.md](GLOSSARY.md): one term per concept.

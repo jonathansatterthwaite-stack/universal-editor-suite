@@ -2,12 +2,12 @@
  * Reference host app: the shell, the Data Visualizer, Properties, Undo History and the demo editors.
  * Until Workspaces arrive (milestone 4), `?layout=shapes` picks the Shapes layout instead of the Data one.
  */
-import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@blgui/layout-core';
-import { mountShell } from '@blgui/shell';
-import { demoDocumentKinds, demoEditors, sampleScene } from '@blgui/demo-editors';
-import { propertiesEditor } from '@blgui/properties';
-import { undoHistoryEditor } from '@blgui/undo-history';
-import { dataKind, dataVisualizer } from '@blgui/data-visualizer';
+import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
+import { mountShell } from '@chimerikal/shell';
+import { demoDocumentKinds, demoEditors, sampleScene } from '@chimerikal/demo-editors';
+import { propertiesEditor } from '@chimerikal/properties';
+import { undoHistoryEditor } from '@chimerikal/undo-history';
+import { dataKind, dataVisualizer } from '@chimerikal/data-visualizer';
 
 type Step = (l: Layout) => ReturnType<typeof splitArea>;
 
@@ -51,7 +51,7 @@ const shell = mountShell(document.getElementById('app')!, {
   documentKinds: [dataKind, ...demoDocumentKinds],
   documents: [{ id: 'scene', kind: 'scene', name: 'Scene', data: sampleScene() }],
   layout: (LAYOUTS[which] ?? LAYOUTS.data!)(),
-  title: 'Blender-like GUI',
+  title: 'Chimerikal',
 });
 
 // For poking at the shell from the dev tools console.

@@ -4,7 +4,7 @@
  * a new change replaces them. Under each step is the Command call that made it, as in Blender's Info editor: which
  * module, which function and with what. A call can be selected, copied and run again.
  */
-import type { CommandCall, EditorType } from '@blgui/plugin-api';
+import type { CommandCall, EditorType } from '@chimerikal/plugin-api';
 
 const bare = /^[A-Za-z_$][\w$]*$/;
 /** Plain data as a JavaScript literal, on one line. */

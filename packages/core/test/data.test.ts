@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataStore, UndoStack, getAt, joinPointer, parsePointer, setAt } from '../src';
-import type { DataEvent } from '@blgui/plugin-api';
+import type { DataEvent } from '@chimerikal/plugin-api';
 
 describe('JSON Pointer', () => {
   it('parses and joins with escapes', () => {

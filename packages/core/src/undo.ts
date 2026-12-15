@@ -2,7 +2,7 @@
  * Undo (docs/PLAN.md §7.2): one stack of Undo steps. Layout changes and data changes both push steps,
  * each with its own undo and redo.
  */
-import type { CommandCall, HistoryStep } from '@blgui/plugin-api';
+import type { CommandCall, HistoryStep } from '@chimerikal/plugin-api';
 
 export interface UndoStep {
   label: string;

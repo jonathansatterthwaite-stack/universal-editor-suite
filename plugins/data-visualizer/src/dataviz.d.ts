@@ -1,5 +1,5 @@
 /** Types for the parts of dataviz.js (ported from the DV1 prototype) that the plugin entry point uses. */
-import type { Json, MenuItemSpec } from '@blgui/plugin-api';
+import type { Json, MenuItemSpec } from '@chimerikal/plugin-api';
 
 export interface VizHost {
   notify(html: string, kind?: string): void;

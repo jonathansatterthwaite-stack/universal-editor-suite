@@ -2,7 +2,7 @@
  * Command registry (docs/PLAN.md §7.1). Menus, buttons, keymaps and command search all run commands by id. It knows
  * which command is running, so an Undo step can say which call made it.
  */
-import type { CommandCall } from '@blgui/plugin-api';
+import type { CommandCall } from '@chimerikal/plugin-api';
 import { compileWhen, type WhenContext } from './when';
 
 export interface Command<A = any> {
