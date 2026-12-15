@@ -57,6 +57,13 @@ export class DataStore {
     this.change(doc, label ?? `Change ${tokens.at(-1)}`, draft => setAt(draft, pointer, value));
   }
 
+  /** Replace the data from its source (a folder on disk). Not an Undo step. */
+  reload(doc: string, data: Json) {
+    const d = this.need(doc);
+    if (JSON.stringify(data) === JSON.stringify(d.data)) return;
+    this.put(doc, structuredClone(data), 'reload', 'Reload');
+  }
+
   rename(doc: string, name: string) {
     const d = this.need(doc);
     const before = d.info.name;
@@ -103,7 +110,7 @@ export class DataStore {
     if (!d) throw new Error(`No Document called “${doc}”.`);
     return d;
   }
-  private put(doc: string, data: Json, cause: 'change' | 'undo' | 'redo', label: string) {
+  private put(doc: string, data: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string) {
     this.need(doc).data = data;
     this.emit({ type: 'data', doc, cause, label });
   }

@@ -35,7 +35,7 @@ Prefer one general feature to several special ones. Whenever a feature is design
 
 Precedent: the creature-evolution graph became the universal **Graph schema** ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)). Creatures, skills, courses and orders are now presets of it.
 
-Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept).
+Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied).
 
 ---
 
@@ -216,16 +216,17 @@ export interface EditorContext {
   notify: NotifyService;    // transient messages in the standard place (§7.5)
   motion: MotionKit;        // shared effects; reduced motion handled for you (§7.6)
   area: { id: string; setTitle(t: string): void };
-  host: HostApi;            // fs, dialogs, clipboard; gated by permissions
+  files: FilesService;      // folders on disk (built); dialogs and clipboard come as their own services
 }
 ```
-Built so far (packages/plugin-api, API 0.5.0): `commands`, `notify`, `area`, `data`, `properties`, `history` and `menu`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label. `settings`, `motion` and `host` come with the rest of milestone 3.
+Built so far (packages/plugin-api, API 0.6.0): `commands`, `notify`, `area`, `data`, `properties`, `history`, `menu` and `files`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `settings` and `motion` come with the rest of milestone 3.
 
 - `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. `set` runs the Command `data.set`, as a Field in Properties does; call `change` from inside a Command, so its step has a call (§7.1). An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
 - A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data.
 - `properties.mount(el, target)` draws those Panels; the Properties editor uses it. The target is `'selection'` (the active Item), `'document'`, or a fixed `{ doc, item }` (a pinned view). A Field without a `path` shows a computed `value`, read-only.
 - `properties.contribute({ doc, mount })` adds **Editor panels**: what an Editor has to say about its own view of a Document that is not a Field of the data (the Data Visualizer's Code, Cost, Operations and Step through; the Graph's Connects to). Properties shows them below the Fields while it follows the Selection, from the Editor focused last among those showing that Document, under that Editor's name.
 - `history` is the app's one Undo history (§7.2): `steps()` (label, the Document it changed, or none for a layout change, and the Command call that made it), `position()`, `goTo(n)` and `onChange`. The **Undo History** editor is only a view of it.
+- `files` opens folders on disk, read-only for now: `pick()` (from a click), `folders()` (opened ones, remembered between sessions), `reopen(id)` (asks for access again after a restart), `list(folder, path)` and `stat(folder, path)`. The browser and the desktop app's webview use the File System Access API (Chromium: Chrome, Edge, and WebView2 on Windows); macOS and Linux webviews need a Tauri-side version later. A Document that mirrors such a source is updated with `data.reload(doc, data)`, which is not an Undo step.
 - `menu.open(anchor, items)` opens the host's standard popup menu. `area.id` follows the editor when its Area is swapped. The host reads `getState()` before every layout change, so editors never push their state.
 Because the contract is only "here is a DOM element", plugin authors are free to use any UI library.
 
@@ -334,7 +335,7 @@ universal-editor-suite/
 │   ├── text-editor/
 │   ├── properties/      # built: the Properties editor (target menu, pin)
 │   ├── undo-history/    # built: every Undo step in the app and the call that made it; pick one to go there
-│   ├── outliner/
+│   ├── outliner/        # built: Display modes; Files shows a Folder like VS Code's explorer
 │   ├── canvas-demo/     # WebGL/canvas performance canary
 │   └── demo-editors/    # built now: Text, Canvas Demo, Info and Crash Test, for exercising the shell
 ├── prototypes/          # throwaway prototypes that answer design questions (shared/ = motion kit, Notify, Step-through engine)
@@ -361,7 +362,7 @@ Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and su
 - **0. Scaffold:** npm workspaces, Vite dev server (`npm run dev`, the `desktop` entry in `.claude/launch.json`), strict TypeScript (`npm run typecheck`), Vitest (`npm test`), and the Tauri 2 window: `npm run tauri:dev` opens it on Windows, `npm run tauri:build` makes an NSIS installer. The Tauri app lives in `apps/desktop/src-tauri` (generated by `tauri init`, identifier `dev.chimerikal.desktop`, a strict CSP, only `core:default` permissions). Not yet: lint, CI.
 - **1. Layout core:** done. 40 tests, including property tests over 2,000 random sequences of up to 80 operations each.
 - **2. Shell:** done in the browser. Edge drag with live preview (Ctrl snaps to 5%), corner split and join with overlays, the edge context menu (interactive Vertical/Horizontal Split, Join keeping either side, Swap), the Editor-type menu with Remembered state, Maximize (button and Ctrl+Space), layout Undo/Redo, Notifications in the Area or Status bar, failed editors with Reload, Placeholders for missing editor types. Everything runs through Commands and the Keymap in `packages/core`.
-- **3. Editor API v0:** started. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The default layout is the "Data" template; `?layout=shapes` gives the Shapes one. Not yet: manifests, the registry, lazy activation, settings.
+- **3. Editor API v0:** started. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The **Outliner** (`plugins/outliner`) shows an opened Folder, in its Files Display mode, over Properties as in Blender. The default layout is the "Data" template; `?layout=shapes` gives the Shapes one. Not yet: manifests, the registry, lazy activation, settings.
 
 The **Data Visualizer** editor runs as a separate track (DV1–DV6) alongside phases 3–5. See [DATA-VISUALIZER.md](DATA-VISUALIZER.md).
 

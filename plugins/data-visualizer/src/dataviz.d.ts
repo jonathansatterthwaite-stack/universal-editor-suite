@@ -25,7 +25,7 @@ export interface VizOptions {
 export interface Viz {
   readonly state: Json;
   readonly options: { lang: 'py' | 'js'; speed: number; rep: string; preset: string };
-  fromHost(state: Json, cause: 'change' | 'undo' | 'redo', label: string): void;
+  fromHost(state: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string): void;
   fromHostSel(id: string | null): void;
   op(target: string, op: string, args?: Record<string, unknown>): boolean;
   setRep(rep: string): void;

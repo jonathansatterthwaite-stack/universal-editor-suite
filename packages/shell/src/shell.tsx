@@ -15,6 +15,7 @@ import type { DocumentKind, EditorContext, EditorType, HistoryService, Json, Men
 import { Instances } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties } from './properties';
+import { createFiles, type HostFiles } from './files';
 import { Rich } from './rich';
 
 export interface ShellOptions {
@@ -39,6 +40,8 @@ export interface ShellApi {
   undo: UndoStack;
   /** Documents and their Selections. */
   data: DataStore;
+  /** Folders on disk. */
+  files: HostFiles;
   /** The current layout, with every editor's state read just now. */
   getLayout(): Layout;
   /** Replace the layout (not an undo step). */
@@ -75,6 +78,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
   const undo = new UndoStack(undefined, () => commands.running);
   const kinds = new Map((opts.documentKinds ?? []).map(k => [k.id, k]));
   const store = new DataStore(undo);
+  const files = createFiles();
   for (const d of opts.documents ?? []) store.add(d, d.data);
   const keymap = new Keymap(isMac);
   keymap.add(...DEFAULT_KEYS, ...(opts.keymap ?? []));
@@ -150,6 +154,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         add: (d, v) => store.add(d, v),
         change: (d, label, edit) => store.change(d, label, edit),
         set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
+        reload: (d, v) => store.reload(d, v),
         selection: d => store.selection(d),
         select: (d, items, act) => store.select(d, items, act),
         active: () => store.active(),
@@ -161,6 +166,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
       },
       properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(key, p) },
       history,
+      files,
       menu: { open: openMenu },
       area: {
         get id() {
@@ -507,7 +513,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
     });
 
     api = {
-      commands, keymap, undo, data: store,
+      commands, keymap, undo, data: store, files,
       getLayout: () => capture(current),
       setLayout: l => show(fit(l)),
       notify,

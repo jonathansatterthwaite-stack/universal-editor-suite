@@ -21,6 +21,8 @@ Built:
   the Editor-type menu, Command search, the Keymap and Notifications.
 - Documents with a shared Selection, and one Undo history for every Document and
   the layout.
+- The **Outliner**, which opens a folder from disk and shows it like VS Code's
+  explorer (in Chrome, Edge, or the desktop app on Windows).
 - The **Properties** editor and the **Undo History** editor. The Undo History
   shows the Command call behind each step, like Blender's Info editor.
 - The **Data Visualizer**, which shows and edits data structures as Cards,

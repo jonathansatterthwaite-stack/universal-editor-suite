@@ -13,6 +13,7 @@
     "@chimerikal/data-visualizer": "*",
     "@chimerikal/demo-editors": "*",
     "@chimerikal/layout-core": "*",
+    "@chimerikal/outliner": "*",
     "@chimerikal/properties": "*",
     "@chimerikal/shell": "*",
     "@chimerikal/undo-history": "*",

@@ -108,6 +108,14 @@ _Avoid_: Using "tool" to mean a Plugin or an Editor
 The Editor type that shows the Fields of one target, picked from the target menu in its Area header: the **Selected item** (the active Item of the Active document's Selection) or the **Document** itself. **Pin** keeps showing what is there now, whatever is selected later. Its Panels are drawn by the host: the Document kind's Fields first, then the Editor panels of the Editor focused last on that Document.
 _Avoid_: Inspector, property editor, details pane
 
+**Outliner**:
+The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. The first is **Files**: an opened Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
+_Avoid_: Explorer, file tree, project panel
+
+**Display mode**:
+What an Outliner shows. Only Files exists so far; other modes (Documents, the Layout) can be added without a new Editor type.
+_Avoid_: View, tab, source
+
 **Undo History**:
 The Editor type that lists every Undo step in the app, oldest first, from every Document and the Layout. The current step is highlighted; picking a step undoes or redoes until the app is there. Undone steps stay in the list, dimmed, until a new change replaces them. Under each step is the **Command call** that made it, which can be copied and run again.
 _Avoid_: Operation timeline, log, history panel
@@ -185,6 +193,10 @@ _Avoid_: Data-block, model, asset
 **Selection**:
 The items of a Document that the user has picked. All Editors showing that Document share it. One of them is the **active** Item, the one shown where only one can be. Changing the Selection is not an Undo step.
 _Avoid_: Active items, focus
+
+**Folder**:
+A folder on the user's disk that the user opened. It is a Document (kind Folder) whose Items are the files and folders inside it, by path. Reading it again from disk is not an Undo step. The app remembers opened Folders, but after a restart it must ask the user again before reading one.
+_Avoid_: Directory, project, workspace folder (a Workspace is a saved Layout)
 
 **Active document**:
 The Document shown by the most recently focused Area that shows one. Properties follows it.

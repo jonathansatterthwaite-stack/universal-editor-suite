@@ -324,7 +324,10 @@ export function createProperties(
         }
         root.replaceChildren(...out);
       }
-      // Refresh values in place, but never under the user's cursor.
+      // Refresh values in place, from the Fields just described (a computed value changes without changing the
+      // shape), but never under the user's cursor.
+      const fresh = panels.flatMap(p => p.fields);
+      controls.forEach((c, i) => (c.field = fresh[i] ?? c.field));
       const typing = document.activeElement instanceof HTMLInputElement && (document.activeElement.type === 'text' || document.activeElement.type === 'number') ? document.activeElement : null;
       for (const c of controls) if (!typing || !c.el.contains(typing)) c.update(valueOf(c.field, c.doc));
     }

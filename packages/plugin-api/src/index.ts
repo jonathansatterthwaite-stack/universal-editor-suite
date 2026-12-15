@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.5.0';
+export const API_VERSION = '0.6.0';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -99,8 +99,11 @@ export interface Selection {
 }
 
 export type DataEvent =
-  /** The data changed: by `change`/`set` (with its label), or by Undo or Redo of such a step. */
-  | { type: 'data'; doc: string; cause: 'change' | 'undo' | 'redo'; label: string }
+  /**
+   * The data changed: by `change`/`set` (with its label), by Undo or Redo of such a step, or by `reload` from
+   * where it came from (a folder on disk), which is not an Undo step.
+   */
+  | { type: 'data'; doc: string; cause: 'change' | 'undo' | 'redo' | 'reload'; label: string }
   | { type: 'selection'; doc: string }
   | { type: 'active'; doc: string | undefined }
   | { type: 'documents' };
@@ -119,6 +122,11 @@ export interface DataService {
   change(doc: string, label: string, edit: (draft: any) => unknown): void;
   /** Set one value by JSON Pointer (RFC 6901), as one Undo step. */
   set(doc: string, pointer: string, value: Json, label?: string): void;
+  /**
+   * Replace the data with what its source holds now, such as a folder's listing read again from disk. Not an
+   * Undo step: the user did not change anything. Use it only for Documents that mirror something outside the app.
+   */
+  reload(doc: string, data: Json): void;
   selection(doc: string): Selection;
   /** Replace the Selection. `active` defaults to the last item. Not an Undo step. */
   select(doc: string, items: string[], active?: string): void;
@@ -196,6 +204,53 @@ export interface PropertiesService {
   contribute(panels: EditorPanels): () => void;
 }
 
+// ---- Folders on disk ----
+
+/** A folder the user opened. Its full path on disk may be hidden (a browser does not say where it is). */
+export interface FolderInfo {
+  id: string;
+  name: string;
+  /** False for a folder opened in an earlier session until the user allows access again (`reopen`). */
+  ready: boolean;
+}
+
+export interface FolderEntry {
+  name: string;
+  kind: 'file' | 'folder';
+}
+
+export interface FileStat {
+  size: number;
+  /** Milliseconds since 1970. */
+  modified: number;
+  /** The MIME type, if known. */
+  type?: string;
+}
+
+/**
+ * Folders and files on the user's disk, read-only for now. Paths inside a folder use forward slashes and no
+ * leading slash: '' is the folder itself, 'src/index.ts' a file in it. The host remembers opened folders between
+ * sessions; a remembered one needs the user's permission again before it can be read.
+ */
+export interface FilesService {
+  /** Whether this host can open folders at all. */
+  readonly available: boolean;
+  /** Ask the user to pick a folder. Call it from a click or a key press. Undefined if they cancel. */
+  pick(): Promise<FolderInfo | undefined>;
+  /** Folders opened in this session or earlier ones, newest first. */
+  folders(): FolderInfo[];
+  /** Ask the user again for access to a remembered folder. Call it from a click. */
+  reopen(folder: string): Promise<boolean>;
+  /** Forget a remembered folder. */
+  forget(folder: string): void;
+  /** The entries directly inside `path`, in no particular order. */
+  list(folder: string, path: string): Promise<FolderEntry[]>;
+  /** Size and date of a file. */
+  stat(folder: string, path: string): Promise<FileStat>;
+  /** The list of folders or their access changed. Returns a function that stops listening. */
+  onChange(f: () => void): () => void;
+}
+
 // ---- Undo history ----
 
 export interface HistoryStep {
@@ -236,6 +291,7 @@ export interface EditorContext {
   properties: PropertiesService;
   history: HistoryService;
   menu: MenuService;
+  files: FilesService;
   area: {
     readonly id: string;
     /** Text shown next to the editor-type button. */

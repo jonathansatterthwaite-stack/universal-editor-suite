@@ -393,3 +393,30 @@ Both are "the code of what just happened", but of different programs. The Code e
 | `dataviz.graph` vs `dataviz.op` | One gesture can change the nodes, the connections and the Progress Set together. As several `dataviz.op` calls it would be several Undo steps. |
 | One general `data.patch` Command instead of `shapes.*` and `dataviz.*` | It would cover every change, but a call like `patch([…])` says nothing about the function used, which is the point of showing it. |
 | Run Again vs Redo | Redo restores the recorded state. Run Again runs the function on the data as it is now and makes a new step. |
+
+# Eighth review — the Outliner and Folders, 2026-12-15
+
+Asked for: an Outliner-style Area that opens a folder and shows the project like VS Code's explorer, and can grow later with more outliners and settings.
+
+## 41. One Outliner with Display modes, not a file explorer — Generalize (applied)
+**Found:** a file explorer and Blender's Outliner are the same thing, a tree you select from, over different sources. A "Files" Editor type would be followed by a "Documents" one and a "Layout" one.
+
+**Applied:** one Editor type, the **Outliner**, with a **Display mode** menu in its header, as in Blender. Files is the first mode. Each Outliner Area keeps its own mode, folder and open folders, so several can show different things side by side. The tree code that is not about files (rows, keys, ranges) is separate from the drawing, so other modes can reuse it.
+
+## 42. A Folder is a Document — Merge (applied)
+**Found:** VS Code shows file details in hovers and its own views. Here, details belong in Properties (item 34), and Properties shows Items of Documents.
+
+**Applied:** an opened folder is a Document of kind Folder, and its files are Items by path. Selection is shared, so two Outliners on the same folder agree, and Properties shows each file's name, type, path, size and date with no Outliner code. Reading the folder again is a new general call, `data.reload`, which is not an Undo step. The same call will serve a file Document reloaded after it changed on disk.
+
+## 43. `ctx.files` instead of one `host` object — Generalize less (applied)
+PLAN §6.2 planned one `host` service for files, dialogs and the clipboard. Each of those has a different lifetime and permission, and the built services (notify, menu, history) are each separate, so files is its own service too. It is read-only for now: renaming, creating and deleting files will be Commands, so they show in the Undo History with their calls.
+
+## Checked and kept (eighth review)
+
+| Pair | Why they stay |
+|---|---|
+| The Outliner's Recent list vs a File › Open Recent menu | Both will read `files.folders()`; there is no File menu yet. |
+| The hidden names (`.git` and others) vs Preferences | A fixed list, as in VS Code's default. It becomes a setting when Preferences exist. |
+| Reading sizes for every file vs on selection | Only the selected file is read, so a big folder lists fast. |
+
+**Also fixed:** Properties kept the Field objects from the first time it drew a target and refreshed values from them. A computed (read-only) value, such as a file's size arriving after it is read, never changed on screen. It now refreshes from the Fields described each time.

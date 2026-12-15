@@ -66,6 +66,22 @@ describe('commands', () => {
   });
 });
 
+describe('reload', () => {
+  it('replaces the data without an Undo step', async () => {
+    const { DataStore } = await import('../src/data');
+    const u = new UndoStack();
+    const store = new DataStore(u);
+    const doc = store.add({ kind: 'k', name: 'n' }, { a: 1 });
+    const causes: string[] = [];
+    store.onChange(e => e.type === 'data' && causes.push(e.cause));
+    store.reload(doc, { a: 2 });
+    store.reload(doc, { a: 2 });
+    expect(store.get(doc)).toEqual({ a: 2 });
+    expect(causes).toEqual(['reload']);
+    expect(u.steps()).toEqual([]);
+  });
+});
+
 describe('commands with the same id', () => {
   it('runs the newest, and the earlier one again when that is removed', () => {
     const r = new CommandRegistry();
