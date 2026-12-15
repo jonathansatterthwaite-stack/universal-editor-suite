@@ -1,0 +1,53 @@
+# Universal Editor Suite
+
+A single, local, offline-first application for creating and editing documents of
+every kind: rich text, spreadsheets, slides, vector graphics, and pixel images,
+built from three shared blocks (text flows, grids, and pages) so anything can
+appear inside anything else.
+
+The window works like Blender's: it is tiled into Areas, any Area can show any
+Editor, and you split, join and resize them freely. Editors are Plugins, all
+written against the same Plugin API.
+
+## Status
+
+Built:
+
+- The layout engine and shell: Areas, splitting, joining, resizing, Maximize,
+  the Editor-type menu, Command search, the Keymap and Notifications.
+- Documents with a shared Selection, and one Undo history for every Document and
+  the layout.
+- The **Properties** editor and the **Undo History** editor. The Undo History
+  shows the Command call behind each step, like Blender's Info editor.
+- The **Data Visualizer**, which shows and edits data structures as Cards,
+  Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
+- A Tauri 2 desktop window.
+
+Not built yet: the Flow (rich text), Grid and Page editors, files and crash
+recovery, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+
+## Run it
+
+Needs Node.js. For the desktop window, also Rust (via rustup).
+
+```
+npm install
+npm run dev          # http://127.0.0.1:5173 in a browser
+npm test
+npm run typecheck
+npm run tauri:dev    # the native window (stop `npm run dev` first: both use port 5173)
+```
+
+## Docs
+
+- [docs/PLAN.md](docs/PLAN.md): the framework's architecture and milestones.
+- [docs/SUITE.md](docs/SUITE.md): the product plan: the three blocks, the phases and the file format.
+- [docs/adr/](docs/adr/): architecture decisions.
+- [GLOSSARY.md](GLOSSARY.md): one term per concept.
+- [docs/DATA-VISUALIZER.md](docs/DATA-VISUALIZER.md), [docs/GRAPH-REPRESENTATION.md](docs/GRAPH-REPRESENTATION.md), [docs/DESIGN.md](docs/DESIGN.md), [docs/GENERALITY-REVIEW.md](docs/GENERALITY-REVIEW.md).
+
+## Layout
+
+`packages/` (layout-core, core, plugin-api, shell), `plugins/` (Editors),
+`apps/desktop` (the host app and its Tauri side), `mockups/` and `prototypes/`
+(design records).

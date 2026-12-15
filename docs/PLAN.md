@@ -1,5 +1,9 @@
 # Blender-like GUI Framework — Architecture Plan
 
+This is the application framework of the **Universal Editor Suite**. What the
+suite is for and its phases are in [SUITE.md](SUITE.md); decision records are in
+[adr/](adr/).
+
 Status: draft v0.1 (2026-12-05). Implementation: milestones 1 and 2 built, and the Tauri 2 window added (2026-12-06); see §11.
 
 ## 1. Goals
@@ -316,7 +320,7 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 ## 10. Repository layout
 
 ```
-BlenderlikeGUI/
+universal-editor-suite/
 ├── packages/
 │   ├── layout-core/     # pure layout geometry + ops + validation (no DOM)
 │   ├── core/            # commands, settings, undo, persistence, data, notify, motion kit
