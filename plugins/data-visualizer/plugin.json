@@ -2,12 +2,12 @@
   "id": "core.data-visualizer",
   "name": "Data Visualizer",
   "version": "0.2.0",
-  "apiVersion": "^0.8.0",
+  "apiVersion": "^0.9.0",
   "description": "See data structures as cards and graphs, and watch every operation on them.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [{ "id": "data-visualizer", "title": "Data Visualizer", "regions": [{ "id": "header" }, { "id": "toolbar", "size": 38 }], "minSize": { "w": 420, "h": 280 } }],
-    "documentKinds": [{ "id": "dataviz.data", "title": "Data" }],
+    "documentKinds": [{ "id": "dataviz.data", "title": "Data", "extension": ".data.json" }],
     "commands": [
       { "id": "dataviz.op", "title": "Data: Run Operation", "when": "open.data-visualizer" },
       { "id": "dataviz.load", "title": "Data: Load Example", "when": "open.data-visualizer" },

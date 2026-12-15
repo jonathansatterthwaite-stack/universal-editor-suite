@@ -102,7 +102,7 @@ What falls out of this, with no extra subsystems:
 │        planned: theme · clipboard · search · blob store                                     │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│  File (planned): .ues (SQLite) · crash recovery · import/export (Markdown, HTML, text, PDF) │
+│  File: a Project folder of Document files · the session · planned: import/export (MD, PDF)  │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
           later: IronCalc (WASM) for formulas · Rust (Tauri side) or WASM for pixel hot paths
 ```
@@ -117,7 +117,7 @@ What falls out of this, with no extra subsystems:
 | Flow editing | An existing MIT-licensed rich-text library (ProseMirror, Tiptap or Lexical; chosen by a spike) | Flowing text, not paginated. ([ADR-0005](adr/0005-flowing-text-first.md)) |
 | Document model | Documents in a `DataStore` with one Selection each; every change is a Command with arguments and one Undo step | No CRDT: one writer per file. ([ADR-0003](adr/0003-single-writer-operation-log.md)) |
 | Formulas (Phase 2) | **IronCalc** prebuilt WASM package | Excel-compatible formulas without writing Rust. |
-| Native file | **SQLite**, one file per document | Atomic saves, blobs, scales to big sheets and images. ([ADR-0004](adr/0004-sqlite-file-format.md)) |
+| Native file | A **Project folder**: one JSON file per Document, in the user's own folders | Readable, diffable, arranged in the Outliner. ([ADR-0006](adr/0006-project-folder.md), which replaces ADR-0004's SQLite file) |
 | PDF export | The webview's print-to-PDF | WebView2 on Windows can print to PDF; macOS and Linux need checking, with a Rust-side fallback if they fall short. |
 | Spellcheck | The system webview's spellchecker | Differs per OS. |
 | Build | **Vite** + **npm workspaces**; the Tauri bundler for Windows, macOS and Linux installers | |
@@ -148,19 +148,19 @@ before the speed is needed), a custom canvas text engine for the first release
   PNG/SVG where relevant; reads them back.
 - **Search & replace** (planned) across all text in a file, including grid cells.
 
-### 3.3 Saving and the file format (planned)
+### 3.3 Saving and the file format
 
-- **Save button.** The file on disk changes only on Save (Ctrl/Cmd+S).
-- **Crash recovery.** Unsaved changes are written to a separate recovery file
-  every few seconds; after a crash the app offers to restore them.
-- **`.ues` file** (working name): a SQLite database with
-  - `meta`: format version, app version, title, thumbnail;
-  - `objects`: the Documents as typed JSON rows;
-  - `blobs`: content-addressed images and pixel-layer data.
-- The format is versioned and specified in `docs/format.md`, with a migration
-  for every version bump.
-- Import/export converts to and from the object model; it never touches the
-  file format directly.
+Built ([ADR-0006](adr/0006-project-folder.md), [PLAN.md §8.1](PLAN.md)):
+- **The Project is a folder.** File › Open Folder… opens it; each Document is a file in it, named after the
+  Document with its kind's extension (`Hall.scene.json`), and the user's folders inside it are kept.
+- **Save button.** Files on disk change only on Save (Ctrl/Cmd+S), which writes the Documents changed since the
+  last save. Save As… writes them all to another folder.
+- **Crash recovery.** Unsaved changes are kept in the session file, saved every few seconds, so they come back
+  after a crash or restart.
+- **Document files** are JSON, `{ format: "chimerikal.document", version, kind, data }`, with a migration for
+  every version bump, specified in `docs/format.md` (to write).
+- Import/export converts to and from the object model; it never touches the file format directly.
+- Planned: images and pixel layers as files of their own next to the JSON.
 
 ---
 
@@ -180,7 +180,7 @@ them as ordering, not promises.
 - Pick the flow-editing library with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese
   input, right-to-left text, screen-reader check.
-- SQLite from the Tauri host on all three OSes; kill-the-process-mid-save test.
+- Kill-the-process-mid-save test for Project files on all three OSes.
 - `docs/format.md` v0.
 
 ### Phase 1: Word processor (first release)
@@ -258,7 +258,7 @@ universal-editor-suite/
 │   ├── core/             Commands, Keymap, Undo, Documents and Selection
 │   ├── plugin-api/       The only package Plugins import
 │   ├── shell/            Areas, menus, Command search, Notifications, Properties renderer
-│   ├── file/             planned: .ues read/write, migrations, blobs, crash recovery
+│   ├── file/             planned: blobs next to Document files, import/export helpers
 │   ├── interop/          planned: Markdown/HTML/text/PDF, later CSV/XLSX/SVG/PSD
 │   └── cli/              planned: headless convert/inspect tool used by tests
 ├── plugins/              Editors, written against plugin-api only
@@ -315,6 +315,6 @@ universal-editor-suite/
 1. CI on three OSes and a licence check.
 2. Editor-library spike (grid embed, IME, right-to-left text, screen reader),
    as a Flow Editor type in this framework.
-3. SQLite and crash-safety spike from the Tauri host; `docs/format.md` v0.
+3. Crash-safety test of Project saves; `docs/format.md` v0 for Document files.
 4. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

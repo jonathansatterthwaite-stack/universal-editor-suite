@@ -35,7 +35,7 @@ Prefer one general feature to several special ones. Whenever a feature is design
 
 Precedent: the creature-evolution graph became the universal **Graph schema** ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)). Creatures, skills, courses and orders are now presets of it.
 
-Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied. A ninth (2026-12-15) adds the Top bar menus and more windows: items 44–46 are applied. A tenth (2026-12-15) adds manifests, the Plugin registry and Preferences: items 47–50 are applied, and items 28 and 33 are settled. An eleventh (2026-12-15) adds Workspaces and the saved session: items 51–55 are applied, and editors announcing their state changes is left open).
+Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied. A ninth (2026-12-15) adds the Top bar menus and more windows: items 44–46 are applied. A tenth (2026-12-15) adds manifests, the Plugin registry and Preferences: items 47–50 are applied, and items 28 and 33 are settled. An eleventh (2026-12-15) adds Workspaces and the saved session: items 51–55 are applied, and editors announcing their state changes is left open. A twelfth (2026-12-15) adds the Project folder: items 56–59 are applied).
 
 ---
 
@@ -180,12 +180,12 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
   "id": "core.text-editor",
   "name": "Text Editor",
   "version": "1.0.0",
-  "apiVersion": "^0.8.0",               // the Plugin API versions it works with (caret, tilde, >=, <, *)
+  "apiVersion": "^0.9.0",               // the Plugin API versions it works with (caret, tilde, >=, <, *)
   "main": "src/index.ts",               // its code; the host app says how it is loaded
   "permissions": ["fs:read-user-docs"], // read, not yet enforced (§6.4)
   "contributes": {
     "editors":       [{ "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 120, "h": 60 } }],
-    "documentKinds": [{ "id": "text.file", "title": "Text File" }],   // "transient": true = not saved with the session
+    "documentKinds": [{ "id": "text.file", "title": "Text File", "extension": ".text.json" }],   // extension: its files in a Project (§8.1); "transient": true = not saved with the session
     "commands":      [{ "id": "text.save", "title": "Save", "when": "open.text" }],
     "keymap":        [{ "command": "text.save", "key": "Ctrl+S", "when": "editor == text" }],
     "menus":         [{ "menu": "file", "command": "text.save", "order": 20, "group": "save" }],
@@ -195,7 +195,7 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
 ```
 Plugins declare their contributions statically in the manifest. The host can then show menus and editor lists **without running plugin code**, and loads each plugin's code only when it is first needed.
 
-**Built** (API 0.8.0, `PluginRegistry` in packages/core): every Plugin in `plugins/` has a `plugin.json`, and the host app lists each one as `{ manifest, load: () => import('…') }` (apps/desktop/src/main.ts), so the bundler gives each Plugin's code a file of its own. The manifest is the one place for an Editor type's title, Regions and minimum size and a Document kind's title; the code (`editors`, `documentKinds` and `activate` exported from the main module) adds only behaviour. A Command declared in the manifest exists from the start, with its title and `when`, so menus and keys show it. A `backend` (a Rust plugin or a sidecar) comes later.
+**Built** (API 0.9.0, `PluginRegistry` in packages/core): every Plugin in `plugins/` has a `plugin.json`, and the host app lists each one as `{ manifest, load: () => import('…') }` (apps/desktop/src/main.ts), so the bundler gives each Plugin's code a file of its own. The manifest is the one place for an Editor type's title, Regions and minimum size and a Document kind's title; the code (`editors`, `documentKinds` and `activate` exported from the main module) adds only behaviour. A Command declared in the manifest exists from the start, with its title and `when`, so menus and keys show it. A `backend` (a Rust plugin or a sidecar) comes later.
 
 ### 6.2 Editor contract (framework-agnostic)
 ```ts
@@ -218,10 +218,11 @@ export interface EditorContext {
   notify: NotifyService;    // transient messages in the standard place (§7.5)
   motion: MotionKit;        // shared effects; reduced motion handled for you (§7.6)
   area: { id: string; setTitle(t: string): void };
-  files: FilesService;      // folders on disk (built); dialogs and clipboard come as their own services
+  files: FilesService;      // folders on disk: list, read, write (built); dialogs and clipboard come as their own services
+  project: ProjectService;  // the open Project: where each Document is saved, what is unsaved, open and save (§8.1)
 }
 ```
-Built so far (packages/plugin-api, API 0.8.0): `commands`, `notify`, `area`, `data`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
+Built so far (packages/plugin-api, API 0.9.0): `commands`, `notify`, `area`, `data`, `project`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
 
 - `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. `set` runs the Command `data.set`, as a Field in Properties does; call `change` from inside a Command, so its step has a call (§7.1). An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
 - A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data.
@@ -273,7 +274,7 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - There is **no per-workspace settings layer**. Anything that varies by Workspace or by Area is **Editor state** (saved with each Area) or Workspace data (its name and Layout). If a real per-workspace preference turns up later, it becomes an explicit, named Workspace property, not a general override layer. This keeps one rule per kind of setting ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 9).
 - **Built:** `Settings` in packages/core, `ctx.settings`, and **Edit › Preferences…**, which opens the Properties editor in a window of its own with its target set to Preferences: one Panel per Plugin, a Field per setting, drawn by the same renderer as every other Field. The app's own settings are **Reduced Motion** (Same as system, On, Off) and **Undo Steps**; the Outliner adds **Hidden Files**. Changing a Preference is not an Undo step. Only values that differ from the default are saved, and values for settings no installed Plugin declares are kept.
 - Storage is JSON files behind a two-method adapter, `ShellStorage { read(name), write(name, text) }` (`ShellOptions.storage`), so the shell knows nothing of Tauri. **Built:** the browser keeps each file under a `chimerikal/<name>` key in local storage; the desktop app keeps them in its app-data folder (`%APPDATA%\dev.chimerikal.desktop` on Windows) through two Rust commands, `store_read` and `store_write` (`apps/desktop/src-tauri/src/lib.rs`). They accept only the app's own file names and write to a temporary file that is then renamed over the old one, so a crash never leaves half a file.
-- Files: `userprefs.json` (Preferences), `session.json` (the last session, §8), `startup.json` (the Default workspaces, §8). Later: `plugins.json` (which plugins are enabled).
+- Files: `userprefs.json` (Preferences), `session.json` (the last session, §8), `startup.json` (the Default workspaces, §8). Later: `plugins.json` (which plugins are enabled). The user's Documents are not here: they are files in the Project folder (§8.1).
 - Every persisted file has a **schema version** and a **migration** chain from day one (Preferences: `{ version: 1, values }`, read by `migratePrefs`).
 
 ### 7.4 Theming (groundwork only in v1)
@@ -314,6 +315,18 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - **Startup state:** the last session is restored automatically. The user can also save the current set of workspaces as their **default**, the way Blender saves a startup file. "Load Factory Settings" resets everything.
 - **Import/export** a single workspace as JSON, so users can share layouts.
 - **Missing plugins:** if a saved area references an editor type that is not installed, the area shows a placeholder naming the missing plugin. Its saved state is kept untouched and is never discarded.
+
+### 8.1 The Project (built, [ADR-0006](adr/0006-project-folder.md))
+
+- The **Project** is the folder the app has open: **File › Open Folder…** (Ctrl+O). Every file in it whose name ends with a Document kind's `extension` (declared in the manifest, §6.1) opens as a Document named after the file; hidden folders and `node_modules` are skipped. The other files are left alone. Opening another folder closes the open Documents, asking first if any are unsaved, and clears Undo.
+- **File › Save** (Ctrl+S) writes each Document changed since it was opened or saved, as `{ format: "chimerikal.document", version, kind, data }` JSON. A new Document goes in the top folder; a renamed one moves to its new name in the same folder; a name already taken gets `.001`. The app never writes over a file it did not open. With no Project open, Save asks for a folder (**Save As…**, Ctrl+Shift+S, which writes every Document there).
+- Undoing back to the saved state counts as saved. The Top bar shows the Project's name with a dot while anything is unsaved, and so does the window title.
+- The **Outliner** shows the Project's folder (one per app, as in VS Code): Document files are marked, with a dot while unsaved, clicking one makes its Document active, and Documents not saved yet are listed above the files.
+- The session keeps which folder is open, where each Document is saved and which are unsaved, so a restart brings back unsaved changes (the crash recovery of SUITE.md §3.3).
+- `ctx.project` (`ProjectService`) gives Plugins the same: `folder`, `pathOf`, `docAt`, `unsaved`, `open`, `save`, `onChange`. Code: `packages/shell/src/project.ts`.
+- Not yet: Close Folder; deleting a Document's file; reading files changed outside the app again while it runs; images as files of their own.
+
+### 8.2 Workspaces as built
 
 **Built** (`packages/shell/src/session.ts`, `shell.tsx`):
 - **Tabs** in a main window's Top bar: click to switch, double-click to rename in place, drag to reorder, right-click for Rename, Duplicate, Delete, Move Left/Right and Export…, and **+** for Duplicate Current, the templates and Import…. Commands: `workspace.activate`, `workspace.add` (`from`, `template`, or an imported `layout`), `workspace.rename`, `workspace.delete` (never the last one), `workspace.move`, `workspace.export`, `workspace.import`.
@@ -380,6 +393,7 @@ Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and su
 - **1. Layout core:** done. 40 tests, including property tests over 2,000 random sequences of up to 80 operations each.
 - **2. Shell:** done in the browser. Edge drag with live preview (Ctrl snaps to 5%), corner split and join with overlays, the edge context menu (interactive Vertical/Horizontal Split, Join keeping either side, Swap), the Editor-type menu with Remembered state, Maximize (button and Ctrl+Space), layout Undo/Redo, Notifications in the Area or Status bar, failed editors with Reload, Placeholders for missing editor types. Everything runs through Commands and the Keymap in `packages/core`.
 - **3. Editor API v0:** done. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The **Outliner** (`plugins/outliner`) shows an opened Folder, in its Files Display mode, over Properties as in Blender. The **Top bar menus** and **New Window / New Main Window** are built (§5.1, §9). **Plugin manifests**, the **Plugin registry** with activation on first use, and **Preferences** are built (§6.1, §6.3, §7.3): every built-in editor is a Plugin with a `plugin.json`, and the Shapes layout loads only the two Plugins it shows. Moved on: the Motion kit as a shared service waits for a second animating editor (§7.6).
+- **Projects** (§8.1, ADR-0006): File › Open Folder… opens a folder as the Project, Save writes each changed Document as a JSON file in it, and the Outliner shows and marks them. Checked in the browser and the desktop app.
 - **4. Workspaces:** done (§8). Closing and reopening restores the Workspaces, each Area's editor and state, the Documents and Selections, the windows and the status bar; checked in the browser and in the desktop app, where the session lives in the app-data folder. Not restored: Undo history, opened Folders (the browser gives no lasting access to them without asking again), and in the browser, other windows.
 
 The **Data Visualizer** editor runs as a separate track (DV1–DV6) alongside phases 3–5. See [DATA-VISUALIZER.md](DATA-VISUALIZER.md).

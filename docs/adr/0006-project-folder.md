@@ -1,0 +1,42 @@
+# ADR-0006: A Project is a folder of Document files
+
+Status: accepted (2026-12-15), built. Replaces the native-file part of [ADR-0004](0004-sqlite-file-format.md).
+
+## Context
+
+The user wants the app to manage a project on their disk, and saving to keep it as a folder structure they can
+see and arrange: the Outliner already shows a folder like VS Code's explorer. ADR-0004 planned one SQLite file per
+document instead, which hides the structure inside a database.
+
+## Decision
+
+- The **Project** is the folder the app has open (File › Open Folder…). Its Documents are files in it, one per
+  Document, named after the Document with its kind's extension (`Hall.scene.json`). Folders inside are the user's
+  own and are kept as they are.
+- A Document kind declares its `extension` in its Plugin's manifest; files with that ending are opened as its
+  Documents. A kind with no extension cannot be saved in a Project.
+- A file holds `{ "format": "chimerikal.document", "version": 1, "kind": "...", "data": ... }`, as readable
+  JSON, so it can be read, diffed and kept in version control.
+- **Save** (Ctrl+S) writes only the Documents changed since they were opened or saved. A new Document goes in the
+  Project's top folder; a renamed one moves to its new name in the same folder. The app never writes over a file
+  it did not open. Opening another Project closes the open Documents (asking first if any are unsaved) and clears
+  Undo, as Blender does on loading a file.
+- Files are read and written through the files service (the File System Access API in Chrome, Edge and WebView2):
+  the browser writes a copy and swaps it in when it is complete.
+- Unsaved changes survive a crash or restart in the session file (PLAN.md §8), which is the crash recovery
+  SUITE.md planned.
+
+## Alternatives
+
+- SQLite, one file per document (ADR-0004): atomic and fast for big data, but the structure is hidden and it needs a
+  native module on every OS.
+- One JSON file for the whole Project: simple, but a single change rewrites everything and nothing can be arranged
+  in folders.
+
+## Consequences
+
+- The structure on disk is what the Outliner shows, and other tools (Git, a file manager) can work with it.
+- Large binary data (images, pixel layers) will need files of their own next to the JSON, referenced by path.
+- A save of several files is not atomic as a whole: each file is complete, but a failure part-way leaves some
+  Documents saved and others not, and the app says which.
+- Files changed outside the app while it runs are not read again until the folder is opened again.

@@ -29,6 +29,13 @@ export class UndoStack {
     this.emit();
   }
 
+  /** Forget every step, as when a Project is opened. */
+  clear() {
+    this.done = [];
+    this.undone = [];
+    this.emit();
+  }
+
   /** Record a change that has already been applied. Clears the redo branch. */
   push(t: UndoStep) {
     this.done.push({ ...t, call: t.call ?? this.running() });

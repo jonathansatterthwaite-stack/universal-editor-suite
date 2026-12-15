@@ -34,13 +34,21 @@
 .ck-logo { color: var(--accent); font-size: 16px; }
 .ck-apptitle { font-weight: 600; }
 .ck-menubar { display: flex; gap: 1px; margin-left: 10px; }
+.ck-project { height: 22px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; padding: 0 8px; margin-left: 6px; border-radius: 4px; display: flex; align-items: center; gap: 5px; color: var(--text-dim) !important; background: #1f2226 !important; white-space: nowrap; }
+.ck-project:hover { color: var(--text) !important; background: #2b2f36 !important; }
+.ck-project.none { font-style: italic; }
+.ck-project .ck-dot { color: var(--warn); font-size: 9px; }
+.ck-project .ck-dot:empty { display: none; }
 .ck-mbtn { height: 24px; padding: 0 9px; border-radius: 4px; color: var(--text) !important; }
 .ck-mbtn:hover, .ck-mbtn.open { background: #2b2f36 !important; }
 .ck-mbtn.open { background: #343941 !important; }
 .ck-mbtn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .ck-spacer { flex: 1; }
+.ck-topbar > * { flex-shrink: 0; }
+/* A narrow window gives the Workspace tabs the room: the app's name goes first. */
+@media (max-width: 900px) { .ck-apptitle, .ck-tlabel { display: none; } .ck-menubar { margin-left: 2px; } .ck-wstabs { margin-left: 6px; } }
 /* Workspace tabs (§8): the active one is lifted, one shown in another window is dimmed. */
-.ck-wstabs { display: flex; align-items: flex-end; gap: 2px; margin-left: 14px; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ck-wstabs { display: flex; align-items: flex-end; gap: 2px; margin-left: 14px; height: 100%; flex: 0 1 auto; min-width: 110px; overflow-x: auto; scrollbar-width: none; }
 .ck-wstab {
   height: 24px; padding: 0 12px; border-radius: 5px 5px 0 0; white-space: nowrap; color: var(--text-dim) !important;
   background: #1f2226 !important;

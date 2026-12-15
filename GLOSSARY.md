@@ -111,7 +111,7 @@ The Editor type that shows the Fields of one target, picked from the target menu
 _Avoid_: Inspector, property editor, details pane
 
 **Outliner**:
-The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. The first is **Files**: an opened Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
+The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. The first is **Files**: the Project's Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Files that hold Documents are marked, with a dot while unsaved, and clicking one makes its Document active; Documents not saved yet are listed above the files. Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
 _Avoid_: Explorer, file tree, project panel
 
 **Display mode**:
@@ -197,15 +197,19 @@ The items of a Document that the user has picked. All Editors showing that Docum
 _Avoid_: Active items, focus
 
 **Folder**:
-A folder on the user's disk that the user opened. It is a Document (kind Folder) whose Items are the files and folders inside it, by path. Reading it again from disk is not an Undo step. The app remembers opened Folders, but after a restart it must ask the user again before reading one.
-_Avoid_: Directory, project, workspace folder (a Workspace is a saved Layout)
+A folder on the user's disk that the user opened. Its listing is a Document (kind Folder) whose Items are the files and folders inside it, by path. Reading it again from disk is not an Undo step. The app remembers opened Folders, but after a restart it must ask the user again before reading one.
+_Avoid_: Directory, workspace folder (a Workspace is a saved Layout)
+
+**Project**:
+The Folder the app has open (File › Open Folder…). Each of its Documents is a file in it, named after the Document with its Document kind's extension, and Save writes the changed ones there. The user's own folders inside it are kept.
+_Avoid_: Workspace (a saved Layout), solution, package
 
 **Active document**:
 The Document shown by the most recently focused Area that shows one. Properties follows it.
 _Avoid_: Current file, focused document
 
 **Document kind**:
-What a kind of Document is, contributed by a Plugin: its title and, optionally, how its Items are described as Panels of Fields.
+What a kind of Document is, contributed by a Plugin: its title, the extension of its files in a Project (`.scene.json`), and, optionally, how its Items are described as Panels of Fields.
 _Avoid_: Document type, schema (a Graph schema is something else)
 
 **Field**:

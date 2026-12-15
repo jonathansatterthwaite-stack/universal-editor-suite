@@ -1,6 +1,6 @@
 # ADR-0004: SQLite as the native file format
 
-Status: accepted (2026-11), not built yet. SQLite would run in the Tauri host (ADR-0002).
+Status: superseded (2026-12-15) by [ADR-0006](0006-project-folder.md) for the native format: a Project is a folder of Document files. SQLite may still come back for very large data inside a Project.
 
 ## Context
 

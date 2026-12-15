@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.8.0';
+export const API_VERSION = '0.9.0';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -135,6 +135,8 @@ export interface DataService {
   active(): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
+  /** Make a Document the active one now, as when the user picks it in the Outliner. */
+  setActive(doc: string): void;
   onChange(listener: (e: DataEvent) => void): () => void;
 }
 
@@ -232,15 +234,26 @@ export interface FileStat {
 }
 
 /**
- * Folders and files on the user's disk, read-only for now. Paths inside a folder use forward slashes and no
- * leading slash: '' is the folder itself, 'src/index.ts' a file in it. The host remembers opened folders between
- * sessions; a remembered one needs the user's permission again before it can be read.
+ * Folders and files on the user's disk. Paths inside a folder use forward slashes and no leading slash: '' is the
+ * folder itself, 'src/index.ts' a file in it. The host remembers opened folders between sessions; a remembered one
+ * needs the user's permission again before it can be read, and writing needs a permission of its own.
  */
 export interface FilesService {
   /** Whether this host can open folders at all. */
   readonly available: boolean;
-  /** Ask the user to pick a folder. Call it from a click or a key press. Undefined if they cancel. */
-  pick(): Promise<FolderInfo | undefined>;
+  /**
+   * Ask the user to pick a folder. Call it from a click or a key press. Undefined if they cancel. `write` asks
+   * for permission to change files in it too.
+   */
+  pick(o?: { write?: boolean }): Promise<FolderInfo | undefined>;
+  /** Ask for permission to change files in the folder, if it is not given yet. Call it from a click or a key press. */
+  allowWrite(folder: string): Promise<boolean>;
+  /** A file's text. */
+  read(folder: string, path: string): Promise<string>;
+  /** Write a whole file, making the folders on its path. Needs `allowWrite`. */
+  write(folder: string, path: string, text: string): Promise<void>;
+  /** Delete a file. Needs `allowWrite`. */
+  remove(folder: string, path: string): Promise<void>;
   /** Folders opened in this session or earlier ones, newest first. */
   folders(): FolderInfo[];
   /** Ask the user again for access to a remembered folder. Call it from a click. */
@@ -252,6 +265,30 @@ export interface FilesService {
   /** Size and date of a file. */
   stat(folder: string, path: string): Promise<FileStat>;
   /** The list of folders or their access changed. Returns a function that stops listening. */
+  onChange(f: () => void): () => void;
+}
+
+// ---- The Project ----
+
+/**
+ * The Project is the folder on disk the app has open (File › Open Folder…). Each of its Documents is a file in it,
+ * named after the Document, with its kind's extension; folders inside it are kept as the user made them. Save
+ * writes every Document changed since it was opened or saved; a new Document goes in the Project's top folder.
+ */
+export interface ProjectService {
+  /** The open Project's folder, if any. */
+  folder(): FolderInfo | undefined;
+  /** Where a Document is saved in the Project. Undefined if it has not been saved yet. */
+  pathOf(doc: string): string | undefined;
+  /** The Document saved at `path`, if it is open. */
+  docAt(path: string): string | undefined;
+  /** Changed since it was opened or last saved (a new Document is always unsaved). */
+  unsaved(doc: string): boolean;
+  /** Open a folder as the Project: a remembered one by id, or one the user picks. Call it from a click. */
+  open(folder?: string): Promise<boolean>;
+  /** Write the changed Documents. Asks for a folder if no Project is open. Call it from a click or a key press. */
+  save(): Promise<boolean>;
+  /** The Project, a path or what is unsaved changed. Returns a function that stops listening. */
   onChange(f: () => void): () => void;
 }
 
@@ -317,6 +354,7 @@ export interface EditorContext {
   commands: CommandService;
   notify: NotifyService;
   data: DataService;
+  project: ProjectService;
   properties: PropertiesService;
   history: HistoryService;
   menu: MenuService;
@@ -371,9 +409,10 @@ export interface PluginContributions {
   editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number } }[];
   /**
    * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
-   * so they are not saved with the session.
+   * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the
+   * Project as files with this ending, and files with it are opened as its Documents.
    */
-  documentKinds?: { id: string; title: string; transient?: boolean }[];
+  documentKinds?: { id: string; title: string; transient?: boolean; extension?: string }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];
@@ -409,6 +448,7 @@ export interface PluginContext {
   settings: SettingsService;
   menus: MenusService;
   files: FilesService;
+  project: ProjectService;
   history: HistoryService;
 }
 

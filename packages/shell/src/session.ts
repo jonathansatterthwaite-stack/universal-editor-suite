@@ -13,6 +13,7 @@
  */
 import { deserialize, isError, type Layout } from '@chimerikal/layout-core';
 import type { Json, Selection } from '@chimerikal/plugin-api';
+import type { SavedProject } from './project';
 
 export const SESSION_VERSION = 1;
 
@@ -51,6 +52,8 @@ export interface Session {
   activeDocument?: string;
   /** Which Plugin each saved Editor type came from, so a Placeholder can name a missing one. */
   editorPlugins: Record<string, { id: string; name: string }>;
+  /** The open Project's folder, and where each Document is saved in it. */
+  project?: SavedProject;
 }
 
 export interface Defaults {
@@ -139,11 +142,20 @@ export function readSession(raw: unknown, problems: string[] = []): Session | un
   const editorPlugins: Session['editorPlugins'] = {};
   if (isObj(data.editorPlugins))
     for (const [t, p] of Object.entries(data.editorPlugins)) if (isObj(p) && typeof p.id === 'string' && typeof p.name === 'string') editorPlugins[t] = { id: p.id, name: p.name };
+  let project: SavedProject | undefined;
+  if (isObj(data.project)) {
+    const docs: SavedProject['docs'] = {};
+    if (isObj(data.project.docs))
+      for (const [id, x] of Object.entries(data.project.docs))
+        if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}) };
+    project = { ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}), docs };
+  }
   return {
     version: SESSION_VERSION,
     workspaces,
     windows,
     documents,
+    ...(project ? { project } : {}),
     ...(typeof data.activeDocument === 'string' ? { activeDocument: data.activeDocument } : {}),
     editorPlugins,
   };

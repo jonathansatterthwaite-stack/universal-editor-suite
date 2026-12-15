@@ -21,8 +21,10 @@ Built:
   the Editor-type menu, Command search, the Keymap and Notifications.
 - Documents with a shared Selection, and one Undo history for every Document and
   the layout.
-- The **Outliner**, which opens a folder from disk and shows it like VS Code's
-  explorer (in Chrome, Edge, or the desktop app on Windows).
+- **Projects**: File › Open Folder… opens a folder on disk as the project, and
+  Save (Ctrl+S) writes each Document as a JSON file in it, keeping your folders.
+  The **Outliner** shows the folder like VS Code's explorer and marks unsaved
+  Documents (in Chrome, Edge, or the desktop app on Windows).
 - The **Properties** editor and the **Undo History** editor.
 - File, Edit, View, Window and Help menus, and Blender's **New Window** and
   **New Main Window**: every window shows the same data and shares one Undo history. The Undo History
@@ -36,8 +38,7 @@ Built:
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
 
-Not built yet: the Flow (rich text), Grid and Page editors, files and crash
-recovery, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+Not built yet: the Flow (rich text), Grid and Page editors, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
 
 ## Run it
 

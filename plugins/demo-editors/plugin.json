@@ -2,7 +2,7 @@
   "id": "demo.editors",
   "name": "Demo Editors",
   "version": "0.1.0",
-  "apiVersion": "^0.8.0",
+  "apiVersion": "^0.9.0",
   "description": "Small editors that show what the framework does: Shapes, a text editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
@@ -13,7 +13,7 @@
       { "id": "info", "title": "Info", "minSize": { "w": 180, "h": 80 } },
       { "id": "crash-test", "title": "Crash Test" }
     ],
-    "documentKinds": [{ "id": "scene", "title": "Scene" }],
+    "documentKinds": [{ "id": "scene", "title": "Scene", "extension": ".scene.json" }],
     "commands": [
       { "id": "shapes.move", "title": "Move Shapes" },
       { "id": "shapes.add", "title": "Add Shape" },

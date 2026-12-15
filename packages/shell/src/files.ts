@@ -1,7 +1,9 @@
 /**
  * Folders on disk for the browser and the desktop app's webview, through the File System Access API
  * (Chromium: Chrome, Edge, and WebView2 on Windows). Opened folders are remembered in IndexedDB, so they can be
- * reopened after a reload; the browser asks the user again before a remembered folder can be read.
+ * reopened after a reload; the browser asks the user again before a remembered folder can be read, and asks
+ * separately before its files can be changed. A file is written whole: the browser writes a copy and swaps it in
+ * when it is complete.
  */
 import type { FileStat, FilesService, FolderEntry, FolderInfo } from '@chimerikal/plugin-api';
 
@@ -10,11 +12,17 @@ interface DirHandle {
   kind: 'directory';
   name: string;
   values(): AsyncIterable<{ kind: 'file' | 'directory'; name: string }>;
-  getDirectoryHandle(name: string): Promise<DirHandle>;
-  getFileHandle(name: string): Promise<{ getFile(): Promise<File> }>;
-  queryPermission?(d: { mode: 'read' }): Promise<PermissionState>;
-  requestPermission?(d: { mode: 'read' }): Promise<PermissionState>;
+  getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DirHandle>;
+  getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>;
+  removeEntry(name: string): Promise<void>;
+  queryPermission?(d: { mode: Mode }): Promise<PermissionState>;
+  requestPermission?(d: { mode: Mode }): Promise<PermissionState>;
 }
+interface FileHandle {
+  getFile(): Promise<File>;
+  createWritable(): Promise<{ write(t: string): Promise<void>; close(): Promise<void> }>;
+}
+type Mode = 'read' | 'readwrite';
 interface Saved {
   id: string;
   name: string;
@@ -38,6 +46,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
   const pickFolder = pickerOf(window);
   const saved = new Map<string, Saved>();
   const ready = new Set<string>();
+  const writable = new Set<string>();
   const subs = new Set<() => void>();
   const emit = () => subs.forEach(f => f());
 
@@ -62,10 +71,10 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     });
   }
 
-  const permitted = async (h: DirHandle, ask: boolean) => {
+  const permitted = async (h: DirHandle, ask: boolean, mode: Mode = 'read') => {
     if (!h.queryPermission) return true;
-    if ((await h.queryPermission({ mode: 'read' })) === 'granted') return true;
-    return ask && !!h.requestPermission && (await h.requestPermission({ mode: 'read' })) === 'granted';
+    if ((await h.queryPermission({ mode })) === 'granted') return true;
+    return ask && !!h.requestPermission && (await h.requestPermission({ mode })) === 'granted';
   };
 
   // Remembered folders come back as soon as IndexedDB answers.
@@ -78,34 +87,42 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     emit();
   });
 
-  async function add(handle: DirHandle): Promise<FolderInfo> {
+  async function add(handle: DirHandle, write = false): Promise<FolderInfo> {
     // The same folder picked again is the same folder (isSameEntry compares the place on disk, not the name).
     let found: Saved | undefined;
     for (const s of saved.values()) if (await (s.handle as unknown as FileSystemHandle).isSameEntry?.(handle as unknown as FileSystemHandle).catch(() => false)) found = s;
     const s: Saved = found ? { ...found, opened: Date.now() } : { id: `folder${Date.now().toString(36)}`, name: handle.name, handle, opened: Date.now() };
     saved.set(s.id, s);
     ready.add(s.id);
+    if (write) writable.add(s.id);
     await tx('readwrite', st => st.put(s));
     emit();
     return info(s);
   }
   const info = (s: Saved): FolderInfo => ({ id: s.id, name: s.name, ready: ready.has(s.id) });
 
-  async function dir(folder: string, path: string): Promise<DirHandle> {
+  async function dir(folder: string, path: string, create = false): Promise<DirHandle> {
     const s = saved.get(folder);
     if (!s) throw new Error('That folder is not open.');
     if (!ready.has(folder)) throw new Error(`Access to “${s.name}” has not been allowed yet.`);
+    if (create && !writable.has(folder)) throw new Error(`Changing files in “${s.name}” has not been allowed yet.`);
     let h = s.handle;
-    for (const part of path.split('/').filter(Boolean)) h = await h.getDirectoryHandle(part);
+    for (const part of path.split('/').filter(Boolean)) h = await h.getDirectoryHandle(part, create ? { create: true } : undefined);
     return h;
   }
+  const split = (path: string) => {
+    const parts = path.split('/');
+    const name = parts.pop()!;
+    if (!name) throw new Error(`“${path}” is not a file.`);
+    return { dirPath: parts.join('/'), name };
+  };
 
   return {
     available: !!pickFolder,
-    async pick() {
+    async pick(o) {
       if (!pickFolder) throw new Error('This browser cannot open folders. Use Chrome or Edge, or the desktop app on Windows.');
       try {
-        return await add(await (pickerOf(viewOf()) ?? pickFolder)({ mode: 'read' }));
+        return await add(await (pickerOf(viewOf()) ?? pickFolder)({ mode: o?.write ? 'readwrite' : 'read' }), o?.write);
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return undefined;
         throw e;
@@ -124,6 +141,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     forget(folder) {
       saved.delete(folder);
       ready.delete(folder);
+      writable.delete(folder);
       void tx('readwrite', s => s.delete(folder));
       emit();
     },
@@ -133,10 +151,36 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
       return out;
     },
     async stat(folder, path): Promise<FileStat> {
-      const parts = path.split('/');
-      const name = parts.pop()!;
-      const f = await (await (await dir(folder, parts.join('/'))).getFileHandle(name)).getFile();
+      const { dirPath, name } = split(path);
+      const f = await (await (await dir(folder, dirPath)).getFileHandle(name)).getFile();
       return { size: f.size, modified: f.lastModified, ...(f.type ? { type: f.type } : {}) };
+    },
+    async allowWrite(folder) {
+      const s = saved.get(folder);
+      if (!s) return false;
+      if (writable.has(folder)) return true;
+      const ok = await permitted(s.handle, true, 'readwrite').catch(() => false);
+      if (ok) {
+        writable.add(folder);
+        ready.add(folder);
+        emit();
+      }
+      return ok;
+    },
+    async read(folder, path) {
+      const { dirPath, name } = split(path);
+      return (await (await (await dir(folder, dirPath)).getFileHandle(name)).getFile()).text();
+    },
+    async write(folder, path, text) {
+      const { dirPath, name } = split(path);
+      const w = await (await (await dir(folder, dirPath, true)).getFileHandle(name, { create: true })).createWritable();
+      await w.write(text);
+      await w.close();
+    },
+    async remove(folder, path) {
+      const { dirPath, name } = split(path);
+      if (!writable.has(folder)) throw new Error('Changing files in this folder has not been allowed yet.');
+      await (await dir(folder, dirPath)).removeEntry(name);
     },
     onChange(f) {
       subs.add(f);

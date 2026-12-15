@@ -526,3 +526,38 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 | Saved window positions vs a Preference | Positions belong to the session, like the open Documents; Preferences are choices, not state. |
 | The Status bar in the session vs a Preference | It stays per window (ninth review), so it is saved with each window. |
 
+---
+
+# Twelfth review: the Project folder (2026-12-15)
+
+## 56. Opening a folder is opening the Project — Merge (applied)
+**Found:** the Outliner had its own Open Folder…, and each Outliner Area kept which folder it showed. A Project would have been a second kind of opened folder next to it.
+
+**Applied:** there is one: File › Open Folder… (`project.open`) opens the Project, and every Outliner shows it. The Outliner's own Command and per-Area folder are gone (an old saved `folder` is ignored). Two Outliners showing two folders was possible before; nobody used it, and VS Code has the same one-folder rule.
+
+## 57. A Document kind's file type is in its manifest — Generalize (applied)
+**Found:** saving needed to know which Documents can be files and what their files are called. Code for the Scene and the Data Visualizer's data would have been a special case per kind.
+
+**Applied:** a kind declares `extension` in its manifest (`.scene.json`, `.data.json`). Saving, opening and the Outliner's marks work from that alone, for any Plugin's kind, before its code is loaded.
+
+## 58. Saving goes through the files service — Merge (applied)
+**Found:** the desktop app already had Rust commands that write its own files (`store_write`), and the Project needed to write the user's files.
+
+**Applied:** the files service, which already lists and reads the user's folders, gained `allowWrite`, `read`, `write` and `remove`. The same code saves in Chrome, Edge and the desktop app's WebView2. The Rust commands stay for the app's own three files, which live where the user does not pick.
+
+## 59. Crash recovery is the session — Merge (applied)
+**Found:** SUITE.md planned a separate recovery file written every few seconds.
+
+**Applied:** the session already saves every Document every few seconds. It now also keeps where each one is saved and which are unsaved, so unsaved changes come back after a crash or restart, and Save still writes them to the Project.
+
+## Open (twelfth review)
+- **Files changed outside the app** are not read again while it runs, and a restart restores Documents from the session rather than from the files. Reading a saved, unchanged Document again from its file on start would fix both; it waits until someone edits Project files in another tool.
+
+## Checked and kept (twelfth review)
+
+| Pair | Why they stay |
+|---|---|
+| `transient` vs `extension` on a Document kind | Different questions: whether the session keeps it, and whether the Project saves it. The Folder listing is transient with no extension; a Scene has an extension and is kept by the session until saved. |
+| Save As… vs Export Workspace… | One writes the Documents to a folder, the other one Layout to a file. Different data, different readers. |
+| The Project name in the Top bar vs the Outliner's title | The Top bar's is in every main window and saves on click; the Outliner's names the tree it shows. |
+

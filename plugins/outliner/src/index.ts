@@ -1,8 +1,10 @@
 /**
  * The Outliner: a tree of what is in the app, like Blender's Outliner. Its Display mode says what the tree is
- * of. The first mode is **Files**: a folder on disk, drawn like the explorer in VS Code. The opened folder is a
- * Document (kind `files.folder`) whose Items are its files, so the Selection is shared and Properties describes
- * the selected file. The Outliner keeps only its view: which mode, which folder, and which folders are expanded.
+ * of. The first mode is **Files**: the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
+ * Files that hold the app's Documents are marked, with a dot while they have unsaved changes, and clicking one
+ * makes its Document the active one; Documents not saved yet are listed above the files. The listing is a Document
+ * (kind `files.folder`) whose Items are the files, so the Selection is shared and Properties describes the
+ * selected file. The Outliner keeps only its view: which mode, and which folders are expanded.
  */
 import type { DocumentKind, EditorType, FolderInfo, PluginContext } from '@chimerikal/plugin-api';
 import { asFolder, baseName, describe, emptyFolder, extOf, keyMove, loadedFolders, rangeBetween, rows, withListing, type FolderData, type Row } from './tree';
@@ -11,13 +13,13 @@ export const FOLDER_KIND = 'files.folder';
 
 export interface OutlinerState {
   mode?: 'files';
-  /** The folder shown, by the files service's id. */
+  /** No longer used: the Outliner shows the Project's folder. Kept so old saved state still reads. */
   folder?: string;
   expanded?: string[];
 }
 
 /** Display modes. Only Files so far; Documents, Workspaces and others can join without a new Editor type. */
-const MODES = [{ id: 'files' as const, label: 'Files', detail: 'A folder on disk' }];
+const MODES = [{ id: 'files' as const, label: 'Files', detail: 'The Project’s folder on disk' }];
 
 const svg = (d: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
@@ -27,6 +29,7 @@ const ICON = {
   folderOpen: '<path d="M1.5 12.5V4.2H6l1.6 1.5h5.4v1.6"/><path d="M1.5 12.5l1.8-5h11.2l-1.8 5z"/>',
   file: '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/>',
   open: '<path d="M1.5 12.5V4.2H6l1.6 1.5h6.9v6.8z"/><path d="M8 7.6v3.6M6.2 9.4h3.6"/>',
+  doc: '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/><path d="M6.2 8.5h4M6.2 11h4"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v2.6h-2.6"/>',
   collapse: '<path d="M3.5 3h9M3.5 13h9"/><path d="M5.5 6.5L8 8.7l2.5-2.2"/>',
 };
@@ -65,11 +68,19 @@ const CSS = `
 .ol-hbtn:not(:disabled):hover { background: #3b4049 !important; color: var(--text) !important; }
 .ol-hbtn:disabled { opacity: .35; }
 .ol-gap { flex: 1; }
+.ol-ic.doc { color: var(--accent); }
+.ol-row.doc .ol-name { color: var(--text); }
+.ol-row.new .ol-name { font-style: italic; }
+.ol-row.current { background: #283548; }
+.ol-row.current.sel { background: #2f4a77; }
+.ol-dot { color: var(--warn); font-size: 9px; margin-left: 4px; flex: none; }
+.ol-note { color: var(--text-faint); margin-left: 6px; flex: none; }
+.ol-sep { height: 1px; background: #353a42; margin: 3px 8px; }
 `;
 let styled = false;
 
 /** The open Outliners, focused last first: Commands without arguments act on the first. */
-const live: { run(cmd: 'open' | 'refresh' | 'collapse'): unknown }[] = [];
+const live: { run(cmd: 'refresh' | 'collapse'): unknown }[] = [];
 
 export const folderKind: DocumentKind = {
   id: FOLDER_KIND,
@@ -80,7 +91,7 @@ export const folderKind: DocumentKind = {
 export const outlinerEditor: EditorType<OutlinerState> = {
   id: 'outliner',
   create(ctx, initial) {
-    let folder = initial?.folder;
+    let folder: string | undefined;
     let doc: string | undefined;
     const expanded = new Set(initial?.expanded ?? []);
     let list: Row[] = [];
@@ -109,7 +120,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     const modeBtn = button('ol-mode', `<span>${MODES[0]!.label}</span><span class="chev">▾</span>`, 'Display mode: what the Outliner shows', () =>
       ctx.menu.open(modeBtn, [{ header: 'Display mode' }, ...MODES.map(m => ({ label: m.label, detail: m.detail, checked: true, run: () => {} }))]),
     );
-    const openBtn = button('ol-hbtn', svg(ICON.open), 'Open Folder…', () => openFolder());
+    const openBtn = button('ol-hbtn', svg(ICON.open), 'Open Folder… (Ctrl+O): the folder the Documents are saved in', () => openFolder());
     const refreshBtn = button('ol-hbtn', svg(ICON.refresh), 'Refresh', () => refresh());
     const collapseBtn = button('ol-hbtn', svg(ICON.collapse), 'Collapse Folders', () => collapseAll());
 
@@ -158,17 +169,27 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       expanded.clear();
       draw();
     }
-    async function openFolder() {
-      try {
-        const f = await ctx.files.pick();
-        if (f) show(f.id);
-      } catch (e) {
-        report(e);
+    /** Opening a folder opens it as the Project; the Project's change brings the Outliner to it. */
+    const openFolder = () => ctx.project.open().catch(report);
+    const reopen = (id: string) => ctx.project.open(id).catch(report);
+    /** Where the Project's Documents are: when that changes (a save, a rename), the folder is read again. */
+    let placed = '';
+    function followProject() {
+      const f = ctx.project.folder();
+      if (f?.id !== folder || (f && f.ready && !doc)) {
+        if (f?.ready) show(f.id);
+        else {
+          folder = f?.id;
+          doc = undefined;
+          draw();
+        }
+        return;
       }
-    }
-    async function reopen(id: string) {
-      if (await ctx.files.reopen(id)) show(id);
-      else ctx.notify('Access was not allowed, so the folder stays closed.', { area: true });
+      const now = ctx.data.documents().map(x => `${x.id}=${ctx.project.pathOf(x.id) ?? ''}`).join('|');
+      if (now !== placed) {
+        placed = now;
+        void refresh();
+      } else draw();
     }
     function show(id: string) {
       if (id !== folder) expanded.clear();
@@ -182,6 +203,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     const selection = () => (doc ? ctx.data.selection(doc) : { items: [] as string[] });
     function pick(path: string, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
       if (!doc) return;
+      // A Document's file: its Document becomes the active one, for Properties and the other editors.
+      const owner = ctx.project.docAt(path);
+      if (owner && !e?.shiftKey && !e?.ctrlKey && !e?.metaKey) ctx.data.setActive(owner);
       const sel = selection();
       if (e?.shiftKey) ctx.data.select(doc, rangeBetween(list, anchor ?? sel.active, path), path);
       else if (e?.ctrlKey || e?.metaKey) {
@@ -211,12 +235,15 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       for (const p of parts) box.append(typeof p === 'string' ? Object.assign(document.createElement('p'), { textContent: p }) : p);
       tree.replaceChildren(box);
     }
+    /** The Documents that are saved nowhere yet. */
+    const newRows = () => ctx.data.documents().filter(x => x.kind !== FOLDER_KIND && !ctx.project.pathOf(x.id) && ctx.project.unsaved(x.id));
     function draw() {
       const f = info();
       refreshBtn.disabled = collapseBtn.disabled = !f?.ready;
       openBtn.disabled = !ctx.files.available;
       if (!f) {
         ctx.area.setTitle('');
+        const fresh = newRows();
         const recent = ctx.files.folders();
         const box = el('div', 'ol-recent');
         if (recent.length) {
@@ -227,8 +254,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
             box.append(b);
           }
         }
+        const unsavedNote = fresh.length ? [`${fresh.length === 1 ? '1 Document is' : `${fresh.length} Documents are`} not saved yet: Save (Ctrl+S) asks for a folder to keep them in.`] : [];
         return ctx.files.available
-          ? empty('No folder is open.', button('ol-btn', 'Open Folder…', 'Open Folder…', () => openFolder()), ...(recent.length ? [box] : []))
+          ? empty('No folder is open. A folder is the Project: its Documents are saved in it as files.', ...unsavedNote, button('ol-btn', 'Open Folder…', 'Open Folder…', () => openFolder()), ...(recent.length ? [box] : []))
           : empty('Opening folders needs Chrome or Edge, or the desktop app on Windows.', ...(recent.length ? [box] : []));
       }
       if (!f.ready) return empty(`“${f.name}” was open last time. The browser asks before it can be read again.`, button('ol-btn', `Open ${f.name}`, `Allow access to ${f.name}`, () => reopen(f.id)));
@@ -236,9 +264,24 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!d) return empty('Reading…');
       list = rows(d, expanded);
       if (!d.items['']?.children) return empty('Reading…');
-      if (!list.length) return empty('This folder is empty.');
+      const fresh = newRows();
+      if (!list.length && !fresh.length) return empty('This folder is empty.');
       const sel = new Set(selection().items), act = selection().active;
+      const current = ctx.data.active();
       const frag = document.createDocumentFragment();
+      // Documents with no file yet: Save puts them in the top folder.
+      for (const n of fresh) {
+        const row = el('div', `ol-row new doc${n.id === current ? ' current' : ''}`);
+        row.dataset.doc = n.id;
+        row.setAttribute('role', 'treeitem');
+        row.style.paddingLeft = '4px';
+        const name = el('span', 'ol-name');
+        name.textContent = n.name;
+        row.append(el('span', 'ol-tw'), el('span', 'ol-ic doc', svg(ICON.doc, 15)), name, el('span', 'ol-note', 'not saved yet'));
+        row.title = `${n.name}: a new Document. Save (Ctrl+S) writes it to this folder.`;
+        frag.append(row);
+      }
+      if (fresh.length && list.length) frag.append(el('div', 'ol-sep'));
       for (const r of list) {
         const row = el('div', `ol-row${sel.has(r.path) ? ' sel' : ''}${r.path === act ? ' active' : ''}`);
         row.dataset.path = r.path;
@@ -252,13 +295,20 @@ export const outlinerEditor: EditorType<OutlinerState> = {
           guide.style.left = `${12 + g * 12}px`;
           row.append(guide);
         }
+        const owner = r.kind === 'file' ? ctx.project.docAt(r.path) : undefined;
+        if (owner) row.classList.add('doc');
+        if (owner && owner === current) row.classList.add('current');
         const tw = el('span', 'ol-tw', r.kind === 'folder' ? svg(r.expanded ? ICON.chev : ICON.chevr, 12) : '');
-        const ic = el('span', `ol-ic${r.kind === 'folder' ? ' dir' : ''}`, svg(r.kind === 'folder' ? (r.expanded ? ICON.folderOpen : ICON.folder) : ICON.file, 15));
-        const tint = r.kind === 'file' && TINT[extOf(r.name)];
+        const ic = el('span', `ol-ic${r.kind === 'folder' ? ' dir' : owner ? ' doc' : ''}`, svg(r.kind === 'folder' ? (r.expanded ? ICON.folderOpen : ICON.folder) : owner ? ICON.doc : ICON.file, 15));
+        const tint = r.kind === 'file' && !owner && TINT[extOf(r.name)];
         if (tint) ic.style.color = tint;
         const name = el('span', 'ol-name');
         name.textContent = r.name;
         row.append(tw, ic, name);
+        if (owner) {
+          row.title = `${r.path}: the Document “${ctx.data.info(owner)?.name}”${ctx.project.unsaved(owner) ? ', with unsaved changes' : ''}`;
+          if (ctx.project.unsaved(owner)) row.append(el('span', 'ol-dot', '●'));
+        }
         frag.append(row);
       }
       tree.replaceChildren(frag);
@@ -268,6 +318,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     tree.addEventListener('click', e => {
       const row = (e.target as Element).closest<HTMLElement>('.ol-row');
       if (!row) return;
+      if (row.dataset.doc) return ctx.data.setActive(row.dataset.doc);
       const path = row.dataset.path!;
       pick(path, e);
       // A plain click on a folder also opens or closes it, as in VS Code.
@@ -289,7 +340,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
 
     // Coming back to the window may mean files changed: read the open folders again.
     const onFocus = () => void refresh();
-    const self = { run: (c: 'open' | 'refresh' | 'collapse') => (c === 'open' ? openFolder() : c === 'refresh' ? refresh() : collapseAll()) };
+    const self = { run: (c: 'refresh' | 'collapse') => (c === 'refresh' ? refresh() : collapseAll()) };
 
     let stop = () => {};
     return {
@@ -303,10 +354,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         r.header?.append(modeBtn, el('span', 'ol-gap'), openBtn, refreshBtn, collapseBtn);
         live.push(self);
         const offs = [
-          ctx.files.onChange(() => {
-            if (folder && info()?.ready && !doc) show(folder);
-            else draw();
-          }),
+          ctx.project.onChange(followProject),
+          ctx.data.onChange(e => e.type === 'active' && draw()),
           ctx.data.onChange(e => {
             if ((e.type === 'data' || e.type === 'selection') && e.doc === doc) {
               draw();
@@ -322,13 +371,15 @@ export const outlinerEditor: EditorType<OutlinerState> = {
           window.removeEventListener('focus', onFocus);
           live.splice(live.indexOf(self), 1);
         };
+        folder = ctx.project.folder()?.id;
+        placed = ctx.data.documents().map(x => `${x.id}=${ctx.project.pathOf(x.id) ?? ''}`).join('|');
         if (folder && info()?.ready) show(folder);
         else draw();
       },
       activate() {
         live.unshift(...live.splice(live.indexOf(self), 1));
       },
-      getState: () => ({ mode: 'files', ...(folder ? { folder } : {}), expanded: [...expanded] }),
+      getState: () => ({ mode: 'files', expanded: [...expanded] }),
       dispose: () => stop(),
     };
   },
@@ -342,8 +393,10 @@ export const hiddenNames = (text: string) => text.split(',').map(n => n.trim()).
 export const editors = [outlinerEditor];
 export const documentKinds = [folderKind];
 
-/** Commands for the Outliner focused last (`when: open.outliner`). They change no data, so they make no Undo steps. */
+/**
+ * Commands for the Outliner focused last (`when: open.outliner`). They change no data, so they make no Undo steps.
+ * Opening a folder is the app's File › Open Folder… (`project.open`).
+ */
 export function activate(ctx: PluginContext) {
-  for (const [id, c] of [['outliner.openFolder', 'open'], ['outliner.refresh', 'refresh'], ['outliner.collapseAll', 'collapse']] as const)
-    ctx.commands.register({ id, run: () => live[0]?.run(c) });
+  for (const [id, c] of [['outliner.refresh', 'refresh'], ['outliner.collapseAll', 'collapse']] as const) ctx.commands.register({ id, run: () => live[0]?.run(c) });
 }

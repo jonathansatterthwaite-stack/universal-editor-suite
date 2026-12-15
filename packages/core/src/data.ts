@@ -76,6 +76,16 @@ export class DataStore {
     this.undo?.push({ label: 'Rename Document', doc, undo: () => put(before), redo: () => put(name) });
   }
 
+  /** Close a Document. Not an Undo step: the caller clears Undo steps that would bring it back (opening a Project does). */
+  remove(doc: string) {
+    if (!this.docs.delete(doc)) return;
+    if (this.activeDoc === doc) {
+      this.activeDoc = undefined;
+      this.emit({ type: 'active', doc: undefined });
+    }
+    this.emit({ type: 'documents' });
+  }
+
   selection(doc: string): Selection {
     const s = this.docs.get(doc)?.selection ?? { items: [] };
     return { items: [...s.items], active: s.active };

@@ -27,6 +27,7 @@ import { Rich } from './rich';
 import { openPopup } from './windows';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { openTextFile, saveTextFile } from './textfile';
+import { createProject } from './project';
 
 /** Where the app keeps its files: `userprefs.json`, `session.json` and `startup.json`. */
 export interface ShellStorage {
@@ -154,6 +155,8 @@ interface Win {
   workspaceId(): string | undefined;
   /** Show another Workspace (main windows). */
   showWorkspace(id: string): void;
+  /** Start every editor again, with its state (after the Documents were replaced). */
+  remount(): void;
   titleOf(key: string): string;
   size(): { w: number; h: number };
   current(): Layout;
@@ -256,8 +259,20 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     selection: d => store.selection(d),
     select: (d, items, act) => store.select(d, items, act),
     active: () => store.active(),
+    setActive: d => store.setActive(d),
     onChange: f => store.onChange(f),
   };
+
+  // ---- the Project: the folder on disk the Documents are saved in ----
+  const project = createProject({
+    files, store, undo,
+    kinds: () => registry.kinds(),
+    notify: (m, o) => activeWin.notify(m, o),
+    confirm: m => activeWin.view.confirm(m),
+    // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
+    replaced: () => wins.forEach(w => w.remount()),
+  });
+  if (session?.project) project.restore(session.project);
 
   // ---- menus ----
   const entries: MenuEntry[] = [];
@@ -440,7 +455,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
   const registry = new PluginRegistry({
     apiVersion: API_VERSION, commands, keymap, menus, settings,
-    context: () => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files, history }),
+    context: () => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files, project, history }),
     error: m => (activeWin ? activeWin.notify(m, { kind: 'error' }) : problems.push(m)),
     // A Document kind's code arrived: Properties can describe its Items now.
     changed: () => properties.refresh(),
@@ -654,7 +669,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   };
   command({ id: 'app.defaults.load', title: 'Load Default Workspaces', run: () => resetTo('Load Default Workspaces', userDefaults ?? factory(), false) });
   command({ id: 'app.factory', title: 'Load Factory Settings', run: () => resetTo('Load Factory Settings', factory(), true) });
+  command<{ folder?: string }>({ id: 'project.open', title: 'Open Folder…', run: a => project.open(a?.folder) });
+  command({ id: 'project.save', title: 'Save', run: () => project.save() });
+  command({ id: 'project.saveAs', title: 'Save As…', run: () => project.saveAs() });
+  keymap.add({ key: 'Mod+S', command: 'project.save' }, { key: 'Mod+Shift+S', command: 'project.saveAs' }, { key: 'Mod+O', command: 'project.open' });
   for (const e of [
+    { menu: 'file', command: 'project.open', order: 10, group: 'open' },
+    { menu: 'file', command: 'project.save', order: 14, group: 'save' },
+    { menu: 'file', command: 'project.saveAs', order: 15, group: 'save' },
     { menu: 'file', command: 'workspace.import', order: 20, group: 'workspace' },
     { menu: 'file', command: 'workspace.export', order: 21, group: 'workspace' },
     { menu: 'file', command: 'app.defaults.save', order: 60, group: 'defaults' },
@@ -695,6 +717,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         .map(d => ({ id: d.id, kind: d.kind, name: d.name, data: store.get(d.id)!, selection: store.selection(d.id) })),
       ...(store.active() ? { activeDocument: store.active() } : {}),
       editorPlugins,
+      project: project.snapshot(),
     };
   }
   async function save(o: { final?: boolean } = {}) {
@@ -714,6 +737,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   }
   store.onChange(scheduleSave);
   undo.onChange(scheduleSave);
+  project.onChange(scheduleSave);
   // Editors keep their own state (scroll, expanded folders) and do not announce it: read it now and then.
   const autosave = setInterval(() => void save(), 3000);
 
@@ -800,6 +824,20 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const [tabs, setTabs] = createSignal(tabsNow());
       const onWs = () => setTabs(tabsNow());
       wsSubs.add(onWs);
+      // The Project's name, and a dot while anything is unsaved, as most editors show it.
+      const projNow = () => {
+        const f = project.folder();
+        const dirty = store.documents().some(d => !registry.kinds().get(d.kind)?.transient && project.unsaved(d.id));
+        return { name: f?.name ?? 'Unsaved', dirty, saved: !!f };
+      };
+      const [proj, setProj] = createSignal(projNow());
+      const titleFor = (p: ReturnType<typeof projNow>) => (view.document.title = `${p.dirty ? '● ' : ''}${p.name} — ${appTitle}`);
+      const offProj = project.onChange(() => {
+        const p = projNow();
+        setProj(p);
+        titleFor(p);
+      });
+      titleFor(proj());
       const [toasts, setToasts] = createSignal<Toast[]>([]);
       const [titles, setTitles] = createSignal<Record<string, string>>({});
       let screenEl!: HTMLDivElement;
@@ -843,6 +881,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             if (d && (activeKey() === key || !store.active())) store.setActive(d);
           },
         },
+        project,
         properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(ownerOf(wid, key), p) },
         history,
         files,
@@ -1170,6 +1209,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           view.removeEventListener('keydown', onKey);
           endGesture?.();
           wsSubs.delete(onWs);
+          offProj();
           instances.disposeAll();
         };
       });
@@ -1190,6 +1230,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         openTypes: () => instances.keys().map(k => instances.get(k)!).filter(i => i.status === 'ok').map(i => i.type),
         workspaceId: () => wsId,
         showWorkspace,
+        remount: () => {
+          if (closed) return;
+          const l = capture(current);
+          instances.disposeAll();
+          activeId = hoverId = undefined;
+          setActive(undefined);
+          show(fit(l));
+        },
         titleOf,
         size: () => sizeNow,
         current: () => current,
@@ -1435,6 +1483,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           <div class="ck-topbar">
             <span class="ck-logo">◧</span>
             <span class="ck-apptitle">{appTitle}</span>
+            <button
+              type="button"
+              class={['ck-project', { dirty: proj().dirty, none: !proj().saved }]}
+              title={proj().saved ? `${proj().name}: the folder the Documents are saved in${proj().dirty ? ' (unsaved changes: Ctrl+S saves)' : ''}` : 'Not saved in a folder yet: Ctrl+S picks one'}
+              onClick={() => run(proj().saved ? 'project.save' : 'project.saveAs')}
+            >
+              {proj().name}
+              <span class="ck-dot" aria-label={proj().dirty ? 'unsaved changes' : undefined}>{proj().dirty ? '●' : ''}</span>
+            </button>
             <div class="ck-menubar" role="menubar">
               <For each={TOP_MENUS}>
                 {m => (
@@ -1499,8 +1556,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               </button>
             </div>
             <span class="ck-spacer" />
-            <button type="button" class="ck-tbtn" disabled={!undoLabel()} title={undoLabel() ? `Undo ${undoLabel()} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => run('screen.undo')}>↶ Undo</button>
-            <button type="button" class="ck-tbtn" disabled={!redoLabel()} title={redoLabel() ? `Redo ${redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo'} onClick={() => run('screen.redo')}>↷ Redo</button>
+            <button type="button" class="ck-tbtn" disabled={!undoLabel()} title={undoLabel() ? `Undo ${undoLabel()} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => run('screen.undo')}>↶<span class="ck-tlabel"> Undo</span></button>
+            <button type="button" class="ck-tbtn" disabled={!redoLabel()} title={redoLabel() ? `Redo ${redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo'} onClick={() => run('screen.redo')}>↷<span class="ck-tlabel"> Redo</span></button>
           </div>
           ) : null}
           <div class="ck-screen" ref={screenEl}>
