@@ -33,6 +33,11 @@
 .ck-topbar { height: 32px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; }
 .ck-logo { color: var(--accent); font-size: 16px; }
 .ck-apptitle { font-weight: 600; }
+.ck-menubar { display: flex; gap: 1px; margin-left: 10px; }
+.ck-mbtn { height: 24px; padding: 0 9px; border-radius: 4px; color: var(--text) !important; }
+.ck-mbtn:hover, .ck-mbtn.open { background: #2b2f36 !important; }
+.ck-mbtn.open { background: #343941 !important; }
+.ck-mbtn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .ck-spacer { flex: 1; }
 .ck-tbtn { height: 22px; padding: 0 9px; border-radius: 4px; color: var(--text-dim) !important; }
 .ck-tbtn:not(:disabled):hover { background: #2b2f36; color: var(--text) !important; }
@@ -120,6 +125,9 @@
 .ck-menu .mi .sub { color: var(--text-faint); font-size: 11px; margin-left: auto; padding-left: 14px; }
 .ck-menu .mi:not(:disabled):hover .sub { color: #e3ecff; }
 .ck-menu .mi.dim { color: var(--text-faint); }
+.ck-keys { margin-left: auto; padding-left: 22px; color: var(--text-faint); font-size: 11px; }
+.ck-menu .sub + .ck-keys { margin-left: 0; }
+.ck-menu .mi:not(:disabled):hover .ck-keys, .ck-menu .mi:focus-visible .ck-keys { color: #e3ecff; }
 .ck-check { width: 14px; text-align: center; color: var(--accent); }
 .ck-menu .mi:hover .ck-check { color: #fff; }
 .ck-menu .sep { height: 1px; background: #33373e; margin: 4px 6px; }

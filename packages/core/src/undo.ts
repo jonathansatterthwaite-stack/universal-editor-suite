@@ -22,6 +22,13 @@ export class UndoStack {
   /** `running` says which Command call is making the change, if any. */
   constructor(private limit = 200, private running: () => CommandCall | undefined = () => undefined) {}
 
+  /** Keep at most `n` steps to undo (the oldest go first). */
+  setLimit(n: number) {
+    this.limit = Math.max(1, Math.floor(n));
+    if (this.done.length > this.limit) this.done.splice(0, this.done.length - this.limit);
+    this.emit();
+  }
+
   /** Record a change that has already been applied. Clears the redo branch. */
   push(t: UndoStep) {
     this.done.push({ ...t, call: t.call ?? this.running() });

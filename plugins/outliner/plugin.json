@@ -1,0 +1,26 @@
+{
+  "id": "core.outliner",
+  "name": "Outliner",
+  "version": "0.1.0",
+  "apiVersion": "^0.8.0",
+  "description": "A tree of what is in the app. Its Files mode shows a folder on disk.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [{ "id": "outliner", "title": "Outliner", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 } }],
+    "documentKinds": [{ "id": "files.folder", "title": "Folder" }],
+    "commands": [
+      { "id": "outliner.openFolder", "title": "Outliner: Open Folder…", "when": "open.outliner" },
+      { "id": "outliner.refresh", "title": "Outliner: Refresh", "when": "open.outliner" },
+      { "id": "outliner.collapseAll", "title": "Outliner: Collapse Folders", "when": "open.outliner" }
+    ],
+    "menus": [{ "menu": "file", "command": "outliner.openFolder", "label": "Open Folder…", "order": 10, "group": "open" }],
+    "settings": {
+      "outliner.exclude": {
+        "type": "text",
+        "default": ".git, .svn, .hg, .DS_Store, Thumbs.db",
+        "title": "Hidden Files",
+        "description": "Names the Files mode leaves out, separated by commas."
+      }
+    }
+  }
+}

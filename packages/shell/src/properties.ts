@@ -6,12 +6,14 @@
  * Editors have no Sidebar. What an Editor has to say about its own view (code, Step through, actions) it adds
  * as Editor panels (`ctx.properties.contribute`). A view that follows the Selection shows them below the Fields,
  * from the Editor focused last among those showing the same Document.
+ *
+ * The same renderer shows the app's Preferences (target `'preferences'`): one Panel per Plugin, a Field per setting.
  */
 import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
-import { type DataStore, getAt, joinPointer, parsePointer } from '@chimerikal/core';
+import { type DataStore, type Settings, getAt, joinPointer, parsePointer } from '@chimerikal/core';
 
 /** A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer. */
-type HostField = Field & { set?: (v: Json) => void };
+type HostField = Field & { set?: (v: Json) => void; hint?: string };
 type HostPanel = { title: string; fields: HostField[] };
 
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -61,19 +63,23 @@ export interface HostProperties {
   contribute(owner: string, panels: EditorPanels): () => void;
   /** An Editor's Area was focused: its Editor panels win over others for the same Document. */
   focus(owner: string): void;
+  /** Draw every view again (a Document kind's code has just loaded). */
+  refresh(): void;
 }
 
 type Contribution = { owner: string; panels: EditorPanels; seq: number };
 
 export function createProperties(
   store: DataStore,
-  kinds: () => Map<string, DocumentKind>,
+  kinds: () => Map<string, DocumentKind & { title?: string }>,
+  settings: Settings,
   onError: (msg: string) => void,
   /** Edits run as Commands, so each Undo step says which call made it. */
   run: (command: string, args: unknown) => unknown,
   titleOf: (owner: string) => string = () => 'Editor',
 ): HostProperties {
   const resolve = (t: PropertyTarget) => {
+    if (t === 'preferences') return undefined;
     if (typeof t === 'object') {
       if (!store.info(t.doc)) return undefined;
       return { doc: t.doc, item: t.item };
@@ -115,6 +121,30 @@ export function createProperties(
     };
     return [host, ...panels];
   }
+
+  /** Preferences: a Panel for each Plugin that declares settings, the app's own first. */
+  function preferencePanels(): HostPanel[] {
+    const by = new Map<string, HostField[]>();
+    for (const { key, owner, spec } of settings.list()) {
+      const fields = by.get(owner) ?? by.set(owner, []).get(owner)!;
+      fields.push({
+        label: spec.title,
+        path: undefined,
+        value: settings.get(key),
+        type: spec.type === 'choice' ? 'choice' : spec.type,
+        ...(spec.options ? { options: spec.options } : {}),
+        ...(spec.min !== undefined ? { min: spec.min } : {}),
+        ...(spec.max !== undefined ? { max: spec.max } : {}),
+        ...(spec.step !== undefined ? { step: spec.step } : {}),
+        ...(spec.unit ? { unit: spec.unit } : {}),
+        hint: `${spec.description ? spec.description + '\n' : ''}${key}`,
+        set: v => settings.set(key, v),
+      });
+    }
+    return [...by].map(([title, fields]) => ({ title, fields }));
+  }
+
+  const renders = new Set<() => void>();
 
   // ---- Editor panels ----
   let seq = 0;
@@ -267,6 +297,7 @@ export function createProperties(
     }
 
     function render() {
+      if (target === 'preferences') return draw('Preferences', 'The same in every Workspace and window', '', preferencePanels());
       const at = resolve(target);
       showExtra();
       if (!at) {
@@ -276,10 +307,14 @@ export function createProperties(
         return message(`Nothing is selected in “${store.info(doc)?.name}”.`);
       }
       const { doc, item } = at;
-      const panels = describe(doc, item);
       const sel = store.selection(doc);
       const head = item !== undefined ? itemName(doc, item) : store.info(doc)!.name;
       const sub = item !== undefined ? store.info(doc)!.name + (sel.items.length > 1 && sel.items.includes(item) ? ` · ${sel.items.length} selected, showing the active one` : '') : `${kinds().get(store.info(doc)!.kind)?.title ?? store.info(doc)!.kind} Document`;
+      draw(head, sub, doc, describe(doc, item), item);
+    }
+
+    /** Draw these Panels, rebuilding only when their shape changed. `doc` is '' for Preferences. */
+    function draw(head: string, sub: string, doc: string, panels: HostPanel[], item?: string) {
       const sig = JSON.stringify([doc, item, head, sub, panels.map(p => [p.title, p.fields.map(f => [f.path, f.label, f.type ?? inferType(valueOf(f, doc)) ?? '-', f.readonly, f.options, f.unit])])]);
       if (sig !== shape) {
         shape = sig;
@@ -313,7 +348,7 @@ export function createProperties(
             const l = document.createElement('span');
             l.className = 'ck-flabel';
             l.textContent = f.label;
-            l.title = f.path || f.label;
+            l.title = (f as HostField).hint ?? (f.path || f.label);
             const c = control(f, doc);
             lab.append(l, c.el);
             grid.append(lab);
@@ -328,22 +363,29 @@ export function createProperties(
       // shape), but never under the user's cursor.
       const fresh = panels.flatMap(p => p.fields);
       controls.forEach((c, i) => (c.field = fresh[i] ?? c.field));
-      const typing = document.activeElement instanceof HTMLInputElement && (document.activeElement.type === 'text' || document.activeElement.type === 'number') ? document.activeElement : null;
+      // The Properties editor may be in another window: ask its own document what has focus.
+      const focused = root.ownerDocument.activeElement as HTMLInputElement | null;
+      const typing = focused?.tagName === 'INPUT' && (focused.type === 'text' || focused.type === 'number') ? focused : null;
       for (const c of controls) if (!typing || !c.el.contains(typing)) c.update(valueOf(c.field, c.doc));
     }
 
     let queued = false;
-    const off = store.onChange(() => {
+    const later = () => {
       if (queued) return;
       queued = true;
       queueMicrotask(() => {
         queued = false;
         if (root.isConnected || el.isConnected) render();
       });
-    });
+    };
+    const off = store.onChange(later);
+    const offSettings = target === 'preferences' ? settings.onChange(later) : () => {};
+    renders.add(later);
     render();
     return () => {
       off();
+      offSettings();
+      renders.delete(later);
       watchers.delete(showExtra);
       shown?.stop();
       root.remove();
@@ -351,5 +393,5 @@ export function createProperties(
     };
   }
 
-  return { mount, resolve, contribute, focus };
+  return { mount, resolve, contribute, focus, refresh: () => renders.forEach(f => f()) };
 }

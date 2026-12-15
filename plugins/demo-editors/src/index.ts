@@ -6,7 +6,7 @@
  * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
-import type { DocumentKind, EditorType, Json, PropertyPanel } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorType, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
   const el = document.createElement(tag);
@@ -56,9 +56,6 @@ const style = () => {
 
 export const textEditor: EditorType<{ text: string; wrap: boolean }> = {
   id: 'text',
-  title: 'Text Editor',
-  regions: [{ id: 'header' }],
-  minSize: { w: 120, h: 60 },
   create(ctx, initial) {
     let state = { text: initial?.text ?? 'Notes\n\nThis Area is a plain <textarea>. Split, swap or maximize it:\nthe text stays, because editors are moved, not re-created.\n', wrap: initial?.wrap ?? true };
     const ta = h('textarea', { class: 'ph-text', spellcheck: false, value: state.text });
@@ -94,9 +91,6 @@ type Shape = 'circle' | 'square' | 'triangle';
 
 export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
   id: 'canvas-demo',
-  title: 'Canvas Demo',
-  regions: [{ id: 'toolbar' }, { id: 'header' }],
-  minSize: { w: 140, h: 80 },
   create(ctx, initial) {
     let shape: Shape = initial?.shape ?? 'circle';
     let hue = initial?.hue ?? 215;
@@ -116,16 +110,20 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
       for (const [k, b] of Object.entries(tools)) b.classList.toggle('on', k === s);
     };
     for (const [k, b] of Object.entries(tools)) b.addEventListener('click', () => pick(k as Shape));
-    let raf = 0, frames = 0, last = performance.now();
+    // Frames come from the window the canvas is in: the app can have several, and a covered one gets none.
+    const view = () => (canvas.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+    let raf = 0, rafView = window as Window & typeof globalThis, frames = 0, last = -1;
     const draw = (t: number) => {
-      raf = requestAnimationFrame(draw);
+      rafView = view();
+      raf = rafView.requestAnimationFrame(draw);
+      if (last < 0) last = t;
       frames++;
       if (t - last > 500) {
         fps.textContent = `${Math.round((frames * 1000) / (t - last))} fps · ${size.w}×${size.h}`;
         frames = 0;
         last = t;
       }
-      const dpr = devicePixelRatio || 1;
+      const dpr = view().devicePixelRatio || 1;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = '#212429';
       g.fillRect(0, 0, size.w, size.h);
@@ -150,10 +148,16 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
         r.toolbar?.append(...Object.values(tools));
         r.header?.append(hueBtn, fps);
         pick(shape);
-        raf = requestAnimationFrame(draw);
+        raf = rafView.requestAnimationFrame(draw);
       },
       resize({ w, h: ht }) {
-        const dpr = devicePixelRatio || 1;
+        // Mounted before its Area was placed in a window: move the frame loop to that window.
+        if (rafView !== view()) {
+          rafView.cancelAnimationFrame(raf);
+          rafView = view();
+          raf = rafView.requestAnimationFrame(draw);
+        }
+        const dpr = view().devicePixelRatio || 1;
         size.w = w;
         size.h = ht;
         canvas.width = Math.round(w * dpr);
@@ -162,7 +166,7 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
         canvas.style.height = ht + 'px';
       },
       getState: () => ({ shape, hue }),
-      dispose: () => cancelAnimationFrame(raf),
+      dispose: () => rafView.cancelAnimationFrame(raf),
     };
   },
 };
@@ -171,8 +175,6 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
 
 export const infoEditor: EditorType<{ opened: number }> = {
   id: 'info',
-  title: 'Info',
-  minSize: { w: 180, h: 80 },
   create(ctx, initial) {
     const opened = (initial?.opened ?? 0) + 1;
     const dd = (s = '—') => h('dd', { textContent: s });
@@ -224,7 +226,6 @@ export const infoEditor: EditorType<{ opened: number }> = {
 
 export const crashTest: EditorType<{ crashOnSave: boolean }> = {
   id: 'crash-test',
-  title: 'Crash Test',
   create(ctx, initial) {
     if (initial?.crashOnSave) throw new Error('Crash Test was saved while armed, so it fails to start.');
     let armed = false;
@@ -285,7 +286,6 @@ const shapesOf = (data: Json): SceneShape[] => ((data as unknown as Scene | null
 /** How Properties describes a Scene and its shapes. Item ids are the shapes' `id` fields, so they survive reordering. */
 export const sceneKind: DocumentKind = {
   id: 'scene',
-  title: 'Scene',
   itemName: (data, item) => shapesOf(data).find(s => s.id === item)?.name,
   describe(data, item): PropertyPanel[] {
     if (item === undefined) {
@@ -340,11 +340,11 @@ function shapeEl(s: SceneShape, pad = 0): SVGElement {
   return svg('polygon', { points: `${s.x},${s.y - r} ${s.x + r},${s.y + r * 0.8} ${s.x - r},${s.y + r * 0.8}` });
 }
 
+/** The open Shapes editors, focused last first: Commands without arguments use the first. */
+const liveShapes: { doc(): string | undefined; newShape(): SceneShape | undefined }[] = [];
+
 export const shapesEditor: EditorType<{ doc?: string }> = {
   id: 'shapes',
-  title: 'Shapes',
-  regions: [{ id: 'header' }],
-  minSize: { w: 160, h: 90 },
   create(ctx, initial) {
     const pickDoc = () => {
       const docs = ctx.data.documents().filter(d => d.kind === 'scene');
@@ -451,40 +451,7 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
     addBtn.addEventListener('click', () => ctx.commands.run('shapes.add'));
     delBtn.addEventListener('click', () => ctx.commands.run('shapes.delete'));
 
-    // Every change is a Command with full arguments, so the Undo History can say which call made it. Without
-    // arguments, add and delete work out a shape or the Selection and run again with them.
-    const registerCommands = () => [
-      ctx.commands.register<{ doc: string; items: string[]; dx: number; dy: number }>({
-        id: 'shapes.move', title: 'Move Shapes',
-        run: a =>
-          ctx.data.change(a.doc, a.items.length > 1 ? `Move ${a.items.length} shapes` : 'Move shape', (d: Scene) => {
-            for (const s of d.shapes) if (a.items.includes(s.id)) (s.x += a.dx), (s.y += a.dy);
-          }),
-      }),
-      ctx.commands.register<{ doc: string; shape: SceneShape } | undefined>({
-        id: 'shapes.add', title: 'Add Shape',
-        run(a) {
-          if (!a) {
-            const shape = newShape();
-            return shape && ctx.commands.run('shapes.add', { doc, shape });
-          }
-          if (shapesOf(ctx.data.get(a.doc) ?? null).some(s => s.id === a.shape.id)) throw new Error(`There is already a shape called “${a.shape.id}”.`);
-          ctx.data.change(a.doc, 'Add shape', (d: Scene) => void d.shapes.push(a.shape));
-          ctx.data.select(a.doc, [a.shape.id]);
-        },
-      }),
-      ctx.commands.register<{ doc: string; items: string[] } | undefined>({
-        id: 'shapes.delete', title: 'Delete Shapes',
-        run(a) {
-          if (!a) return doc && ctx.commands.run('shapes.delete', { doc, items: ctx.data.selection(doc).items });
-          ctx.data.change(a.doc, a.items.length > 1 ? `Delete ${a.items.length} shapes` : 'Delete shape', (d: Scene) => {
-            d.shapes = d.shapes.filter(s => !a.items.includes(s.id));
-          });
-          ctx.data.select(a.doc, []);
-        },
-      }),
-    ];
-
+    const self = { doc: () => doc, newShape };
     let off = () => {};
     return {
       mount(r) {
@@ -492,15 +459,21 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
         r.main.append(root);
         r.header?.append(addBtn, delBtn, count);
         ctx.data.show(doc);
-        const offs = registerCommands();
+        liveShapes.push(self);
         const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {
             if (!doc || !ctx.data.info(doc)) ctx.data.show((doc = pickDoc()));
             draw();
           } else if ('doc' in e && e.doc === doc && e.type !== 'active') draw();
         });
-        off = () => [offData, ...offs].forEach(f => f());
+        off = () => {
+          offData();
+          liveShapes.splice(liveShapes.indexOf(self), 1);
+        };
         draw();
+      },
+      activate() {
+        liveShapes.unshift(...liveShapes.splice(liveShapes.indexOf(self), 1));
       },
       getState: () => ({ doc }),
       dispose: () => off(),
@@ -518,5 +491,50 @@ function hslToHex(hue: number, sat: number, light: number) {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-export const demoEditors = [shapesEditor, textEditor, canvasDemo, infoEditor, crashTest];
-export const demoDocumentKinds = [sceneKind];
+// ---- The Plugin (plugin.json declares the rest) ----
+
+export const editors = [shapesEditor, textEditor, canvasDemo, infoEditor, crashTest];
+export const documentKinds = [sceneKind];
+
+export function activate(ctx: PluginContext) {
+  // Something to draw: a sample Scene, unless one is open already.
+  if (!ctx.data.documents().some(d => d.kind === 'scene')) ctx.data.add({ kind: 'scene', name: 'Scene' }, sampleScene() as unknown as Json);
+  // Every change is a Command with full arguments, so the Undo History can say which call made it. Without
+  // arguments, add and delete work out a shape or the Selection in the Shapes editor focused last, and run again.
+  const noEditor = () => new Error('No Shapes editor is open.');
+  ctx.commands.register<{ doc: string; items: string[]; dx: number; dy: number }>({
+    id: 'shapes.move',
+    run: a =>
+      ctx.data.change(a.doc, a.items.length > 1 ? `Move ${a.items.length} shapes` : 'Move shape', (d: Scene) => {
+        for (const s of d.shapes) if (a.items.includes(s.id)) (s.x += a.dx), (s.y += a.dy);
+      }),
+  });
+  ctx.commands.register<{ doc: string; shape: SceneShape } | undefined>({
+    id: 'shapes.add',
+    run(a) {
+      if (!a) {
+        const e = liveShapes[0];
+        if (!e) throw noEditor();
+        const shape = e.newShape();
+        return shape && ctx.commands.run('shapes.add', { doc: e.doc(), shape });
+      }
+      if (shapesOf(ctx.data.get(a.doc) ?? null).some(s => s.id === a.shape.id)) throw new Error(`There is already a shape called “${a.shape.id}”.`);
+      ctx.data.change(a.doc, 'Add shape', (d: Scene) => void d.shapes.push(a.shape));
+      ctx.data.select(a.doc, [a.shape.id]);
+    },
+  });
+  ctx.commands.register<{ doc: string; items: string[] } | undefined>({
+    id: 'shapes.delete',
+    run(a) {
+      if (!a) {
+        const doc = liveShapes[0]?.doc();
+        if (!doc) throw noEditor();
+        return ctx.commands.run('shapes.delete', { doc, items: ctx.data.selection(doc).items });
+      }
+      ctx.data.change(a.doc, a.items.length > 1 ? `Delete ${a.items.length} shapes` : 'Delete shape', (d: Scene) => {
+        d.shapes = d.shapes.filter(s => !a.items.includes(s.id));
+      });
+      ctx.data.select(a.doc, []);
+    },
+  });
+}

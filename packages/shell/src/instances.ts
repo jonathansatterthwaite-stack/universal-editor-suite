@@ -2,11 +2,25 @@
  * Live editor instances, keyed by `EditorRef.key` (not by Area), so moving, swapping or maximizing an Area moves
  * its editor's elements instead of re-creating them (docs/PLAN.md §5.2). Each editor runs inside an error boundary:
  * if it throws, its Area shows a failed editor and the app keeps running (§6.3).
+ *
+ * An editor whose Plugin is not loaded yet shows "Loading…" while the Plugin loads, then starts from its saved state.
  */
-import type { EditorContext, EditorInstance, EditorType, RegionId } from '@chimerikal/plugin-api';
+import type { EditorContext, EditorInstance, RegionId } from '@chimerikal/plugin-api';
+import type { EditorInfo } from '@chimerikal/core';
 import type { EditorRef } from '@chimerikal/layout-core';
 
-export type InstStatus = 'ok' | 'failed' | 'missing';
+export type InstStatus = 'ok' | 'loading' | 'failed' | 'missing';
+
+/** Where editors come from: the Plugin registry. */
+export interface EditorSource {
+  info(type: string): EditorInfo | undefined;
+  /** Load the Editor type's Plugin. Resolves when it is active or has failed. */
+  load(type: string): Promise<void>;
+  /** Why its Plugin could not start, if it could not. */
+  failure(type: string): string | undefined;
+  /** Let a Plugin that failed try again. */
+  retry(type: string): void;
+}
 
 export interface Inst {
   key: string;
@@ -26,9 +40,11 @@ export class Instances {
   private map = new Map<string, Inst>();
 
   constructor(
-    private types: () => Map<string, EditorType>,
+    private source: EditorSource,
     private makeContext: (key: string) => EditorContext,
     private onChange: (key: string) => void,
+    /** The window the editors are drawn in: its frames and resize events drive them. */
+    private view: Window = window,
   ) {}
 
   get(key: string | undefined) {
@@ -64,6 +80,7 @@ export class Instances {
   reload(key: string) {
     const inst = this.map.get(key);
     if (!inst) return;
+    if (inst.status === 'failed') this.source.retry(inst.type);
     const state = inst.state;
     const els = inst.regions;
     this.dispose(inst, false);
@@ -86,14 +103,26 @@ export class Instances {
   }
 
   private create(ref: EditorRef, reuse?: Inst['regions']): Inst {
-    const type = this.types().get(ref.type);
-    const regions = reuse ?? makeRegions(type);
+    const info = this.source.info(ref.type);
+    const type = info?.type;
+    const regions = reuse ?? makeRegions(info);
     if (reuse) for (const el of Object.values(reuse)) el.replaceChildren();
     const inst: Inst = { key: ref.key, type: ref.type, status: 'ok', regions, state: ref.state, stop: () => {} };
     this.map.set(ref.key, inst);
-    if (!type) {
+    if (!info) {
       inst.status = 'missing';
       showProblem(inst, `No editor called “${ref.type}” is installed.`, 'Its saved state is kept, so it comes back when the plugin is installed.');
+      return inst;
+    }
+    if (!type) {
+      inst.status = 'loading';
+      const box = showProblem(inst, `Loading ${info.title}…`, '');
+      box.classList.add('ck-loading');
+      void this.source.load(ref.type).then(() => {
+        if (this.map.get(ref.key) !== inst || inst.status !== 'loading') return;
+        if (this.source.info(ref.type)?.type) return this.reload(ref.key);
+        this.fail(inst, new Error(this.source.failure(ref.type) ?? `Its plugin has no editor called “${ref.type}”.`));
+      });
       return inst;
     }
     try {
@@ -105,9 +134,10 @@ export class Instances {
     }
     // Resize: once per animation frame at most.
     let frame = 0;
-    const ro = new ResizeObserver(() => {
+    const view = this.view as Window & typeof globalThis;
+    const ro = new view.ResizeObserver(() => {
       if (frame) return;
-      frame = requestAnimationFrame(() => {
+      frame = view.requestAnimationFrame(() => {
         frame = 0;
         const { clientWidth: w, clientHeight: h } = regions.main;
         if (inst.status !== 'ok') return;
@@ -121,7 +151,7 @@ export class Instances {
     ro.observe(regions.main);
     inst.stop = () => {
       ro.disconnect();
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
     };
     return inst;
   }
@@ -154,7 +184,7 @@ export class Instances {
     inst.error = e;
     for (const [id, el] of Object.entries(inst.regions)) if (id !== 'main') el.replaceChildren();
     const msg = e instanceof Error ? e.message : String(e);
-    const title = this.types().get(inst.type)?.title ?? inst.type;
+    const title = this.source.info(inst.type)?.title ?? inst.type;
     const box = showProblem(inst, `The “${title}” editor stopped working.`, msg);
     const actions = document.createElement('div');
     actions.className = 'ck-problem-actions';
@@ -172,7 +202,7 @@ export class Instances {
   }
 }
 
-function makeRegions(type: EditorType | undefined): Inst['regions'] {
+function makeRegions(type: EditorInfo | undefined): Inst['regions'] {
   const want = new Map((type?.regions ?? []).filter(r => !r.hidden).map(r => [r.id, r]));
   const out: Partial<Record<RegionId, HTMLElement>> = {};
   for (const id of REGION_ORDER) {
@@ -193,7 +223,8 @@ function showProblem(inst: Inst, title: string, detail: string): HTMLElement {
   h.textContent = title;
   const p = document.createElement('p');
   p.textContent = detail;
-  box.append(h, p);
+  box.append(h);
+  if (detail) box.append(p);
   inst.regions.main.replaceChildren(box);
   return box;
 }

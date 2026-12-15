@@ -1,12 +1,13 @@
 /**
  * The Properties editor (docs/PLAN.md §10): shows and edits the Fields of one target. The target menu in its
- * header picks what that is: the selected Item of the active Document, or the Document itself. The pin keeps
+ * header picks what that is: the selected Item of the active Document, the Document itself, or the app's
+ * Preferences (which Edit > Preferences… opens in a window of its own, as in Blender). The pin keeps
  * showing what is there now, whatever is selected later. The Panels themselves are drawn by the host
  * (`ctx.properties`), the same renderer any editor can use in its Sidebar, so this editor is only the frame.
  */
 import type { EditorType, PropertyTarget } from '@chimerikal/plugin-api';
 
-type Live = 'selection' | 'document';
+type Live = 'selection' | 'document' | 'preferences';
 export interface PropertiesState {
   target: Live;
   /** Set while pinned: the Document (and Item) to keep showing. */
@@ -16,6 +17,7 @@ export interface PropertiesState {
 const TARGETS: { id: Live; label: string; detail: string }[] = [
   { id: 'selection', label: 'Selected item', detail: 'the active Item of the Selection' },
   { id: 'document', label: 'Document', detail: 'the active Document' },
+  { id: 'preferences', label: 'Preferences', detail: 'the same in every Workspace' },
 ];
 
 const CSS = `
@@ -31,11 +33,8 @@ let styled = false;
 
 export const propertiesEditor: EditorType<PropertiesState> = {
   id: 'properties',
-  title: 'Properties',
-  regions: [{ id: 'header' }],
-  minSize: { w: 180, h: 80 },
   create(ctx, initial) {
-    let state: PropertiesState = { target: initial?.target === 'document' ? 'document' : 'selection', pinned: initial?.pinned };
+    let state: PropertiesState = { target: TARGETS.some(t => t.id === initial?.target) ? initial!.target : 'selection', pinned: initial?.pinned };
     const scroll = document.createElement('div');
     scroll.className = 'pr-scroll';
     const targetBtn = document.createElement('button');
@@ -59,6 +58,8 @@ export const propertiesEditor: EditorType<PropertiesState> = {
       stop = ctx.properties.mount(scroll, t);
       label.textContent = TARGETS.find(x => x.id === state.target)!.label;
       pin.classList.toggle('on', !!state.pinned);
+      // Preferences are one thing: there is nothing to pin.
+      pin.style.display = state.target === 'preferences' ? 'none' : '';
       pin.title = state.pinned ? 'Unpin: follow the target again' : 'Pin: keep showing this, whatever is selected next';
       pin.setAttribute('aria-pressed', String(!!state.pinned));
     };
@@ -105,4 +106,5 @@ export const propertiesEditor: EditorType<PropertiesState> = {
   },
 };
 
-export default propertiesEditor;
+/** The Plugin's code (plugin.json declares the rest). */
+export const editors = [propertiesEditor];

@@ -19,7 +19,14 @@
         "minWidth": 640,
         "minHeight": 400,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "onNewWindow": {
+          "action": "allowTauriWindow",
+          "urls": [
+            "about:blank",
+            "https://github.com/**"
+          ]
+        }
       }
     ],
     "security": {

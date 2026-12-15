@@ -45,9 +45,6 @@ let styled = false;
 
 export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
   id: 'undo-history',
-  title: 'Undo History',
-  regions: [{ id: 'header' }],
-  minSize: { w: 160, h: 80 },
   create(ctx, initial) {
     let calls = initial?.calls ?? true;
     const list = document.createElement('div');
@@ -199,4 +196,5 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
   },
 };
 
-export default undoHistoryEditor;
+/** The Plugin's code (plugin.json declares the rest). */
+export const editors = [undoHistoryEditor];

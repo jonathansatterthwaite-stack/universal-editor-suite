@@ -420,3 +420,67 @@ PLAN §6.2 planned one `host` service for files, dialogs and the clipboard. Each
 | Reading sizes for every file vs on selection | Only the selected file is read, so a big folder lists fast. |
 
 **Also fixed:** Properties kept the Field objects from the first time it drew a target and refreshed values from them. A computed (read-only) value, such as a file's size arriving after it is read, never changed on screen. It now refreshes from the Fields described each time.
+
+# Ninth review — Top bar menus and more windows, 2026-12-15
+
+Asked for: File, Edit, View, Window and Help menus in the Top bar, and Window › New Window and New Main Window as in Blender.
+
+## 44. Menu items are Commands, and Plugins add them — Merge (applied)
+**Found:** the menus could have been a hard-coded list of handlers in the shell, next to the Undo and Redo buttons, the edge menu and the keymap.
+
+**Applied:** every menu item names a Command. The menu shows the Command's title and its key from the keymap, and is disabled when the Command's `when` is false, so menus, keys and the Undo History all agree. The shell's own items, the host app's Help links and the Outliner's File › Open Folder… are added the same way (`menus.add`). Undo and Redo now have a `when`, so they are greyed out in the menu when there is nothing to do.
+
+## 45. One app, many windows — Generalize (applied)
+**Found:** PLAN §9 planned one JS context per window, with state synced by events. That would need a second DataStore, Undo history and Command registry kept in step.
+
+**Applied:** the first window draws every other window, so there is one of each, and the Selection, Properties and Undo work across windows with no new code. The shell was split into what the app has once (Documents, Undo, Commands, Properties, menus, files) and what each window has (Layout, editors, gestures, keys, menus, toasts). New Window and New Main Window differ only in the layout they start with and whether the Top bar shows.
+
+## 46. Layout Commands name their window — Generalize (applied)
+A layout call such as `screen.area.split { area: 'a1' }` was complete with one window, but every window numbers its own Areas. Once more than one is open, the call also says `window: 'w2'`, so the Undo History and Run Again stay exact. With one window, calls look as before.
+
+## Checked and kept (ninth review)
+
+| Pair | Why they stay |
+|---|---|
+| Edit › Undo History… vs the Undo History editor | Both read `history`; the menu is a quick jump, the editor a full view with calls. |
+| View › Status Bar vs a Preference | It is per window, like Blender's; Preferences do not exist yet. |
+| The top bar's Undo and Redo buttons vs Edit › Undo and Redo | The buttons are one click and show the step's name; both run the same Commands. |
+
+**Also fixed:** the popup menu, the editors' resize events and Properties read the global `window` and `document`, which are wrong in a second window. They now use the window they are drawn in, and the folder picker opens from the window that was clicked.
+
+---
+
+# Tenth review: manifests, the Plugin registry and Preferences (2026-12-15)
+
+## 47. The manifest is the one place for static facts — Merge (applied)
+**Found:** an Editor type's title, Regions and minimum size, a Document kind's title and a Command's title were written in the Plugin's code, and would have been written again in `plugin.json`.
+
+**Applied:** they live only in the manifest. `EditorType` is now `{ id, create }`, `DocumentKind` has no title, and `commands.register` takes its title and `when` from the manifest when it gives none. The registry reports code that does not match its manifest.
+
+## 48. Commands belong to the Plugin, not to each Area — Merge (applied)
+**Found:** the Outliner, the Data Visualizer and Shapes registered their Commands again in every Area that showed them, so a Command existed only while an Area did, and the newest Area's copy ran.
+
+**Applied:** each Plugin registers its Commands once, in `activate`. A Command that needs an open editor says `when: "open.<editor type>"`, a context key the host sets for every Editor type running in any window. The same key works for any Plugin, so no Plugin needs a condition of its own.
+
+## 49. Preferences are a Properties target — Merge (applied; settles item 28)
+**Found:** Preferences needed a screen of Fields. A Preferences editor would have drawn Fields a second way.
+
+**Applied:** Preferences are a third target of the Properties editor, drawn by the same renderer: one Panel per Plugin, a Field per setting. Edit › Preferences… opens that in a window of its own, as Blender does. Item 28 said a third target would make targets a registry. It stays a short list: all three belong to the host, and a registry waits for a Plugin that needs its own target.
+
+## 50. Reduced motion is one Preference — Merge (applied)
+**Found:** the Motion kit kept its own Reduced motion value in memory, and the Data Visualizer's Motion button set it there.
+
+**Applied:** it is the app's **Reduced Motion** Preference. The Data Visualizer's Plugin keeps the kit and the Preference in step both ways, so the button and Edit › Preferences… change the same thing, and it is remembered.
+
+## 33 (settled). Notation stays per Area
+Preferences exist now, so item 33 was decided: Notation stays Editor state. Two Areas showing Python and JavaScript side by side is a real use, and a Preference would take it away. Properties keeps writing Python.
+
+## Checked and kept (tenth review)
+
+| Pair | Why they stay |
+|---|---|
+| Three "focused last" lists (Outliner, Data Visualizer, Shapes) | Each holds the Plugin's own objects for its Areas, in three lines. The host cannot hold them for the Plugin without knowing what they are. |
+| `ShellOptions.documents` vs a Plugin adding a Document in `activate` | The host app opens its own Documents; the Demo Editors Plugin adds a sample Scene only when it is used. |
+| The shell names the Properties editor for Edit › Preferences… | One fixed editor id in the shell, reported if it is missing. A way for Plugins to open windows would remove it; nothing else needs that yet. |
+| Undo Steps vs View › Status Bar | Undo Steps is the same everywhere, so it is a Preference; the Status bar is per window, like Blender's. |
+

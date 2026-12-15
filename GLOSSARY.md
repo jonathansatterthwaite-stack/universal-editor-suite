@@ -9,8 +9,10 @@ Labelled mockups of most of these terms are in [docs/DESIGN.md](docs/DESIGN.md).
 ### Window and layout
 
 **Window**:
-An OS-level window of the app. It shows exactly one Workspace at a time.
-_Avoid_: Screen, frame
+An OS-level window of the app. It shows exactly one Workspace at a time. Every Window shows the same Documents and shares one Undo history; each has its own Layout. There are two kinds, as in Blender:
+- A **Main window** has the Top bar. **Window › New Main Window** opens one with a copy of the current window's Layout. Closing it does not close the others, except that the first window holds the app, so closing it quits.
+- A **Child window** has no Top bar. **Window › New Window** opens one showing the biggest Area's Editor. It closes with the Main window it came from.
+_Avoid_: Screen, frame, popup, tab
 
 **Workspace**:
 A named, saved Layout that the user switches to through its tab in the Top bar.
@@ -41,8 +43,8 @@ The grab zone at each corner of an Area. The user drags from it to Split or Join
 _Avoid_: Action zone, handle, grip
 
 **Top bar**:
-The strip across the top of a Window. It holds the app menus, the Workspace tabs and Command search.
-_Avoid_: Title bar, menubar, toolbar
+The strip across the top of a Main window. It holds the **Top bar menus** (File, Edit, View, Window and Help), Undo and Redo, and later the Workspace tabs and Command search. Each menu item runs a Command, and Plugins add items to the menus (`ctx.menus`), as Blender add-ons do.
+_Avoid_: Title bar, menubar, toolbar, ribbon
 
 **Status bar**:
 The strip across the bottom of a Window. It shows input hints for the current gesture and the app's status.
@@ -221,7 +223,7 @@ A Plugin that ships with the Host app.
 _Avoid_: Core plugin, bundled extension
 
 **Manifest**:
-A Plugin's description of itself: its identity, its version, what it contributes and what it needs.
+A Plugin's description of itself: its identity, its version, what it contributes and what it needs. It is the Plugin's `plugin.json`, and it is read without running any of the Plugin's code.
 _Avoid_: Package file, config
 
 **Contribution**:
@@ -237,7 +239,7 @@ The versioned set of services that the Host app offers to Plugins. Each Plugin s
 _Avoid_: SDK, host API, extension API
 
 **Activation**:
-The moment a Plugin's code first runs. It happens only when one of the Plugin's Contributions is first used.
+The moment a Plugin's code first runs. It happens only when one of the Plugin's Contributions is first used: an Area shows one of its Editor types, one of its Commands runs, or a Document of one of its kinds is open. Until then its Commands exist as stand-ins that activate it.
 _Avoid_: Loading, startup
 
 **Developer mode**:
@@ -255,8 +257,8 @@ An app built on the Framework that loads Plugins. The project ships a reference 
 _Avoid_: Runtime, client, editor app
 
 **Preferences**:
-The user's own settings for the Host app and its Plugins. They are the same in every Workspace; there are no per-Workspace overrides.
-_Avoid_: Settings, options, config, workspace overrides
+The user's own settings for the Host app and its Plugins. They are the same in every Workspace and window; there are no per-Workspace overrides. **Edit › Preferences…** shows them in a Properties editor whose target is Preferences, in a window of its own. Changing one is not an Undo step.
+_Avoid_: Options, config, workspace overrides. In code, one Preference as a Manifest declares it (title, type, default) is a **setting** (`contributes.settings`, `ctx.settings`); that is the only use of the word.
 
 **Reduced motion**:
 A Preference, defaulting to the OS setting, under which nothing moves, scales or draws in. Feedback stays visible as colour instead. It is applied once, by the shared motion kit, so every Editor follows it. An Editor may offer a shortcut button for it; the button sets the Preference, so every Area changes together.

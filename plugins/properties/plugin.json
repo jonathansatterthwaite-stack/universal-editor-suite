@@ -1,0 +1,11 @@
+{
+  "id": "core.properties",
+  "name": "Properties",
+  "version": "0.1.0",
+  "apiVersion": "^0.8.0",
+  "description": "Shows and edits the Fields of the selected Item, the active Document, or the Preferences.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [{ "id": "properties", "title": "Properties", "regions": [{ "id": "header" }], "minSize": { "w": 180, "h": 80 } }]
+  }
+}

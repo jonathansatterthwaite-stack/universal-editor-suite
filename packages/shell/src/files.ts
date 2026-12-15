@@ -30,8 +30,12 @@ export interface HostFiles extends FilesService {
   adopt(handle: unknown): Promise<FolderInfo>;
 }
 
-export function createFiles(): HostFiles {
-  const pickFolder = (globalThis as { showDirectoryPicker?: (o?: object) => Promise<DirHandle> }).showDirectoryPicker;
+type Picker = (o?: object) => Promise<DirHandle>;
+
+/** `viewOf` is the window the user is working in: the browser opens the picker only from the window that was clicked. */
+export function createFiles(viewOf: () => Window = () => window): HostFiles {
+  const pickerOf = (v: Window) => (v as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker?.bind(v);
+  const pickFolder = pickerOf(window);
   const saved = new Map<string, Saved>();
   const ready = new Set<string>();
   const subs = new Set<() => void>();
@@ -101,7 +105,7 @@ export function createFiles(): HostFiles {
     async pick() {
       if (!pickFolder) throw new Error('This browser cannot open folders. Use Chrome or Edge, or the desktop app on Windows.');
       try {
-        return await add(await pickFolder({ mode: 'read' }));
+        return await add(await (pickerOf(viewOf()) ?? pickFolder)({ mode: 'read' }));
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return undefined;
         throw e;

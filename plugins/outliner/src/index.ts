@@ -4,7 +4,7 @@
  * Document (kind `files.folder`) whose Items are its files, so the Selection is shared and Properties describes
  * the selected file. The Outliner keeps only its view: which mode, which folder, and which folders are expanded.
  */
-import type { DocumentKind, EditorContext, EditorType, FolderInfo } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorType, FolderInfo, PluginContext } from '@chimerikal/plugin-api';
 import { asFolder, baseName, describe, emptyFolder, extOf, keyMove, loadedFolders, rangeBetween, rows, withListing, type FolderData, type Row } from './tree';
 
 export const FOLDER_KIND = 'files.folder';
@@ -73,16 +73,12 @@ const live: { run(cmd: 'open' | 'refresh' | 'collapse'): unknown }[] = [];
 
 export const folderKind: DocumentKind = {
   id: FOLDER_KIND,
-  title: 'Folder',
   describe: (data, item) => describe(data, item),
   itemName: (_data, item) => baseName(item),
 };
 
 export const outlinerEditor: EditorType<OutlinerState> = {
   id: 'outliner',
-  title: 'Outliner',
-  regions: [{ id: 'header' }],
-  minSize: { w: 160, h: 80 },
   create(ctx, initial) {
     let folder = initial?.folder;
     let doc: string | undefined;
@@ -136,7 +132,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!f?.ready || !doc || !d) return;
       const entries = await ctx.files.list(f.id, path);
       const now = data();
-      if (now) ctx.data.reload(doc, withListing(now, path, entries) as never);
+      if (now) ctx.data.reload(doc, withListing(now, path, entries, hiddenNames(ctx.settings.get<string>('outliner.exclude'))) as never);
     }
     /** Read every folder that has been read before again, top down, dropping those that are gone. */
     async function refresh() {
@@ -317,7 +313,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
               if (e.type === 'selection') void statActive();
             }
           }),
-          ...registerCommands(ctx),
+          // The Hidden Files Preference changed: list the folders again without them.
+          ctx.settings.onChange(k => k === 'outliner.exclude' && void refresh()),
         ];
         window.addEventListener('focus', onFocus);
         stop = () => {
@@ -337,15 +334,16 @@ export const outlinerEditor: EditorType<OutlinerState> = {
   },
 };
 
-/** Commands for the Outliner focused last. They change no data, so they make no Undo steps. */
-function registerCommands(ctx: EditorContext) {
-  return (
-    [
-      ['outliner.openFolder', 'Outliner: Open Folder…', 'open'],
-      ['outliner.refresh', 'Outliner: Refresh', 'refresh'],
-      ['outliner.collapseAll', 'Outliner: Collapse Folders', 'collapse'],
-    ] as const
-  ).map(([id, title, c]) => ctx.commands.register({ id, title, run: () => live[0]?.run(c) }));
-}
+/** The Hidden Files Preference as a list of names. */
+export const hiddenNames = (text: string) => text.split(',').map(n => n.trim()).filter(Boolean);
 
-export default outlinerEditor;
+// ---- The Plugin (plugin.json declares the rest) ----
+
+export const editors = [outlinerEditor];
+export const documentKinds = [folderKind];
+
+/** Commands for the Outliner focused last (`when: open.outliner`). They change no data, so they make no Undo steps. */
+export function activate(ctx: PluginContext) {
+  for (const [id, c] of [['outliner.openFolder', 'open'], ['outliner.refresh', 'refresh'], ['outliner.collapseAll', 'collapse']] as const)
+    ctx.commands.register({ id, run: () => live[0]?.run(c) });
+}

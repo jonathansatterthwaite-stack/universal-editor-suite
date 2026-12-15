@@ -13,8 +13,9 @@
  *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
-import type { DocumentKind, EditorType, Field, Json, PropertyPanel } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
 import { DataViz, type Coll, type Viz } from './dataviz.js';
+import { Motion } from './motion.js';
 import './base.css';
 import './motion.css';
 import './steps.css';
@@ -29,17 +30,17 @@ type Args = Record<string, any>;
  * Every change is one of these, with full arguments, and so is one Undo step that says how it was made. The last
  * ones work on the Selection: they run `dataviz.op` with the Selection filled in.
  */
-const COMMANDS: { id: string; title: string; run(viz: Viz, a: Args): unknown }[] = [
-  { id: 'dataviz.op', title: 'Data: Run Operation', run: (v, a) => (a.target ? v.exec.op(a.target, a.op, a.args) : v.opOnSelection(String(a.op ?? ''), a.args ?? {})) },
-  { id: 'dataviz.load', title: 'Data: Load Example', run: (v, a) => v.exec.load(a.example) },
-  { id: 'dataviz.new', title: 'Data: New Collection', run: (v, a) => v.exec.add(a.name, a.value) },
-  { id: 'dataviz.schema', title: 'Data: Save Graph Schema', run: (v, a) => v.exec.schema(a.graph, a.schema) },
-  { id: 'dataviz.graph', title: 'Data: Edit Graph', run: (v, a) => v.exec.graph(a.graph, a.label ?? 'Edit graph', a.change ?? {}) },
-  { id: 'dataviz.replay', title: 'Data: Replay Operations', run: v => v.replay() },
-  { id: 'dataviz.delete', title: 'Data: Delete Selected Item', run: v => v.deleteSelected() },
-  { id: 'dataviz.sort', title: 'Data: Sort', run: v => v.opOnSelection('sort') },
-  { id: 'dataviz.reverse', title: 'Data: Reverse', run: v => v.opOnSelection('reverse') },
-  { id: 'dataviz.convertToSet', title: 'Data: Convert to Set', run: v => v.opOnSelection('toSet') },
+const COMMANDS: { id: string; run(viz: Viz, a: Args): unknown }[] = [
+  { id: 'dataviz.op', run: (v, a) => (a.target ? v.exec.op(a.target, a.op, a.args) : v.opOnSelection(String(a.op ?? ''), a.args ?? {})) },
+  { id: 'dataviz.load', run: (v, a) => v.exec.load(a.example) },
+  { id: 'dataviz.new', run: (v, a) => v.exec.add(a.name, a.value) },
+  { id: 'dataviz.schema', run: (v, a) => v.exec.schema(a.graph, a.schema) },
+  { id: 'dataviz.graph', run: (v, a) => v.exec.graph(a.graph, a.label ?? 'Edit graph', a.change ?? {}) },
+  { id: 'dataviz.replay', run: v => v.replay() },
+  { id: 'dataviz.delete', run: v => v.deleteSelected() },
+  { id: 'dataviz.sort', run: v => v.opOnSelection('sort') },
+  { id: 'dataviz.reverse', run: v => v.opOnSelection('reverse') },
+  { id: 'dataviz.convertToSet', run: v => v.opOnSelection('toSet') },
 ];
 
 /** The open Data Visualizers, the one focused last first. A Command runs in the first that shows its Document. */
@@ -67,9 +68,6 @@ const toNotification = (html: string) =>
 
 export const dataVisualizer: EditorType<DataVizState> = {
   id: 'data-visualizer',
-  title: 'Data Visualizer',
-  regions: [{ id: 'header' }, { id: 'toolbar', size: 38 }],
-  minSize: { w: 420, h: 280 },
   create(ctx, initial) {
     const docs = () => ctx.data.documents().filter(d => d.kind === DATA_KIND);
     let doc = docs().find(d => d.id === initial?.doc)?.id ?? docs()[0]?.id;
@@ -132,23 +130,8 @@ export const dataVisualizer: EditorType<DataVizState> = {
         const entry = { viz, doc: d };
         live.push(entry);
         toFront = () => live.unshift(...live.splice(live.indexOf(entry), 1));
-        const offCommands = COMMANDS.map(c =>
-          ctx.commands.register<Args | undefined>({
-            id: c.id,
-            title: c.title,
-            run(a) {
-              const on = acting;
-              const v = on?.viz ?? live.find(l => !a?.doc || l.doc === a.doc)?.viz;
-              if (!v) throw new Error('No Data Visualizer shows that Document.');
-              const result = c.run(v, a ?? {});
-              if (on) on.result = result;
-              return result;
-            },
-          }),
-        );
         stop = () => {
           live.splice(live.indexOf(entry), 1);
-          offCommands.forEach(f => f());
           offData();
           offPanels();
         };
@@ -214,7 +197,6 @@ function scalarField(v: unknown, ptr: string, label: string): Field {
 
 export const dataKind: DocumentKind = {
   id: DATA_KIND,
-  title: 'Data',
   itemName(data, item) {
     const f = find(data, item);
     return f?.path;
@@ -268,4 +250,37 @@ export const dataKind: DocumentKind = {
   },
 };
 
-export default dataVisualizer;
+// ---- The Plugin (plugin.json declares the rest) ----
+
+export const editors = [dataVisualizer];
+export const documentKinds = [dataKind];
+
+const reducedOf = (v: Json) => (v === 'on' ? true : v === 'off' ? false : null);
+
+export function activate(ctx: PluginContext) {
+  // The Commands run in the Data Visualizer that shows their Document (`when: open.data-visualizer`).
+  const offs = COMMANDS.map(c =>
+    ctx.commands.register<Args | undefined>({
+      id: c.id,
+      run(a) {
+        const on = acting;
+        const v = on?.viz ?? live.find(l => !a?.doc || l.doc === a.doc)?.viz;
+        if (!v) throw new Error('No Data Visualizer shows that Document.');
+        const result = c.run(v, a ?? {});
+        if (on) on.result = result;
+        return result;
+      },
+    }),
+  );
+  // Reduced motion is the app's Preference. The Motion kit follows it, and the editor's Motion button sets it.
+  const apply = () => Motion.setReduced(reducedOf(ctx.settings.get('app.reducedMotion')));
+  apply();
+  offs.push(
+    ctx.settings.onChange(k => k === 'app.reducedMotion' && apply()),
+    Motion.onReduced(on => {
+      const want = reducedOf(ctx.settings.get('app.reducedMotion'));
+      if ((want ?? Motion.prefersReduced()) !== on) ctx.settings.set('app.reducedMotion', on ? 'on' : 'off');
+    }),
+  );
+  return () => offs.forEach(f => f());
+}

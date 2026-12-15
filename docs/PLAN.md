@@ -35,7 +35,7 @@ Prefer one general feature to several special ones. Whenever a feature is design
 
 Precedent: the creature-evolution graph became the universal **Graph schema** ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)). Creatures, skills, courses and orders are now presets of it.
 
-Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied).
+Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied. A ninth (2026-12-15) adds the Top bar menus and more windows: items 44–46 are applied. A tenth (2026-12-15) adds manifests, the Plugin registry and Preferences: items 47–50 are applied, and items 28 and 33 are settled).
 
 ---
 
@@ -158,6 +158,8 @@ The shell draws the layout and turns mouse gestures into layout-core operations.
 | Right-click an edge | Context menu: Vertical Split, Horizontal Split, Join Areas, Swap Areas. |
 | Editor-type dropdown in the area header | Switches the editor. The previous editor's state goes into `editorHistory`. |
 | `Ctrl+Space` | Maximize or restore the area. |
+| Top bar menus (File, Edit, View, Window, Help) | Each item runs a Command; Plugins add items in their manifest (`contributes.menus`) and the host app with `menus.add`. Edit › Preferences… opens Preferences in a window of its own. Click or press to open; while one is open, hovering or Left/Right moves to the next. |
+| Window › New Window / New Main Window | A child window with the biggest Area's editor, or a main window copying this one's layout (§9). |
 | Workspace tabs in the top bar | Switch, add, duplicate, rename, reorder and delete workspaces. |
 
 All of these go through the **command system** (§7.1), so shortcuts and menus are added as data, not as hard-coded handlers.
@@ -178,27 +180,27 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
   "id": "core.text-editor",
   "name": "Text Editor",
   "version": "1.0.0",
-  "apiVersion": "^1.0.0",               // compatible host plugin-API range
-  "main": "dist/index.js",              // frontend ES module
-  "backend": null,                      // optional: Rust plugin or sidecar (later phase)
-  "permissions": ["fs:read-user-docs"], // checked by the host; every native access goes through the host API
+  "apiVersion": "^0.8.0",               // the Plugin API versions it works with (caret, tilde, >=, <, *)
+  "main": "src/index.ts",               // its code; the host app says how it is loaded
+  "permissions": ["fs:read-user-docs"], // read, not yet enforced (§6.4)
   "contributes": {
-    "editors":  [{ "id": "text", "title": "Text Editor", "icon": "icons/text.svg" }],
-    "commands": [{ "id": "text.save", "title": "Save" }],
-    "keymap":   [{ "command": "text.save", "key": "Ctrl+S", "when": "editor == text" }],
-    "menus":    { "area.header": [{ "command": "text.save" }] },
-    "settings": { "text.fontSize": { "type": "number", "default": 13 } }
+    "editors":       [{ "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 120, "h": 60 } }],
+    "documentKinds": [{ "id": "text.file", "title": "Text File" }],
+    "commands":      [{ "id": "text.save", "title": "Save", "when": "open.text" }],
+    "keymap":        [{ "command": "text.save", "key": "Ctrl+S", "when": "editor == text" }],
+    "menus":         [{ "menu": "file", "command": "text.save", "order": 20, "group": "save" }],
+    "settings":      { "text.fontSize": { "type": "number", "default": 13, "title": "Font Size", "min": 6, "max": 72 } }
   }
 }
 ```
 Plugins declare their contributions statically in the manifest. The host can then show menus and editor lists **without running plugin code**, and loads each plugin's code only when it is first needed.
 
+**Built** (API 0.8.0, `PluginRegistry` in packages/core): every Plugin in `plugins/` has a `plugin.json`, and the host app lists each one as `{ manifest, load: () => import('…') }` (apps/desktop/src/main.ts), so the bundler gives each Plugin's code a file of its own. The manifest is the one place for an Editor type's title, Regions and minimum size and a Document kind's title; the code (`editors`, `documentKinds` and `activate` exported from the main module) adds only behaviour. A Command declared in the manifest exists from the start, with its title and `when`, so menus and keys show it. A `backend` (a Rust plugin or a sidecar) comes later.
+
 ### 6.2 Editor contract (framework-agnostic)
 ```ts
 export interface EditorType<S = unknown> {
-  id: string;
-  regions?: RegionSpec[];                       // header, toolbar (no sidebar or footer: §3)
-  minSize?: { w: number; h: number };
+  id: string;                                   // title, regions (header, toolbar) and minSize are in the manifest
   create(ctx: EditorContext, initialState?: S): EditorInstance<S>;
 }
 
@@ -219,7 +221,7 @@ export interface EditorContext {
   files: FilesService;      // folders on disk (built); dialogs and clipboard come as their own services
 }
 ```
-Built so far (packages/plugin-api, API 0.6.0): `commands`, `notify`, `area`, `data`, `properties`, `history`, `menu` and `files`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `settings` and `motion` come with the rest of milestone 3.
+Built so far (packages/plugin-api, API 0.8.0): `commands`, `notify`, `area`, `data`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
 
 - `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. `set` runs the Command `data.set`, as a Field in Properties does; call `change` from inside a Command, so its step has a call (§7.1). An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
 - A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data.
@@ -227,11 +229,16 @@ Built so far (packages/plugin-api, API 0.6.0): `commands`, `notify`, `area`, `da
 - `properties.contribute({ doc, mount })` adds **Editor panels**: what an Editor has to say about its own view of a Document that is not a Field of the data (the Data Visualizer's Code, Cost, Operations and Step through; the Graph's Connects to). Properties shows them below the Fields while it follows the Selection, from the Editor focused last among those showing that Document, under that Editor's name.
 - `history` is the app's one Undo history (§7.2): `steps()` (label, the Document it changed, or none for a layout change, and the Command call that made it), `position()`, `goTo(n)` and `onChange`. The **Undo History** editor is only a view of it.
 - `files` opens folders on disk, read-only for now: `pick()` (from a click), `folders()` (opened ones, remembered between sessions), `reopen(id)` (asks for access again after a restart), `list(folder, path)` and `stat(folder, path)`. The browser and the desktop app's webview use the File System Access API (Chromium: Chrome, Edge, and WebView2 on Windows); macOS and Linux webviews need a Tauri-side version later. A Document that mirrors such a source is updated with `data.reload(doc, data)`, which is not an Undo step.
+- `settings` reads and changes the Preferences (§7.3): `get(key)`, `set(key, value)`, `reset(key)` and `onChange`. A setting is declared in the manifest, so it reads as its default before the user changes it, and Preferences list it before the Plugin's code is loaded.
+- A Plugin's `activate(ctx)` gets the same app-wide services without the Area ones (`area`, `menu`, `data.show`). It registers the manifest's Commands, which then exist once, not once per Area. A Command about an open editor of the Plugin's says `when: "open.<editor type>"`, which is true while any window shows one.
+- `menus.add({ menu, command, args?, label?, order?, group?, checked? })` puts a Command in a Top bar menu (`file`, `edit`, `view`, `window`, `help`). The item shows the Command's title and key, is disabled when the Command cannot run, and appears once however many editors add it. It returns a function that removes it.
 - `menu.open(anchor, items)` opens the host's standard popup menu. `area.id` follows the editor when its Area is swapped. The host reads `getState()` before every layout change, so editors never push their state.
 Because the contract is only "here is a DOM element", plugin authors are free to use any UI library.
 
 ### 6.3 Lifecycle
 discover (read manifests) → validate (schema and `apiVersion`) → register contributions → **lazy activate** on first use → `create`/`mount` per area → `dispose` → deactivate on unload.
+
+**Built:** the host app's list is the discovery step until Plugins can be installed from a folder (milestone 5). A manifest with a problem, or one that takes an id another Plugin has, is refused with a message, and the rest of the app starts. A Plugin is activated the first time one of these happens: an Area shows one of its Editor types (the Area says "Loading…" meanwhile), one of its Commands runs (a stand-in loads the Plugin, then runs the real Command with the same arguments, so the Undo step has the right call), or a Document of one of its kinds is open. If its code fails to load or `activate` throws, the Plugin is marked failed, the user is told, and its Areas become failed editors whose **Reload editor** tries again. Code that does not match the manifest (an undeclared Editor type, a declared Command never registered) is reported.
 
 **Error isolation:** each editor mounts inside an error boundary. If an editor throws, it becomes a *failed editor*: its area shows the error with "Reload editor" and "Show details", and the app keeps running.
 
@@ -255,7 +262,7 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - `when` clauses such as `editor == text && area.focused` drive context-aware enabling and keymaps.
 
 ### 7.2 Undo
-- A global undo stack of **Undo steps** (`{ label, doc?, call?, undo, redo }`). Layout changes and data changes both push steps. The last 200 are kept.
+- A global undo stack of **Undo steps** (`{ label, doc?, call?, undo, redo }`). Layout changes and data changes both push steps. The last 200 are kept (the **Undo Steps** Preference).
 - The **Undo History** editor (`plugins/undo-history`) lists every step with where it came from. Picking one goes there (`goTo`), undoing or redoing everything in between, in every Document and the layout.
 - Like Blender's Info editor, it shows under each step the **Command call** that made it: `dataviz.op({ doc: 'doc1', target: 'scores', op: 'append', args: { value: 42 } })`, and the module it is from. A call can be selected, copied as Plugin code (`ctx.commands.run('…', { … });`) and run again. The header's **Calls** button hides them. Unlike Blender's, it lists only changes, not reports and messages. A change made with `ctx.data.change` outside a Command has no call, and the list says so.
 - The registry knows the running call and the Undo stack asks for it when a step is pushed, so no editor does anything extra.
@@ -264,9 +271,10 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 ### 7.3 Settings & persistence
 - A layered settings store with two layers: defaults from manifests, then the user's **Preferences**. Preferences are the same in every Workspace.
 - There is **no per-workspace settings layer**. Anything that varies by Workspace or by Area is **Editor state** (saved with each Area) or Workspace data (its name and Layout). If a real per-workspace preference turns up later, it becomes an explicit, named Workspace property, not a general override layer. This keeps one rule per kind of setting ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 9).
-- Storage is JSON in the OS app-data folder, written through a `PlatformAdapter` that wraps Tauri's fs and path APIs. This keeps the core free of Tauri.
+- **Built:** `Settings` in packages/core, `ctx.settings`, and **Edit › Preferences…**, which opens the Properties editor in a window of its own with its target set to Preferences: one Panel per Plugin, a Field per setting, drawn by the same renderer as every other Field. The app's own settings are **Reduced Motion** (Same as system, On, Off) and **Undo Steps**; the Outliner adds **Hidden Files**. Changing a Preference is not an Undo step. Only values that differ from the default are saved, and values for settings no installed Plugin declares are kept.
+- Storage is JSON in the OS app-data folder, written through a `PlatformAdapter` that wraps Tauri's fs and path APIs. This keeps the core free of Tauri. Until then the shell keeps `userprefs` in the browser's local storage (`ShellOptions.preferences` replaces it).
 - Files: `userprefs.json`, `workspaces/*.json`, `plugins.json` (which plugins are enabled).
-- Every persisted file has a **schema version** and a **migration** chain from day one.
+- Every persisted file has a **schema version** and a **migration** chain from day one (Preferences: `{ version: 1, values }`, read by `migratePrefs`).
 
 ### 7.4 Theming (groundwork only in v1)
 - All shell styling uses **CSS custom properties** (design tokens), for example `--area-bg`, `--header-height` and `--edge-hover`.
@@ -314,7 +322,7 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - **macOS:** WKWebView. Expect differences in cmd/ctrl keys, the menu bar and trackpad gestures. The keymap layer maps `Mod` to Ctrl or Cmd.
 - **Linux:** WebKitGTK is the slowest and most inconsistent of the three. Test canvas and WebGL performance early.
 - CI runs on all three operating systems from Phase 5 onward, using GitHub Actions with Tauri's action.
-- **Multiple windows** (later phase): each Tauri window is a separate JS context. Shared state must therefore live in a single authority, either the main window or the Rust side, and other windows receive it through events. This is a further reason to keep data out of editors.
+- **Multiple windows** (built): the first window holds the app. Every other window is a pop-up it opens and draws into, so all windows share one JS context: one DataStore, Undo history, Command registry, Properties and menu list, with no syncing. Each window has its own Layout, editors, keys and menus. A layout Command names its window (`window: 'w2'`) once more than one is open. Styles are copied into each new window, including those Plugins add later. In the desktop app, `tauri.conf.json` lets the first window open `about:blank` windows (`onNewWindow`); the first window opens all of them. Limits: closing the first window closes the rest; a browser may block a pop-up asked for from a pop-up unless pop-ups are allowed for the site; an editor must take frames, resize observers and `devicePixelRatio` from the window its element is in (`el.ownerDocument.defaultView`), not the global `window`: a covered or minimized window gets no frames, so the global ones stall in every other window (the shell and the Canvas Demo do this).
 
 ---
 
@@ -362,7 +370,7 @@ Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and su
 - **0. Scaffold:** npm workspaces, Vite dev server (`npm run dev`, the `desktop` entry in `.claude/launch.json`), strict TypeScript (`npm run typecheck`), Vitest (`npm test`), and the Tauri 2 window: `npm run tauri:dev` opens it on Windows, `npm run tauri:build` makes an NSIS installer. The Tauri app lives in `apps/desktop/src-tauri` (generated by `tauri init`, identifier `dev.chimerikal.desktop`, a strict CSP, only `core:default` permissions). Not yet: lint, CI.
 - **1. Layout core:** done. 40 tests, including property tests over 2,000 random sequences of up to 80 operations each.
 - **2. Shell:** done in the browser. Edge drag with live preview (Ctrl snaps to 5%), corner split and join with overlays, the edge context menu (interactive Vertical/Horizontal Split, Join keeping either side, Swap), the Editor-type menu with Remembered state, Maximize (button and Ctrl+Space), layout Undo/Redo, Notifications in the Area or Status bar, failed editors with Reload, Placeholders for missing editor types. Everything runs through Commands and the Keymap in `packages/core`.
-- **3. Editor API v0:** started. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The **Outliner** (`plugins/outliner`) shows an opened Folder, in its Files Display mode, over Properties as in Blender. The default layout is the "Data" template; `?layout=shapes` gives the Shapes one. Not yet: manifests, the registry, lazy activation, settings.
+- **3. Editor API v0:** done. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The **Outliner** (`plugins/outliner`) shows an opened Folder, in its Files Display mode, over Properties as in Blender. The **Top bar menus** and **New Window / New Main Window** are built (§5.1, §9). **Plugin manifests**, the **Plugin registry** with activation on first use, and **Preferences** are built (§6.1, §6.3, §7.3): every built-in editor is a Plugin with a `plugin.json`, and the Shapes layout loads only the two Plugins it shows. The default layout is the "Data" template; `?layout=shapes` gives the Shapes one. Moved on: the Motion kit as a shared service waits for a second animating editor (§7.6).
 
 The **Data Visualizer** editor runs as a separate track (DV1–DV6) alongside phases 3–5. See [DATA-VISUALIZER.md](DATA-VISUALIZER.md).
 

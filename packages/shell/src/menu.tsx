@@ -3,16 +3,20 @@ import { For, Show, onSettled } from 'solid-js';
 export type MenuItem =
   | 'sep'
   | { header: string }
-  | { label: string; sub?: string; checked?: boolean; disabled?: boolean; run?: () => void };
+  | { label: string; sub?: string; keys?: string; checked?: boolean; disabled?: boolean; run?: () => void };
 
-/** A popup menu at a viewport position. Closes on choosing an item, Esc, or a press outside it. */
-export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+/**
+ * A popup menu at a viewport position. Closes on choosing an item, Esc, or a press outside it. It can be drawn in
+ * any of the app's windows, so it listens to the window it is in, not the global one.
+ */
+export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: () => void; onSide?: (dir: -1 | 1) => void }) {
   let el!: HTMLDivElement;
   onSettled(() => {
+    const view = el.ownerDocument.defaultView!;
     // Keep the menu on screen.
     const r = el.getBoundingClientRect();
-    if (r.right > innerWidth - 4) el.style.left = Math.max(4, innerWidth - r.width - 4) + 'px';
-    if (r.bottom > innerHeight - 4) el.style.top = Math.max(4, innerHeight - r.height - 4) + 'px';
+    if (r.right > view.innerWidth - 4) el.style.left = Math.max(4, view.innerWidth - r.width - 4) + 'px';
+    if (r.bottom > view.innerHeight - 4) el.style.top = Math.max(4, view.innerHeight - r.height - 4) + 'px';
     const first = el.querySelector<HTMLButtonElement>('button:not(:disabled)');
     first?.focus({ preventScroll: true });
     const down = (e: PointerEvent) => {
@@ -26,15 +30,19 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const bs = [...el.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-        const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+        const i = bs.indexOf(el.ownerDocument.activeElement as HTMLButtonElement);
         bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && props.onSide) {
+        e.preventDefault();
+        e.stopPropagation();
+        props.onSide(e.key === 'ArrowLeft' ? -1 : 1);
       }
     };
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key, true);
+    view.addEventListener('pointerdown', down, true);
+    view.addEventListener('keydown', key, true);
     return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
+      view.removeEventListener('pointerdown', down, true);
+      view.removeEventListener('keydown', key, true);
     };
   });
   return (
@@ -60,6 +68,9 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
               {it.label}
               <Show when={it.sub}>
                 <span class="sub">{it.sub}</span>
+              </Show>
+              <Show when={it.keys}>
+                <span class="ck-keys">{it.keys}</span>
               </Show>
             </button>
           )

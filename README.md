@@ -23,8 +23,12 @@ Built:
   the layout.
 - The **Outliner**, which opens a folder from disk and shows it like VS Code's
   explorer (in Chrome, Edge, or the desktop app on Windows).
-- The **Properties** editor and the **Undo History** editor. The Undo History
+- The **Properties** editor and the **Undo History** editor.
+- File, Edit, View, Window and Help menus, and Blender's **New Window** and
+  **New Main Window**: every window shows the same data and shares one Undo history. The Undo History
   shows the Command call behind each step, like Blender's Info editor.
+- Plugins with a `plugin.json` manifest: each one's code is loaded only when it
+  is first needed. **Edit › Preferences…** shows every Plugin's settings.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
@@ -44,6 +48,9 @@ npm run typecheck
 npm run tauri:dev    # the native window (stop `npm run dev` first: both use port 5173)
 npm run site         # the public site (demo, mockups, prototypes) into _site/
 ```
+
+On Windows, double-click `run-desktop.bat` to open the native window. It installs
+packages if needed and reuses a dev server that is already running on port 5173.
 
 ## Docs
 

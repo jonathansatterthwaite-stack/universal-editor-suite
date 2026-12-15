@@ -1,14 +1,28 @@
 /**
  * Reference host app: the shell, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
  * Until Workspaces arrive (milestone 4), `?layout=shapes` picks the Shapes layout instead of the Data one.
+ *
+ * Each Plugin is its manifest, read now, and a dynamic import of its code, which the bundler splits into a file
+ * of its own: it is fetched only when the Plugin is first needed (docs/PLAN.md §6.3).
  */
 import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
 import { mountShell } from '@chimerikal/shell';
-import { demoDocumentKinds, demoEditors, sampleScene } from '@chimerikal/demo-editors';
-import { propertiesEditor } from '@chimerikal/properties';
-import { undoHistoryEditor } from '@chimerikal/undo-history';
-import { folderKind, outlinerEditor } from '@chimerikal/outliner';
-import { dataKind, dataVisualizer } from '@chimerikal/data-visualizer';
+import type { Plugin, PluginManifest } from '@chimerikal/plugin-api';
+import dataVisualizer from '@chimerikal/data-visualizer/plugin.json';
+import outliner from '@chimerikal/outliner/plugin.json';
+import properties from '@chimerikal/properties/plugin.json';
+import undoHistory from '@chimerikal/undo-history/plugin.json';
+import demoEditors from '@chimerikal/demo-editors/plugin.json';
+
+// Manifests are data: the registry checks them, so they need no checking here.
+const plugin = (manifest: object, load: Plugin['load']): Plugin => ({ manifest: manifest as PluginManifest, load });
+const PLUGINS = [
+  plugin(dataVisualizer, () => import('@chimerikal/data-visualizer')),
+  plugin(outliner, () => import('@chimerikal/outliner')),
+  plugin(properties, () => import('@chimerikal/properties')),
+  plugin(undoHistory, () => import('@chimerikal/undo-history')),
+  plugin(demoEditors, () => import('@chimerikal/demo-editors')),
+];
 
 type Step = (l: Layout) => ReturnType<typeof splitArea>;
 
@@ -50,12 +64,21 @@ const LAYOUTS: Record<string, () => Layout> = {
 
 const which = new URLSearchParams(location.search).get('layout') ?? 'data';
 const shell = mountShell(document.getElementById('app')!, {
-  editors: [dataVisualizer, outlinerEditor, propertiesEditor, undoHistoryEditor, ...demoEditors],
-  documentKinds: [dataKind, folderKind, ...demoDocumentKinds],
-  documents: [{ id: 'scene', kind: 'scene', name: 'Scene', data: sampleScene() }],
+  plugins: PLUGINS,
   layout: (LAYOUTS[which] ?? LAYOUTS.data!)(),
   title: 'Chimerikal',
 });
+
+// Help links for this app. Plugins and apps add to the top bar's menus the same way.
+const REPO = 'https://github.com/jonathansatterthwaite-stack/universal-editor-suite';
+for (const [id, title, url, order] of [
+  ['help.docs', 'Documentation', `${REPO}#readme`, 10],
+  ['help.plan', 'Framework Plan', `${REPO}/blob/main/docs/PLAN.md`, 11],
+  ['help.bug', 'Report a Bug', `${REPO}/issues/new`, 20],
+] as const) {
+  shell.commands.register({ id, title, module: 'App', run: () => shell.openUrl(url) });
+  shell.menus.add({ menu: 'help', command: id, order, group: order < 20 ? 'docs' : 'support' });
+}
 
 // For poking at the shell from the dev tools console.
 (window as unknown as { shell: typeof shell }).shell = shell;

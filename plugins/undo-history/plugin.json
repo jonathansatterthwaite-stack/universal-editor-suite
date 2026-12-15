@@ -1,0 +1,11 @@
+{
+  "id": "core.undo-history",
+  "name": "Undo History",
+  "version": "0.1.0",
+  "apiVersion": "^0.8.0",
+  "description": "Every Undo step, with the Command call that made it.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [{ "id": "undo-history", "title": "Undo History", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 } }]
+  }
+}

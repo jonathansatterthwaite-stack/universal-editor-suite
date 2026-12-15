@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.6.0';
+export const API_VERSION = '0.8.0';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -18,13 +18,13 @@ export interface RegionSpec {
   hidden?: boolean;
 }
 
+/**
+ * The code of an Editor type. Its title, regions and minimum size are in the Plugin's manifest
+ * (`contributes.editors`), so the host can list it and lay out its Area before loading the code.
+ */
 export interface EditorType<S = unknown> {
+  /** The same id as in the manifest. */
   id: string;
-  title: string;
-  /** Regions besides `main`, which every editor has. */
-  regions?: RegionSpec[];
-  /** Smallest useful size in pixels, header included. */
-  minSize?: { w: number; h: number };
   create(ctx: EditorContext, initialState?: S): EditorInstance<S>;
 }
 
@@ -43,7 +43,8 @@ export interface EditorInstance<S = unknown> {
 
 export interface CommandSpec<A = any> {
   id: string;
-  title: string;
+  /** Defaults to the title the manifest gives the Command. */
+  title?: string;
   when?: string;
   run(args: A): unknown;
 }
@@ -167,16 +168,19 @@ export interface PropertyPanel {
  * describes Items itself: the item id is read as a JSON Pointer and every plain field of the value gets a Field.
  */
 export interface DocumentKind {
+  /** The same id as in the manifest, which gives its title. */
   id: string;
-  title: string;
   /** Panels for one Item, or for the Document itself when `item` is undefined. */
   describe?(data: Json, item?: string): PropertyPanel[];
   /** A short name for an Item, such as "Blur". */
   itemName?(data: Json, item: string): string | undefined;
 }
 
-/** What a property view shows: the active Item of the active Document's Selection, the active Document itself, or a fixed Document or Item (a pinned view). */
-export type PropertyTarget = 'selection' | 'document' | { doc: string; item?: string };
+/**
+ * What a property view shows: the active Item of the active Document's Selection, the active Document itself, a
+ * fixed Document or Item (a pinned view), or the app's Preferences.
+ */
+export type PropertyTarget = 'selection' | 'document' | 'preferences' | { doc: string; item?: string };
 
 /**
  * Panels an Editor adds to Properties about its own view of a Document: what is not a Field of the data, such as
@@ -284,6 +288,31 @@ export interface MenuService {
   open(anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]): void;
 }
 
+/** The menus in the top bar of a main window. More menus (such as Area header menus) can use the same service later. */
+export type TopBarMenu = 'file' | 'edit' | 'view' | 'window' | 'help';
+
+/**
+ * One item in a named menu, such as File > Open Folder…. An item runs a Command, so the menu shows the Command's
+ * title, key and whether it can run now, and choosing it is the same as any other way of running it.
+ */
+export interface MenuEntry {
+  menu: TopBarMenu;
+  command: string;
+  args?: unknown;
+  /** Defaults to the Command's title. */
+  label?: string;
+  /** Items are sorted by order (default 50); a separator goes between different groups. */
+  order?: number;
+  group?: string;
+  /** Shows a check mark when true. */
+  checked?: () => boolean;
+}
+
+export interface MenusService {
+  /** Add an item to a menu. Returns a function that removes it. The same Command and arguments show once. */
+  add(entry: MenuEntry): () => void;
+}
+
 export interface EditorContext {
   commands: CommandService;
   notify: NotifyService;
@@ -291,11 +320,109 @@ export interface EditorContext {
   properties: PropertiesService;
   history: HistoryService;
   menu: MenuService;
+  menus: MenusService;
   files: FilesService;
+  settings: SettingsService;
   area: {
     readonly id: string;
     /** Text shown next to the editor-type button. */
     setTitle(title: string): void;
   };
-  // Still to come with Editor API v0 (phase 3): settings, motion, host. See docs/PLAN.md §6.2.
+  // Still to come: motion (the Motion kit, §7.6). See docs/PLAN.md §6.2.
+}
+
+// ---- Settings (Preferences) ----
+
+/** One setting a Plugin declares in its manifest. The user changes it in Edit > Preferences. */
+export interface SettingSpec {
+  type: 'boolean' | 'number' | 'text' | 'choice';
+  default: Json;
+  title: string;
+  description?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  /** For `choice`. */
+  options?: { value: string; label?: string }[];
+}
+
+/**
+ * The user's Preferences: one value per setting, the same in every Workspace and window. A setting a Plugin
+ * declared reads as its default until the user changes it. Changing one is not an Undo step.
+ */
+export interface SettingsService {
+  get<T extends Json = Json>(key: string): T;
+  /** Refused (with an error) for an unknown key or a value that does not fit the setting. */
+  set(key: string, value: Json): void;
+  /** Back to the default. */
+  reset(key: string): void;
+  /** Called with the key after any setting changes. Returns a function that stops listening. */
+  onChange(f: (key: string) => void): () => void;
+}
+
+// ---- Plugins ----
+
+/**
+ * What a Plugin adds, said as data, so the host can list editors, show menus and bind keys before loading any of
+ * the Plugin's code. The code is loaded when one of them is first needed (docs/PLAN.md §6.3).
+ */
+export interface PluginContributions {
+  editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number } }[];
+  documentKinds?: { id: string; title: string }[];
+  /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
+  commands?: { id: string; title: string; when?: string }[];
+  keymap?: { key: string; command: string; args?: Json; when?: string }[];
+  menus?: { menu: TopBarMenu; command: string; args?: Json; label?: string; order?: number; group?: string }[];
+  /** Keys start with the Plugin's own prefix, such as `outliner.`. */
+  settings?: Record<string, SettingSpec>;
+}
+
+/** A Plugin's `plugin.json`. */
+export interface PluginManifest {
+  /** Lower case, such as `core.outliner`. */
+  id: string;
+  name: string;
+  /** The Plugin's own version, `major.minor.patch`. */
+  version: string;
+  /** The Plugin API versions it works with, such as `^0.8.0`. */
+  apiVersion: string;
+  description?: string;
+  /** The module with the Plugin's code, relative to the manifest. The host app says how it is loaded. */
+  main?: string;
+  /** Native access the Plugin asks for. Checked by the host's services as they arrive (§6.4). */
+  permissions?: string[];
+  contributes?: PluginContributions;
+}
+
+/** What the host gives a Plugin when it activates: the app's services, not tied to any Area. */
+export interface PluginContext {
+  plugin: { readonly id: string; readonly name: string };
+  commands: CommandService;
+  /** In the Status bar of the window the user is working in. */
+  notify: NotifyService;
+  data: Omit<DataService, 'show'>;
+  settings: SettingsService;
+  menus: MenusService;
+  files: FilesService;
+  history: HistoryService;
+}
+
+/** A Plugin's code: its main module's exports. */
+export interface PluginModule {
+  /** One for each Editor type in the manifest. */
+  editors?: EditorType<any>[];
+  /** One for each Document kind in the manifest that describes its Items itself. */
+  documentKinds?: DocumentKind[];
+  /**
+   * Runs once, when the Plugin is first needed: register the manifest's Commands here. May return a function
+   * that undoes it.
+   */
+  activate?(ctx: PluginContext): void | (() => void);
+}
+
+/** How a host is given a Plugin: its manifest, and a way to load its code when it is needed. */
+export interface Plugin {
+  manifest: PluginManifest;
+  load(): PluginModule | Promise<PluginModule>;
 }

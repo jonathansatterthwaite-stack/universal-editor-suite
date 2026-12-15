@@ -14,6 +14,7 @@
     "@chimerikal/demo-editors": "*",
     "@chimerikal/layout-core": "*",
     "@chimerikal/outliner": "*",
+    "@chimerikal/plugin-api": "*",
     "@chimerikal/properties": "*",
     "@chimerikal/shell": "*",
     "@chimerikal/undo-history": "*",

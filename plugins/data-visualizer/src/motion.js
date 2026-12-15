@@ -9,7 +9,7 @@
  *   Motion.notifier(container) – returns notify(html, kind = '' | 'err'): a toast in the host's standard place
  *   Motion.prefersReduced()    – the OS setting, read in one place
  *   Motion.reduced()           – the Reduced motion Preference: one value for the whole app, starting from the OS setting
- *   Motion.setReduced(on)      – change the Preference; every editor that called onReduced(fn) is told, so all Areas follow
+ *   Motion.setReduced(on)      – change the Preference (null: follow the OS); every editor that called onReduced(fn) is told, so all Areas follow
  *   Motion.SPEEDS, speedLabel  – the speeds every speed control offers. Speed itself is Editor state (one per Area),
  *                                not a Preference: it is a working choice, not an accessibility need.
  *
@@ -24,7 +24,7 @@
   let pref = null;
   const subs = new Set();
   const reduced = () => pref === null ? prefersReduced() : pref;
-  function setReduced(on) { pref = !!on; subs.forEach(f => f(pref)); }
+  function setReduced(on) { const was = reduced(); pref = on === null || on === undefined ? null : !!on; if (reduced() !== was) subs.forEach(f => f(reduced())); }
   function onReduced(f) { subs.add(f); return () => subs.delete(f); }
   if (window.matchMedia) {
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
