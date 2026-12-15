@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universal Editor Suite</title>
+<style>
+  :root { --bg: #16181c; --panel: #24272d; --line: #3a3f47; --text: #d5d8de; --dim: #8b919b; --accent: #4a8cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 24px 64px; }
+  h1 { font-size: 30px; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 40px 0 12px; }
+  p { color: var(--dim); max-width: 760px; margin: 0 0 12px; }
+  a { color: var(--accent); }
+  code { font: 13px "Cascadia Mono", Consolas, monospace; color: var(--text); }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
+  .btn { display: inline-block; padding: 9px 16px; border-radius: 6px; background: #2e3239; border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { filter: brightness(1.12); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+  .card:hover { border-color: var(--accent); }
+  .card img { width: 100%; aspect-ratio: 1752 / 808; object-fit: cover; object-position: top left; border-radius: 4px; background: var(--bg); }
+  .card span { color: var(--dim); font-size: 13px; }
+  ul { color: var(--dim); padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Universal Editor Suite</h1>
+  <p>A local, offline-first app for every kind of document, in a window that works like Blender's: tiled into Areas, any of which can show any Editor. Editors are Plugins. This page hosts a browser demo of the framework as it is built so far, and the design mockups.</p>
+  <div class="links">
+    <a class="btn primary" href="demo/">Open the demo</a>
+    <a class="btn" href="demo/?layout=shapes">Demo: Shapes layout</a>
+    <a class="btn" href="https://github.com/jonathansatterthwaite-stack/universal-editor-suite">Source on GitHub</a>
+  </div>
+
+  <h2>In the demo</h2>
+  <ul>
+    <li>Drag an Area's corner to split it, or into a neighbour to join them. Drag the gaps between Areas to resize. Right-click a gap for more.</li>
+    <li>The <b>Data Visualizer</b> shows data structures as Cards, Table, Graph, Matrix, Tree or Code, and animates every Operation.</li>
+    <li><b>Properties</b> shows and edits whatever is selected. <b>Undo History</b> lists every change with the Command call behind it, which you can copy or run again.</li>
+    <li>Ctrl+Z and Ctrl+Shift+Z undo and redo everything, layout included. Nothing is saved: reloading starts over.</li>
+  </ul>
+
+  <h2>Prototypes</h2>
+  <p>The standalone prototypes the Data Visualizer grew from. They are frozen design records; the demo is the live code.</p>
+  <div class="links">
+    <a class="btn" href="prototypes/data-visualizer/">Data Visualizer prototype</a>
+    <a class="btn" href="prototypes/graph-view/">Graph view prototype</a>
+  </div>
+
+  <h2>Mockups</h2>
+  <p>Labelled mockups of the design, drawn in HTML. Mockups 12–20 run the prototypes' code. None is a screenshot of the finished app.</p>
+  <div class="grid">
+<!-- MOCKUPS -->
+  </div>
+</main>
+</body>
+</html>

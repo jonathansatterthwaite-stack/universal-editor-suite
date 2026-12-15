@@ -9,6 +9,9 @@ The window works like Blender's: it is tiled into Areas, any Area can show any
 Editor, and you split, join and resize them freely. Editors are Plugins, all
 written against the same Plugin API.
 
+**Try it:** [the browser demo and the design mockups](https://jonathansatterthwaite-stack.github.io/universal-editor-suite/),
+published from `main` by GitHub Pages.
+
 ## Status
 
 Built:
@@ -36,6 +39,7 @@ npm run dev          # http://127.0.0.1:5173 in a browser
 npm test
 npm run typecheck
 npm run tauri:dev    # the native window (stop `npm run dev` first: both use port 5173)
+npm run site         # the public site (demo, mockups, prototypes) into _site/
 ```
 
 ## Docs

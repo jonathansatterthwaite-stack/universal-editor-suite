@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tauri:dev": "npm run tauri -w @blgui/desktop -- dev",
-    "tauri:build": "npm run tauri -w @blgui/desktop -- build"
+    "tauri:build": "npm run tauri -w @blgui/desktop -- build",
+    "site": "node scripts/build-site.mjs"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
