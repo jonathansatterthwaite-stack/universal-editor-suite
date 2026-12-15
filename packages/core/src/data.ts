@@ -48,7 +48,7 @@ export class DataStore {
     const after = out === undefined ? draft : (structuredClone(out) as Json);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
     this.put(doc, after, 'change', label);
-    this.undo?.push({ label, undo: () => this.put(doc, before, 'undo', label), redo: () => this.put(doc, after, 'redo', label) });
+    this.undo?.push({ label, doc, undo: () => this.put(doc, before, 'undo', label), redo: () => this.put(doc, after, 'redo', label) });
   }
 
   set(doc: string, pointer: string, value: Json, label?: string) {
@@ -66,7 +66,7 @@ export class DataStore {
       this.emit({ type: 'documents' });
     };
     put(name);
-    this.undo?.push({ label: 'Rename Document', undo: () => put(before), redo: () => put(name) });
+    this.undo?.push({ label: 'Rename Document', doc, undo: () => put(before), redo: () => put(name) });
   }
 
   selection(doc: string): Selection {

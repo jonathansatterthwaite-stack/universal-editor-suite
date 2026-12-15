@@ -318,4 +318,78 @@ Properties writes Paths and types in Python, because a Document kind has no Area
 |---|---|
 | `plugins/data-visualizer` vs `prototypes/` | The prototypes stay frozen: mockups 12–20 are rendered from them. The plugin is the live code. Fixes go to the plugin only. |
 | The plugin's motion kit and Step-through engine vs the framework's | They are still files inside the plugin because `ctx.motion` and the Step-through service (PLAN §7.6–7.7) don't exist yet. When they do, these files move there and the Shapes editor can use them too. |
-| `dataviz.*` Commands vs the Toolbar and sidebar buttons | Not separate: the Commands run the same Operations on the Selection. They are registered while a Data Visualizer Area is focused, because two Areas can be open and the focused one is meant. |
+| `dataviz.*` Commands vs the Toolbar and panel buttons | Not separate: the Commands run the same Operations on the Selection. They are registered while a Data Visualizer Area is focused, because two Areas can be open and the focused one is meant. (Changed by item 38: registered while one is open; they run in the one focused last.) |
+
+# Sixth review — an Area shows one thing, 2026-12-07
+
+Asked for: the Data Visualizer's sidebar goes away and its details go to the Properties editor, because an Area should hold one view. Checked every Region of every Editor type, the docs and the mockups for the same pattern.
+
+## 34. No Sidebar Region — Merge (applied)
+**Found:** two Editor types drew a Sidebar inside their Area. The Data Visualizer had the selected Item's Fields (already a copy of what Properties shows, item 31) plus its own panels. The Info demo had an Events log and a Notify button. Each Area with a Sidebar was two views side by side that the user could not place, size or pin apart. The Properties editor already does all of that for Fields.
+
+**Applied:** the `sidebar` Region is gone from the API (0.3.0) and the shell. An Area's Regions were then header, toolbar, main and footer (item 36 removed the footer; PLAN §3 states the rule). Details go to Properties:
+- The data's Fields come from the Document kind, as before.
+- What an Editor has to say about its own view, which is not a Field of the data, it adds as **Editor panels** (`ctx.properties.contribute({ doc, mount })`). Properties shows them below the Fields under the Editor's name, from the Editor focused last among those showing that Document. The Data Visualizer's Stored as, Code, Cost, Operations, Step through and the Graph's Connects to and Comes from all moved there unchanged, and their buttons still run Operations and Undo steps.
+- The `{ doc, selection: true }` target existed only for a Sidebar and is removed.
+- The Info demo shows its Events and Notify button in its Main region.
+
+This replaces the Sidebar parts of items 17, 25, 28 and 31. It differs from Blender on purpose: Blender keeps a per-Area N-panel; here the Properties Area is the one place for details.
+
+**Limit:** an Editor's panels are one live element. If two Properties Areas follow the same Document, the one that drew last shows them and the other shows only the Fields. This is fine for now; if it starts to matter, Editor panels become a render function instead.
+
+## 35. Editor panels vs the Document kind's Fields — Keep separate
+Fields describe the data: any Editor can show them, a pin can hold them, and an edit is a change to the Document. Editor panels describe one Editor's view: the code of *its* last Operation, Step through that animates in *its* Main region, the Representation on screen. So they show only while Properties follows the Selection, not for a pinned Item or the Document target. Moving the Cost and Stored as panels into the kind's description would make them pinnable, but they follow the Area's Notation, which a kind can't see (item 33).
+
+## 36. The footer and the Operation timeline — Generalize (applied 2026-12-12)
+**Found:** the footer is the other strip inside an Area. Only two Editors use it: the Data Visualizer's Operation timeline, and Info's Area label. The timeline is a view of the app's Undo history (item 30). It would serve every Editor as its own **Undo History** Editor type, showing Shapes moves and Properties edits as well, placeable anywhere. Replay and the step animation would stay with the Data Visualizer.
+
+**Applied:** the **Undo History** Editor type (`plugins/undo-history`) lists every Undo step with the Document it changed, or "Layout". It is a plain view of a new service, `ctx.history` (steps, position, go to, on change), so a Plugin could draw the same history another way. The Data Visualizer's timeline is gone. Nothing else used the footer except the Info demo's label, which repeated a field above it, so the `footer` Region is gone too (API 0.4.0). Regions are now header, toolbar and main.
+
+**Checked for overlap:**
+- *Undo and Redo buttons:* the timeline had its own pair. The Top bar's are enough, so the Undo History has none.
+- *Replay:* it is a Step-through (PLAN §7.7), so it moved into the Step through panel beside "Run step by step" instead of getting its own place. It needs earlier states and their code, which Undo steps don't hold, so the Data Visualizer still keeps its own Document's states for it.
+- *A filter by Document:* left out. Undo is one line through every Document, so going to a step always takes the steps in between with it; a filtered list would hide what a click is about to undo.
+
+**Known effect:** layout changes are Undo steps, so going back past the step that opened an Undo History Area closes it. Redo brings it back. If that turns out to be annoying, the question is whether layout changes belong in the same history, not how this editor draws them.
+
+## Checked and kept (sixth review)
+
+| Pair | Why they stay |
+|---|---|
+| Area header | Area chrome (Editor-type menu, Maximize, the Editor's menus), not a second view. |
+| Toolbar | Its Tools are modes of the Main region (Select, Insert, Delete), so it is part of the one view, not details about it. |
+| Mockups 01 and 12–20 | They draw Sidebars. They are design records from before this rule and are not redrawn; the docs and the code are the reference. |
+
+**Also fixed:** the shell's button reset (`.blg-app button`) outranked editors' own button classes, so the Data Visualizer's Operation buttons drew as plain text. It is now `:where(.blg-app) button`, which any editor class beats.
+
+# Seventh review — the call behind each Undo step, 2026-12-12
+
+Asked for: the Undo History works like Blender's Info editor, so it also shows which module or function an action used.
+
+## 37. Info log and Undo History — Merge (applied)
+**Found:** Blender has two editors for this, Info (what ran) and Undo History (where you can go back to). Both list the same events in the same order.
+
+**Applied:** one editor. Each Undo step keeps its **Command call**, and the Undo History shows it under the label. What Blender's Info has and this does not: reports, warnings and operators that change nothing. Messages are Notifications here (PLAN §7.5).
+
+## 38. Every change is a Command with full arguments — Generalize (applied)
+**Found:** only layout changes ran as Commands with arguments. Data Operations, Graph gestures, Shapes edits and Properties edits changed the Document directly, so there was no function to name. DATA-VISUALIZER.md §1 already said every edit is a Command; the code did not do it.
+
+**Applied:**
+- The host records the running call for every Undo step. No Editor writes a log, so a new Plugin gets this by using Commands.
+- The calls are complete: they name the Document and the Items instead of "the selection", and an Area is named even if it came from the pointer.
+- Properties and `ctx.data.set` run `data.set` and `data.rename`, so any kind of Document gets calls for its Fields without its Plugin doing anything.
+- The Data Visualizer's and Shapes' edits are Commands. Special cases became Operations of `dataviz.op`: changing a Set item, changing a linked-list node, opening and closing a card, deleting a Binding, and a Step-through sort (`sort` with an `algorithm`, instead of a step that only the Step-through could make).
+
+## 39. Copy and run again belong to the call, not to one editor — Generalize (applied)
+They work on any Command call, from any Plugin, because the call is plain data and runs through `ctx.commands.run`. Nothing in the Undo History knows about the Data Visualizer or Shapes. Saved macros (several calls as one new Command) can build on the same data later.
+
+## 40. Command call vs Code echo — Keep separate
+Both are "the code of what just happened", but of different programs. The Code echo is Python or JavaScript that does the Operation on the user's data (`scores.append(42)`), for learning those languages. The Command call is the app's own function (`dataviz.op({ … })`), for learning and automating the app.
+
+## Checked and kept (seventh review)
+
+| Pair | Why they stay |
+|---|---|
+| `dataviz.graph` vs `dataviz.op` | One gesture can change the nodes, the connections and the Progress Set together. As several `dataviz.op` calls it would be several Undo steps. |
+| One general `data.patch` Command instead of `shapes.*` and `dataviz.*` | It would cover every change, but a call like `patch([…])` says nothing about the function used, which is the point of showing it. |
+| Run Again vs Redo | Redo restores the recorded state. Run Again runs the function on the data as it is now and makes a new step. |

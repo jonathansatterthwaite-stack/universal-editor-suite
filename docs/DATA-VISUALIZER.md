@@ -17,7 +17,7 @@ The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.
    - Converting a Sequence to a Set shows the duplicates merging.
    - **Step-through** sorting and searching show each comparison, with one **Step bar** for pausing, stepping and stopping.
 4. **Edit directly.** Users can double-click to edit, drag to reorder and press Delete to remove. Every edit is a **Command** and an **Undo step**.
-5. **Be honest about cost.** The sidebar gives each Collection's rules (ordered, unique, mutable, how Items are accessed) and the big-O cost of its common Operations.
+5. **Be honest about cost.** Properties gives each Collection's rules (ordered, unique, mutable, how Items are accessed) and the big-O cost of its common Operations.
 6. **Speak the user's language.** A **Notation** switch (Python or JavaScript) changes the type names, literals and **Code echo**.
 
 ### Non-goals (v1)
@@ -28,15 +28,15 @@ The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.
 
 | Framework concept | Data Visualizer usage |
 |---|---|
-| Editor type | `core.data-visualizer`, with regions **header**, **toolbar**, **main**, **sidebar** and **footer** |
+| Editor type | `core.data-visualizer`, with regions **header**, **toolbar** and **main**. No sidebar or footer: an Area shows one thing (PLAN §3) |
 | Header | Representation menu, Data source chip, Notation switch, the Area's **Speed**, and a **Reduced motion** shortcut (it sets the Preference, so every Area follows) |
 | Toolbar | Tools: Select, Insert, Delete, and New collection. Tools belong to the editor; each Representation says what they mean in it (§6). A Tool with no meaning in the current Representation is greyed out |
 | Main region | The Cards, laid out in a grid |
-| Sidebar | One contract for every Representation (§7): Item (path, value, type), Stored as, Code echo, Collection facts and costs, Operations, Step through. A Representation adds a title and rows to the Item panel and its own panels |
-| Footer | **Operation timeline**: undo, redo, Replay, and jumping to any step |
-| Commands | Built: `dataviz.op` (any Operation on the selected Collection), `dataviz.delete`, `dataviz.sort`, `dataviz.reverse`, `dataviz.convertToSet`. The focused Data Visualizer owns them. Planned: `dataviz.sortStepThrough` and the rest. All can get Shortcuts and appear in Command search |
-| Undo | Each Operation is one Undo step in the app's history (Ctrl+Z is the app's). The Operation timeline is the editor's own view of it; jumping to a step undoes or redoes the app's history until this Document is there |
-| Selection | The Document's Selection, shared with Properties and any other editor. Item ids are the Items' stable ids. The selected Item's Fields come from the `dataviz.data` Document kind and are drawn by the host, at the top of this sidebar and in Properties |
+| Panels | Shown in the Properties editor, not inside the Area. The selected Item's or Collection's Fields come from the `dataviz.data` Document kind. Then this editor's **Editor panels**, one contract for every Representation (§7): Stored as, Code echo, Cost, Operations, Step through. A Representation adds a title and rows and its own panels (the Graph: Connects to, Comes from) |
+| Replay | **Replay Operations**, in the Step through panel and as the `dataviz.replay` Command. The list of steps is the app's **Undo History** editor, not part of this one |
+| Commands | Built. Changes: `dataviz.op` (any Operation on a Collection: `target` is its Path in Python Notation, such as `bag['badges']`), `dataviz.graph` (a Graph gesture, as what it changed), `dataviz.load`, `dataviz.new` and `dataviz.schema`. On the Selection: `dataviz.delete`, `dataviz.sort`, `dataviz.reverse`, `dataviz.convertToSet`; they run `dataviz.op`. Every button, gesture and edit goes through these, so each Undo step shows its Command call. A finished Step-through sort is `sort` with an `algorithm`. Values that JSON can't write are `{ $tuple: […] }`, `{ $set: […] }`, `{ $linked: […] }`, `{ $record: 'Type', … }` and `{ $dict: [[key, value], …] }`. A Command runs in the Data Visualizer focused last that shows its `doc`, so one must be open. Planned: `dataviz.sortStepThrough` and the rest |
+| Undo | Each Operation is one Undo step in the app's history (Ctrl+Z is the app's). The **Undo History** editor lists them with every other step; the editor animates to wherever the user goes in it. A jump during a Step-through or Replay stops it first |
+| Selection | The Document's Selection, shared with Properties and any other editor. Item ids are the Items' stable ids. The selected Item's Fields come from the `dataviz.data` Document kind and are drawn by the host in Properties |
 | Workspace template | "Data" template: Data Visualizer, Outliner and Console. Until Workspaces and those editors exist, the host app's default layout is Data Visualizer, Properties and Shapes |
 
 ## 3. Value model
@@ -68,12 +68,12 @@ Any Item's value can itself be a Collection, to any depth: a list of Records, ea
 | **Drawing** | A **Nested value** is drawn *inside* its parent's slot, as a smaller block with a coloured left border in its kind's colour and its own type badge. Lists whose Items are all lists are drawn as **rows**, which gives 2-D grids. |
 | **Collapsing** | Each nested block has ▾ to collapse it to a **Summary chip** (`▸ list 3`). By default, blocks deeper than 3 levels or larger than 6 Items start collapsed. Collapse state is UI state: it is saved with the Editor state, not with the data. |
 | **Drill-in** | ⤢ opens a nested value as its own **Card**, headed by its **Path** (`party[0].moves`). Its Items *fly* from the parent into the new card, and its place in the parent shows a dashed "opened" chip. It is the same Value, not a copy, so edits in either place are one Operation. ↑ sends it back. |
-| **Paths** | Every Item has a Path in the current Notation: `party[0].moves[1]`, `bag['badges']` (Python) or `bag.get("badges")` (JavaScript), `route.head.next.value`. Paths appear in the sidebar, in Code echo and in Operation labels. |
+| **Paths** | Every Item has a Path in the current Notation: `party[0].moves[1]`, `bag['badges']` (Python) or `bag.get("badges")` (JavaScript), `route.head.next.value`. Paths appear in Properties, in Code echo and in Operation labels. |
 | **Operations** | Every Operation works at any depth, on the selected nested Collection. Code echo uses the full Path, for example `party[0].moves.append('Vine Whip')`. |
 | **Input** | Operation inputs accept nested literals: `[1, 2]`, `(3, 4)`, `{'hp': 9}`. |
 | **Rules that only nesting reveals** | Python can't put a mutable value in a Set or use one as a dict key, so the Operation is Rejected with `TypeError: unhashable type: 'list'`. JavaScript allows it and compares by reference, and the Code echo says so. A **Record** has a fixed set of fields, so adding a field is Rejected. |
 | **Animation** | FLIP works across levels: each keyed element subtracts its keyed parent's movement, so a nested list sliding inside a moving card doesn't double-move. Expand, collapse, drill-in and drill-out all animate. |
-| **Selection** | Clicking a nested block's header selects that nested Collection. Clicking inside selects the innermost Item. The sidebar shows its depth and notes that changes are visible through its parent. |
+| **Selection** | Clicking a nested block's header selects that nested Collection. Clicking inside selects the innermost Item. Properties shows its depth and notes that changes are visible through its parent. |
 | **Moving between levels** (later) | Drag an Item from one Collection into another at any depth. That is one Operation (remove + insert) with one Code echo. |
 
 ### Turning snapshots into Operations
@@ -84,7 +84,7 @@ Some Data sources can't report Operations and can only give a new snapshot, for 
 
 The result is a plain Operation list, so diffed changes animate exactly like changes the user makes.
 
-The same diff turns **gestures in other Representations** into Operations. The Graph view, for example, hands over a snapshot after each gesture, and the difference becomes `append`, field `set`, `del` and Set `add` / `discard` Operations in one timeline step ([GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing)). A Representation never keeps its own copy of the data.
+The same diff turns **gestures in other Representations** into Operations. The Graph view, for example, hands over a snapshot after each gesture, and the difference becomes `append`, field `set`, `del` and Set `add` / `discard` Operations in one Undo step ([GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing)). A Representation never keeps its own copy of the data.
 
 ## 4. Data sources
 
@@ -118,9 +118,9 @@ One **Representation menu** in the header switches how the whole Area draws the 
 |---|---|
 | **Fit test** | Looks at the Bindings and returns candidates with a confidence score (Graph 0.9; Table on a Sequence 0.6, on a Mapping 0.55). Cards and Code always fit. |
 | **Settings** | What the Representation needs to know, inferred and then confirmed. For the Graph that is the **Graph schema** and its setup panel; for the Table it is which Binding to show (the target picker beside the menu). |
-| **Renderer** | Draws into the Area's main region, says what each Tool means in it, and may add sidebar panels around the shared ones. It edits only through Operations. |
+| **Renderer** | Draws into the Area's main region, says what each Tool means in it, and may add Editor panels around the shared ones (shown in Properties). It edits only through Operations. |
 
-The best-scoring candidate that isn't already shown is offered in a **suggestion banner** above the Cards ("party holds 2 records with the same fields…: a Table shows one row each"). The banner can be dismissed for that Binding. Selection, the Operation timeline, the Code echo and Notation are shared by every Representation, so switching never loses state.
+The best-scoring candidate that isn't already shown is offered in a **suggestion banner** above the Cards ("party holds 2 records with the same fields…: a Table shows one row each"). The banner can be dismissed for that Binding. Selection, the Undo history, the Code echo and Notation are shared by every Representation, so switching never loses state.
 
 The **Table** works on any Sequence or Mapping of at least two Records sharing at least two fields. Double-click edits a cell (a field `set`); a missing cell adds the field to a dict, and is a Rejected operation on a typed Record; **+ Add row** appends a blank Record shaped like the others; the Insert tool adds one after the clicked row, and the Delete tool (or the Delete key) removes it.
 
@@ -143,7 +143,7 @@ The **Code** Representation prints every Binding, plus any saved schemas, as the
 | Linked list insert / remove | Nodes slide, and the changed Reference arrows draw themselves in an amber highlight. |
 | Find (walk) | Each node is visited in turn from `head`, showing why access by position is O(n). |
 | Sequence → Set | Each cell flies to its chip in the new Set. When duplicates land on the same chip, it pulses. |
-| Undo / redo / jump / Replay | The state animates between timeline snapshots using the same identity-matched FLIP. Replay runs through the Step bar, so it can be paused, stepped, sped up or finished; Stop returns to where you were. |
+| Undo / redo / jump / Replay | The state animates between snapshots using the same identity-matched FLIP. Replay covers the steps the Representation on screen can draw, and runs through the Step bar, so it can be paused, stepped, sped up or finished; Stop returns to where you were. |
 
 ### Animation engine
 - **FLIP** (First, Last, Invert, Play) on keyed elements uses the Web Animations API. A move is a `transform`; enter and exit use the separate `translate` and `scale` properties, so effects combine without overwriting each other.
@@ -159,7 +159,7 @@ The **Code** Representation prints every Binding, plus any saved schemas, as the
 
 | Input | Effect |
 |---|---|
-| Click | Select a Card or an Item. The sidebar fills with its details. |
+| Click | Select a Card or an Item. Properties fills with its details. |
 | Double-click | Edit a value in place (Enter commits, Esc cancels). On a Tuple it is a Rejected operation. In a Set, an edit is a remove plus an add, because Set Items can't change in place. |
 | Drag a Sequence cell | Reorder it. An insertion marker shows where it will land. |
 | Delete key | Remove the selected Item. |
@@ -170,7 +170,7 @@ The **Code** Representation prints every Binding, plus any saved schemas, as the
 
 ## 7. Understanding features
 
-- **One sidebar for every Representation.** The editor draws the shared panels in the same order everywhere: Item, the Representation's own panels, Stored as, Code, Collection facts and cost, Operations (when the Representation has no edit panels of its own), Step through. The Graph, for example, titles the Item panel with the node's name, adds rows (its Tier, Progress, what it can reach), and adds Connects to, Comes from, the connection editor, Schema and Checks.
+- **One set of panels for every Representation, shown in Properties.** The editor draws the shared Editor panels in the same order everywhere: Item, the Representation's own panels, Stored as, Code, Collection facts and cost, Operations (when the Representation has no edit panels of its own), Step through. The Graph, for example, titles the Item panel with the node's name, adds rows (its Tier, Progress, what it can reach), and adds Connects to, Comes from, the connection editor, Schema and Checks.
 - **Item panel:** the Item's path in the current Notation (`scores[2]`, `ages['bo']`, `route.head.next`), its value and its type.
 - **Stored as:** for an Item that holds a Collection (a record, a nested list), exactly what is stored, written in the current Notation.
 - **Collection facts:** whether it is ordered, whether duplicates are allowed, whether it is mutable, and how Items are accessed.

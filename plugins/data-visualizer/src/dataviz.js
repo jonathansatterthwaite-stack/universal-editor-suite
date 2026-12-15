@@ -1,6 +1,6 @@
 /* Data Visualizer prototype (DV1 + nesting). See docs/DATA-VISUALIZER.md.
  *
- *   const viz = DataViz.create({ main, sidebar?, toolbar?, footer?, header? }, options);
+ *   const viz = DataViz.create({ main, sidebar?, toolbar?, header? }, options);
  *
  * Model: a Collection is { id, kind, items, name?, type? }. An Item is { id, v } or { id, k, v },
  * and its value v is either a scalar or another Collection (nesting, to any depth).
@@ -153,11 +153,62 @@ import { GraphView } from './graph.js';
     if ('$tuple' in x) return fromJS(x.$tuple, 'tuple');
     if ('$set' in x) return fromJS(x.$set, 'set');
     if ('$linked' in x) return fromJS(x.$linked, 'linked');
+    if ('$dict' in x) return { id: uid(), kind: 'dict', items: x.$dict.map(([k, v]) => ({ id: uid(), k: fromJS(k), v: fromJS(v) })) };
     if ('$record' in x) {
       const { $record, ...fields } = x;
       return { id: uid(), kind: 'record', type: $record, items: Object.entries(fields).map(([k, v]) => ({ id: uid(), k, v: fromJS(v) })) };
     }
     return { id: uid(), kind: 'dict', items: Object.entries(x).map(([k, v]) => ({ id: uid(), k, v: fromJS(v) })) };
+  }
+  // The other way: a Value as plain data that fromJS() reads back, for the arguments of a Command.
+  function toArg(v) {
+    if (!isColl(v)) return v;
+    const vals = () => v.items.map(it => toArg(it.v)), fields = () => Object.fromEntries(v.items.map(it => [it.k, toArg(it.v)]));
+    switch (v.kind) {
+      case 'list': return vals();
+      case 'record': return { $record: v.type || 'Record', ...fields() };
+      case 'dict': return v.items.every(it => typeof it.k === 'string' && it.k[0] !== '$') && !v.items.some(it => it.k === 'items')
+        ? fields() : { $dict: v.items.map(it => [toArg(it.k), toArg(it.v)]) };
+      default: return { [`$${v.kind}`]: vals() };   // $tuple, $set, $linked
+    }
+  }
+  // What each Operation reads, so a recorded call has only the arguments that matter.
+  const OP_ARGS = {
+    append: ['value'], insert: ['index', 'value'], removeAt: ['index'], pop: [], setAt: ['index', 'value'], reverse: [], sort: ['algorithm'], move: ['from', 'to'],
+    sortSteps: ['algorithm'], toSet: [], tupleSet: ['index', 'value'], tupleNew: ['value'], add: ['value'], discard: ['value'], replace: ['value', 'with'], has: ['value'],
+    put: ['key', 'value'], del: ['key'], get: ['key'], setField: ['key', 'value'], addField: ['key', 'value'],
+    insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], pin: [], unpin: [],
+  };
+  const callArgs = (op, a) => Object.fromEntries((OP_ARGS[op] || Object.keys(a)).filter(k => a[k] !== undefined && a[k] !== '').map(k => [k, toArg(a[k])]));
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  // What a graph gesture changed, as the smallest plain description; patchSnap() applies it again.
+  function diffSnap(was, now) {
+    const out = {}, put = (k, v) => { if (Array.isArray(v) ? v.length : Object.keys(v).length) out[k] = v; };
+    const rec = (a, b) => ({ set: Object.fromEntries(Object.entries(b).filter(([k, v]) => !(k in a) || !same(a[k], v))), unset: Object.keys(a).filter(k => !(k in b)) });
+    const part = (name, a, b) => {
+      const set = {}, unset = {};
+      Object.entries(b).forEach(([id, r]) => { const c = rec(a[id] || {}, r); if (!a[id] || Object.keys(c.set).length) set[id] = c.set; if (c.unset.length) unset[id] = c.unset; });
+      put(`${name}`, set); put(`${name}Unset`, unset); put(`${name}Removed`, Object.keys(a).filter(id => !(id in b)));
+    };
+    const byId = conns => Object.fromEntries(conns.map(c => [c.id, c.rec]));
+    if (!same(was.schema, now.schema)) out.schema = now.schema;
+    part('nodes', was.nodes, now.nodes);
+    part('connections', byId(was.conns), byId(now.conns));
+    put('progress', now.progress.filter(k => !was.progress.includes(k)));
+    put('progressRemoved', was.progress.filter(k => !now.progress.includes(k)));
+    return out;
+  }
+  function patchSnap(was, c) {
+    const part = (name, recs) => {
+      const r = Object.assign({}, recs);
+      (c[`${name}Removed`] || []).forEach(id => { delete r[id]; });
+      Object.entries(c[`${name}Unset`] || {}).forEach(([id, ks]) => { if (r[id]) { r[id] = Object.assign({}, r[id]); ks.forEach(k => { delete r[id][k]; }); } });
+      Object.entries(c[name] || {}).forEach(([id, set]) => { r[id] = Object.assign({}, r[id], set); });
+      return r;
+    };
+    const conns = part('connections', Object.fromEntries(was.conns.map(x => [x.id, x.rec])));
+    const gone = c.progressRemoved || [], more = (c.progress || []).filter(k => !was.progress.includes(k));
+    return { schema: c.schema || was.schema, nodes: part('nodes', was.nodes), conns: Object.entries(conns).map(([id, rec]) => ({ id, rec })), progress: was.progress.filter(k => !gone.includes(k)).concat(more) };
   }
   function mk(name, kind, area, vals) {
     let c;
@@ -393,6 +444,10 @@ import { GraphView } from './graph.js';
     let S = opts.state ? clone(opts.state) : initial();
     let sel = null, tool = 'select', busy = false, lastCode = null;
     let writing = false, pushedSel;
+    // In the app, every change is a Command with full arguments (host.run), which comes back through exec(): what
+    // the Undo History shows is the call that really ran, and it can run again from anywhere.
+    let direct = !host;
+    const exec = fn => { const was = direct; direct = true; try { return fn(); } finally { direct = was; } };
     const open = new Set(), shut = new Set();   // UI state: which nested Values the user expanded/collapsed
     let hist = [{ label: 'start', code: null, state: clone(S) }], cur = 0;
     const fields = { value: '42', index: '1', key: 'dee', after: 'B' };
@@ -640,23 +695,31 @@ import { GraphView } from './graph.js';
       if (host) { writing = true; try { host.commit(label, clone(S)); } finally { writing = false; } }
     }
     // ---------- The Document changed outside this editor: Undo/Redo (here or anywhere), Properties, another Area ----------
-    // The timeline is this editor's view of the one Undo history: Undo and Redo move along it, and a change
-    // made elsewhere becomes a new step.
+    // `hist` is this Document's part of the one Undo history, kept for Replay: Undo and Redo move along it, and a
+    // change made elsewhere becomes a new step. The list the user sees is the Undo History editor.
     function fromHost(state, cause, label) {
       if (writing) return;
+      if (stepper.running) stepper.stop();   // the data it was showing is gone
       const st = JSON.stringify(state), at = i => hist[i] && JSON.stringify(hist[i].state) === st;
       if (cause === 'undo' && at(cur - 1)) cur--;
       else if (cause === 'redo' && at(cur + 1)) cur++;
-      else if (cause !== 'undo') { hist = hist.slice(0, cur + 1); hist.push({ label: cause === 'redo' ? label : `${label} (Properties)`, code: null, state: clone(state) }); cur = hist.length - 1; }
+      else if (cause !== 'undo') { hist = hist.slice(0, cur + 1); hist.push({ label, code: null, state: clone(state) }); cur = hist.length - 1; }
       else { hist = [{ label: 'start', code: null, state: clone(state) }]; cur = 0; }
       showState(clone(state), hist[cur].code);
+    }
+    // Can the Representation on screen draw this state? A Graph needs its schema and Bindings, a Table its Binding.
+    function repFits(st) {
+      const has = n => st.vars.some(v => v.name === n);
+      if (o.rep === 'table') return has(target.table);
+      if (!GRAPHISH.has(o.rep)) return true;
+      const sc = target.graph && st.schemas[target.graph];
+      return !!sc && has(sc.bind.nodes) && has(sc.bind.connections);
     }
     function showState(state, code) {
       const first = snapshot();
       S = state; lastCode = code;
       // Undoing past the moment a graph got its schema (or its Bindings) leaves nothing to draw: back to Cards.
-      if (GRAPHISH.has(o.rep) && !(curSchema() && graphOk(curSchema()))) { setRep('cards'); return; }
-      if (o.rep === 'table' && !S.vars.some(v => v.name === target.table)) { setRep('cards'); return; }
+      if (!repFits(S)) { setRep('cards'); return; }
       render(true); play(first);
       refresh();
     }
@@ -695,6 +758,7 @@ import { GraphView } from './graph.js';
     function doOp(v, op, a = {}) {
       if (!v || busy) return false;
       reindex();
+      if (!direct) return host.run('dataviz.op', { target: pathOf(v, 'py'), op, args: callArgs(op, a) });
       if (a.value && typeof a.value === 'object' && !isColl(a.value)) a = Object.assign({}, a, { value: fromJS(a.value) });
       const P = pathOf(v, 'py'), J = pathOf(v, 'js'), items = v.items, i = Math.trunc(Number(a.index));
       const at = idx => items[idx];
@@ -717,7 +781,16 @@ import { GraphView } from './graph.js';
           return run(`${P}[${i}] = ${fmt(a.value)}`, C(`${P}[${i}] = ${q(a.value, 'py')}`, `${J}[${i}] = ${q(a.value, 'js')};`), () => { at(i).v = fromJS(a.value); sel = { varId: v.id, itemId: at(i).id }; });
         }
         case 'reverse': return run(`${P}.reverse()`, C(`${P}.reverse()`, `${J}.reverse();`), () => { items.reverse(); });
-        case 'sort': return run(`${P}.sort()`, C(`${P}.sort()`, items.every(x => typeof x.v === 'number') ? `${J}.sort((a, b) => a - b);` : `${J}.sort();`), () => { items.sort(cmp); });
+        case 'sort': if (a.algorithm) {
+          // A finished Step-through: the same algorithm, run to the end at once for its result, label and code.
+          const alg = Steps.get(a.algorithm), t = stepTarget(v);
+          if (!alg || alg.group !== 'sort' || !t || !alg.fits(t)) return false;
+          const before = items.slice(), it = alg.run(t);
+          let r; while (!(r = it.next()).done) if (r.value.act) r.value.act();
+          const after = items.splice(0, items.length, ...before);
+          return run(r.value.label, C(r.value.code.py, r.value.code.js), () => { items.splice(0, items.length, ...after); });
+        }
+        return run(`${P}.sort()`, C(`${P}.sort()`, items.every(x => typeof x.v === 'number') ? `${J}.sort((a, b) => a - b);` : `${J}.sort();`), () => { items.sort(cmp); });
         case 'move': {
           const { from, to } = a;
           return run(`move ${from} → ${to}`, C(`${P}.insert(${to}, ${P}.pop(${from}))`, `${J}.splice(${to}, 0, ...${J}.splice(${from}, 1));`), () => { const [it] = items.splice(from, 1); items.splice(to, 0, it); sel = { varId: v.id, itemId: it.id }; });
@@ -740,6 +813,14 @@ import { GraphView } from './graph.js';
           () => toast('A <b>new</b> tuple replaced the old one. The old one was never changed.'));
 
         // ----- Set -----
+        case 'replace': {
+          const k = items.findIndex(it => it.v === a.value), nv = a.with;
+          if (k < 0) return false;
+          if (items.some(x => x.v === nv)) return reject(C(`${P}.add(${q(nv, 'py')})  # already present`, `${J}.add(${q(nv, 'js')});  // already present`), `<b>${esc(fmt(nv))}</b> is already in the set`, elOf(items[k].id));
+          return run(`replace ${fmt(a.value)} → ${fmt(nv)}`, C(`${P}.discard(${q(a.value, 'py')})\n${P}.add(${q(nv, 'py')})`, `${J}.delete(${q(a.value, 'js')});\n${J}.add(${q(nv, 'js')});`),
+            () => { items.splice(k, 1); const ni = newItem(nv); items.push(ni); sel = { varId: v.id, itemId: ni.id }; },
+            () => toast('Set items can’t change in place: the old value is removed and the new one added'));
+        }
         case 'add': {
           if (isColl(a.value) || (a.value && typeof a.value === 'object')) {
             const nv = fromJS(a.value);
@@ -811,7 +892,19 @@ import { GraphView } from './graph.js';
           if (k < 0) return reject(C(`${P}.remove(${q(a.value, 'py')})  # ValueError`, `${J}.remove(${q(a.value, 'js')});  // not found`), `No node <b>${esc(fmt(a.value))}</b>`, cardOf(v.id));
           return run(`remove ${fmt(a.value)}`, k === 0 ? C(`${P}.head = ${P}.head.next`, `${J}.head = ${J}.head.next;`) : C(`prev.next = prev.next.next  # unlink ${q(a.value, 'py')}`, `prev.next = prev.next.next;  // unlink ${q(a.value, 'js')}`), () => { items.splice(k, 1); });
         }
+        case 'llSet': {
+          if (!at(i)) return false;
+          return run(`${fmt(at(i).v)} → ${fmt(a.value)}`, C(`node.value = ${q(a.value, 'py')}`, `node.value = ${q(a.value, 'js')};`), () => { at(i).v = fromJS(a.value); });
+        }
         case 'find': return stepThrough(v, 'linear', a.value);
+
+        // ----- The Binding itself, and its card -----
+        case 'drop': if (!v.name) return false;
+          return run(`del ${v.name}`, C(`del ${v.name}`, `${v.name} = undefined;`), () => { S.vars = S.vars.filter(x => x !== v); });
+        case 'pin': if (v.name || S.pins.includes(v.id)) return false;   // a Binding already has a card
+          return run(`open ${pathOf(v)}`, null, () => { S.pins.push(v.id); sel = { varId: v.id }; }, () => toast(`<b>${esc(pathOf(v))}</b> opened as its own card. It is the same Value, not a copy.`));
+        case 'unpin': if (!S.pins.includes(v.id)) return false;
+          return run(`close ${pathOf(v)}`, null, () => { S.pins = S.pins.filter(p => p !== v.id); open.add(v.id); shut.delete(v.id); });
       }
       return false;
     }
@@ -842,15 +935,17 @@ import { GraphView } from './graph.js';
     // The one Step through panel, whichever Representation supplies the target.
     function stepPanel() {
       const src = stepSource(), t = src && src.target, algs = t ? Steps.list(t) : [];
-      if (!algs.length) return '';
+      const off = busy || stepper.running ? ' disabled' : '';
+      const [ra, rb] = replayRange(), again = rb > ra ? `<button class="dv-op" data-replay title="Play this Document's Operations again from the start"${off}>Replay Operations</button>` : '';
+      const keys = undoes => `<div class="dv-hint dv-tiny">Space pauses, → steps once, Esc stops${undoes ? ' and undoes' : ''}.</div>`;
+      if (!algs.length) return again && panel('Step through', `<div class="dv-ops">${again}</div>` + keys(false));
       if (!algs.some(a => a.id === stepAlg[t.kind])) stepAlg[t.kind] = algs[0].id;
       const groups = [...new Set(algs.map(a => a.group))];
       const opts = groups.map(g => `<optgroup label="${Steps.GROUPS[g]}">${algs.filter(a => a.group === g).map(a => `<option value="${a.id}"${a.id === stepAlg[t.kind] ? ' selected' : ''}>${esc(Steps.labelOf(a, t))}</option>`).join('')}</optgroup>`).join('');
       return panel('Step through', `<div class="row"><label>${src.from ? 'From here' : 'Algorithm'}</label><select class="field dv-in" data-stepalg="${t.kind}">${opts}</select></div>` +
         (groups.includes('search') ? '<div class="dv-hint dv-tiny">Searches look for the Value in Operations.</div>' : '') +
         (src.from ? `<div class="dv-hint dv-tiny">Starts from <b>${src.from}</b>.</div>` : '') +
-        `<div class="dv-ops"><button class="dv-op primary" data-steprun${busy || stepper.running ? ' disabled' : ''}>Run step by step</button></div>` +
-        `<div class="dv-hint dv-tiny">Space pauses, → steps once, Esc stops${t.kind === 'sequence' ? ' and undoes' : ''}.</div>`);
+        `<div class="dv-ops"><button class="dv-op primary" data-steprun${off}>Run step by step</button>${again}</div>` + keys(t.kind === 'sequence'));
     }
     function stepThrough(v, id, input) {
       const alg = Steps.get(id), t = stepTarget(v);
@@ -870,6 +965,13 @@ import { GraphView } from './graph.js';
           if (!sum) {   // Stopped: put back what was there before the run
             const first = snapshot(); S = clone(hist[cur].state); render(true); play(first);
             toast('Stopped. Nothing was changed.'); refresh(); return;
+          }
+          if (host && alg.group === 'sort') {
+            // Record it as the sort Operation with this algorithm, so it is an ordinary call that can run again.
+            S = clone(hist[cur].state);
+            doOp(getVar(v.id), 'sort', { algorithm: alg.id });
+            toast(sum.text, sum.kind);
+            return;
           }
           lastCode = C(sum.code.py, sum.code.js);
           render();
@@ -929,11 +1031,10 @@ import { GraphView } from './graph.js';
       run(null, null, null, null, { rec: false });
     }
     function pin(cid) {
-      const c = getVar(cid); if (!c || S.pins.includes(cid)) return;
-      run(`open ${pathOf(c)}`, null, () => { S.pins.push(cid); sel = { varId: cid }; }, () => toast(`<b>${esc(pathOf(c))}</b> opened as its own card. It is the same Value, not a copy.`));
+      doOp(getVar(cid), 'pin');
     }
     function unpin(cid) {
-      run(`close ${pathOf(getVar(cid))}`, null, () => { S.pins = S.pins.filter(p => p !== cid); open.add(cid); shut.delete(cid); });
+      doOp(getVar(cid), 'unpin');
     }
 
     // ---------- Selection & editing ----------
@@ -1007,12 +1108,8 @@ import { GraphView } from './graph.js';
         case 'list': return doOp(v, 'setAt', { index: k, value: nv });
         case 'dict': return doOp(v, 'put', { key: it.k, value: nv });
         case 'record': return doOp(v, 'setField', { key: it.k, value: nv });
-        case 'linked': return run(`${fmt(it.v)} → ${fmt(nv)}`, C(`node.value = ${q(nv, 'py')}`, `node.value = ${q(nv, 'js')};`), () => { it.v = fromJS(nv); });
-        case 'set':
-          if (v.items.some(x => x.v === nv)) return reject(C(`${pathOf(v, 'py')}.add(${q(nv, 'py')})  # already present`, `${pathOf(v, 'js')}.add(${q(nv, 'js')});  // already present`), `<b>${esc(fmt(nv))}</b> is already in the set`, elOf(it.id));
-          return run(`replace ${fmt(it.v)} → ${fmt(nv)}`, C(`${pathOf(v, 'py')}.discard(${q(it.v, 'py')})\n${pathOf(v, 'py')}.add(${q(nv, 'py')})`, `${pathOf(v, 'js')}.delete(${q(it.v, 'js')});\n${pathOf(v, 'js')}.add(${q(nv, 'js')});`),
-            () => { v.items.splice(k, 1); const ni = { id: uid(), v: fromJS(nv) }; v.items.push(ni); sel = { varId: v.id, itemId: ni.id }; },
-            () => toast('Set items can’t change in place: the old value is removed and the new one added'));
+        case 'linked': return doOp(v, 'llSet', { index: k, value: nv });
+        case 'set': return doOp(v, 'replace', { value: it.v, with: nv });
       }
     }
     function startEdit(el, v, it, apply) {
@@ -1049,7 +1146,7 @@ import { GraphView } from './graph.js';
           case 'pin': pin(v.id); break;
           case 'unpin': unpin(v.id); break;
           case 'focus': { const c = cardOf(v.id); if (c) { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); ring(c, '#4a8cff'); } break; }
-          case 'drop': run(`del ${v.name}`, C(`del ${v.name}`, `${v.name} = undefined;`), () => { S.vars = S.vars.filter(x => x !== v); }); break;
+          case 'drop': doOp(v, 'drop'); break;
         }
         return;
       }
@@ -1148,32 +1245,41 @@ import { GraphView } from './graph.js';
       S = clone(hist[i].state); cur = i;
       lastCode = hist[i].code;
       // Undoing past the moment a graph got its schema (or its Bindings) leaves nothing to draw: back to Cards.
-      if (GRAPHISH.has(o.rep) && !(curSchema() && graphOk(curSchema()))) { setRep('cards'); return; }
-      if (o.rep === 'table' && !S.vars.some(v => v.name === target.table)) { setRep('cards'); return; }
+      if (!repFits(S)) { setRep('cards'); return; }
       render(true); play(first);
       refresh();
     }
     // Replay is the Step-through engine's 'replay' over the timeline, so it gets the same Step bar:
-    // pause, single steps, speed, Finish, and Stop (which returns to where you were).
+    // pause, single steps, speed, Finish, and Stop (which returns to where you were). It covers the steps around
+    // the current one that the Representation on screen can draw: a Graph starts where its graph was loaded.
+    function replayRange() {
+      let a = cur, b = cur;
+      while (a > 0 && repFits(hist[a - 1].state)) a--;
+      while (b < hist.length - 1 && repFits(hist[b + 1].state)) b++;
+      return [a, b];
+    }
     function replay() {
-      if (busy || hist.length < 2) return false;
+      const [a, b] = replayRange();
+      if (busy) return false;
+      if (a === b) { toast('Nothing to replay here yet.'); return false; }
       const from = cur;
       let pos = cur;
       // In the app, Replay only shows the old states; the Document changes only if it is finished.
-      const go = i => { busy = false; if (host) showState(clone(hist[i].state), hist[i].code); else jumpTo(i); busy = true; refresh(); };
-      const t = { kind: 'timeline', length: hist.length, label: i => hist[i].label, goto: i => { pos = i; } };
+      const go = i => { if (!hist[i]) return; busy = false; if (host) showState(clone(hist[i].state), hist[i].code); else jumpTo(i); busy = true; refresh(); };
+      const t = { kind: 'timeline', length: b - a + 1, label: i => hist[a + i].label, goto: i => { pos = a + i; } };
       busy = true; refresh();
       return stepper.run(Steps.get('replay'), t, null, {
         show(step, { fast }) { if (!fast) go(pos); },
         end(sum) {
-          if (host) { go(from); busy = false; if (sum) jumpTo(hist.length - 1); }
-          else go(sum ? hist.length - 1 : from);
+          if (host) { go(cur); busy = false; if (sum) jumpTo(b); }   // `cur` follows the Document
+          else go(sum ? b : from);
           busy = false; refresh();
-          toast(sum ? sum.text : 'Stopped. Back where you were.');
+          toast(sum ? sum.text : host && cur !== from ? 'Stopped, because the data changed.' : 'Stopped. Back where you were.');
         },
       });
     }
     function load(preset, rep = 'cards', tgt) {
+      if (!direct) return host.run('dataviz.load', { example: preset });
       unmountGraph();
       setup = null; main.querySelector('.dv-gsetup')?.remove();
       o.preset = preset;
@@ -1391,6 +1497,7 @@ import { GraphView } from './graph.js';
     }
     // Saving a schema is an Operation like any other: it is part of the data, so Undo covers it.
     function saveSchema(pk, schema) {
+      if (!direct) return host.run('dataviz.schema', { graph: pk, schema });
       const pb = schema.progress && schema.progress.bind, makeSet = pb && !varNamed(pb);
       const was = !!S.schemas[pk];
       const code = C(`# ${was ? 'updated' : 'saved'} the Graph schema for ${schema.bind.nodes} + ${schema.bind.connections}`, `// ${was ? 'updated' : 'saved'} the Graph schema for ${schema.bind.nodes} + ${schema.bind.connections}`);
@@ -1449,7 +1556,7 @@ import { GraphView } from './graph.js';
         dataset: graphData(s), rep: o.rep, notation: graphNotation, notify: (h, k) => toast(h, k), stepper,
         motion: { reduced, speed: () => o.speed },   // the host's motion setting and speed, read live
         tool,
-        onEdit: applyGraph,
+        onEdit: graphEdit,
         onSelect: g => { sel = selFromGraph(g); if (host) syncSel(); },
         onInfo: code => { lastCode = code; },
         onRep: r => setRep(r),
@@ -1501,13 +1608,21 @@ import { GraphView } from './graph.js';
     // The Graph reports a snapshot after each gesture; the difference from the Bindings becomes ordinary
     // Operations (append, set a field, delete, add to a Set), recorded as one timeline step with one Code echo.
     // It is the same snapshot diff that turns a reloaded Document into Operations (DATA-VISUALIZER.md §3).
-    function applyGraph(snap, label) {
-      const pk = target.graph, b = snap.schema.bind;
+    // In the app a gesture is the Command `dataviz.graph`, with only what changed.
+    let gesture = false;
+    function graphEdit(snap, label) {
+      if (direct) return applyGraph(snap, label, target.graph, true);
+      const change = diffSnap(graphData(curSchema()), snap);
+      if (!Object.keys(change).length) return;
+      gesture = true;
+      try { host.run('dataviz.graph', { graph: target.graph, label, change }); } finally { gesture = false; }
+    }
+    function applyGraph(snap, label, pk, drawn) {
+      const b = snap.schema.bind;
       const nv = varNamed(b.nodes), cv = varNamed(b.connections);
       if (!nv || !cv) return;
       const py = [], js = [];
       const out = (p, j) => { py.push(p); js.push(j); };
-      const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
       const L1 = (v, l) => lit(v, l, 0, 3);
       const typeOf = c => c.items.find(it => isColl(it.v) && it.v.kind === 'record')?.v.type;
       const wrap = (rec, type) => fromJS(type ? Object.assign({ $record: type }, rec) : rec);
@@ -1577,8 +1692,8 @@ import { GraphView } from './graph.js';
       if (!py.length) return;
       lastCode = C(py.join('\n'), js.join('\n'));
       record(label, lastCode);
-      fromGraph = true; render(); fromGraph = false;
-      footer();
+      fromGraph = drawn; render(); fromGraph = false;   // the Graph already shows its own gesture
+      if (!drawn) refresh();
     }
 
     // --- Table ---
@@ -1729,25 +1844,10 @@ import { GraphView } from './graph.js';
       R.sidebar.addEventListener('change', e => { if (e.target.matches('[data-stepalg]')) stepAlg[e.target.dataset.stepalg] = e.target.value; });
       R.sidebar.addEventListener('click', e => {
         const b = e.target.closest('[data-op]'); if (b && sel) doOp(getVar(sel.varId), b.dataset.op, args());
+        if (e.target.closest('[data-replay]')) replay();
         if (e.target.closest('[data-steprun]')) { const src = stepSource(); if (src) src.run(stepAlg[src.target.kind], args().value); }
       });
     }
-    function footer() {
-      if (!R.footer) return;   // one Operation timeline, whichever Representation is on screen
-      R.footer.innerHTML = `<div class="dv-tl">
-        <button class="dv-tb" data-tl="undo" title="Undo (Ctrl Z)"${cur === 0 || busy ? ' disabled' : ''}>${ICON.undo}</button>
-        <button class="dv-tb" data-tl="redo" title="Redo (Ctrl Y)"${cur === hist.length - 1 || busy ? ' disabled' : ''}>${ICON.redo}</button>
-        <button class="dv-tb" data-tl="replay"${hist.length < 2 || busy ? ' disabled' : ''}>${ICON.play}Replay</button>
-        <div class="dv-track">${hist.map((s, i) => `<span class="dv-step${i === cur ? ' cur' : ''}${i > cur ? ' future' : ''}" data-step="${i}">${esc(s.label)}</span>`).join('')}</div>
-        <span class="dv-pos">step ${cur} of ${hist.length - 1}</span></div>`;
-      const tr = R.footer.querySelector('.dv-track'), c = tr.querySelector('.cur');
-      if (c) tr.scrollLeft = Math.max(0, c.offsetLeft - tr.clientWidth + c.offsetWidth + 40);
-    }
-    if (R.footer) R.footer.addEventListener('click', e => {
-      const b = e.target.closest('[data-tl]'), s = e.target.closest('[data-step]');
-      if (b) ({ undo: () => jumpTo(cur - 1), redo: () => jumpTo(cur + 1), replay })[b.dataset.tl]();
-      else if (s) jumpTo(Number(s.dataset.step));
-    });
     function header() {
       if (!R.header) return;
       const avail = available(), g = GRAPHISH.has(o.rep);
@@ -1816,8 +1916,14 @@ import { GraphView } from './graph.js';
       const L0 = LITERAL[kind];
       let name = L0.name, k = 2;
       while (S.vars.some(v => v.name === name)) name = L0.name + k++;
-      const v = mk(name, kind, null, L0.vals);
-      run(`new ${name}`, C(`${name} = ${lit(v, 'py')}`, `const ${name} = ${lit(v, 'js')};`), () => { S.vars.push(v); sel = { varId: v.id }; });
+      addVar(name, mk(name, kind, null, L0.vals));
+    }
+    function addVar(name, value) {
+      if (!direct) return host.run('dataviz.new', { name, value: toArg(value) });
+      if (S.vars.some(x => x.name === name)) { toast(`There is already a collection called <b>${esc(name)}</b>.`, 'err'); return false; }
+      const v = Object.assign(fromJS(value), { name, area: null });
+      if (!isColl(v)) return false;
+      return run(`new ${name}`, C(`${name} = ${lit(v, 'py')}`, `const ${name} = ${lit(v, 'js')};`), () => { S.vars.push(v); sel = { varId: v.id }; });
     }
     if (R.toolbar) R.toolbar.addEventListener('click', e => {
       const t = e.target.closest('[data-tool]');
@@ -1842,7 +1948,7 @@ import { GraphView } from './graph.js';
     });
 
     // The Representation menu lists what fits the data, so it changes when the data does.
-    function refresh() { if (host) syncSel(); side(); footer(); canvas.classList.toggle('busy', busy); if (R.header && [...available()].join() !== lastAvail) header(); }
+    function refresh() { if (host) syncSel(); side(); canvas.classList.toggle('busy', busy); if (R.header && [...available()].join() !== lastAvail) header(); }
 
     // ---------- Start ----------
     o.rep = 'cards';
@@ -1861,7 +1967,7 @@ import { GraphView } from './graph.js';
       select(target, index) { const v = find(target); select(v ? { varId: v.id, itemId: index === undefined ? undefined : v.items[index].id } : null); },
       pin(target) { const v = find(target); if (v) pin(v.id); },
       toggle(target) { const v = find(target); if (v) toggle(v.id); },
-      load, setRep, startGraph, openSetup, fits, detect: () => detectGraphs(),
+      load, replay, setRep, startGraph, openSetup, fits, detect: () => detectGraphs(),
       guessSchema: (pk, over) => guessSchema(detectGraphs().find(c => c.pk === pk) || detectGraphs()[0], over),
       // The dataset a Graph view needs for a pair of Bindings: its saved schema, or one inferred from the values.
       graphDataset(pk) { const c = detectGraphs().find(x => x.pk === pk) || detectGraphs()[0]; if (!c) return null; return graphData(S.schemas[c.pk] || guessSchema(c)); },
@@ -1879,6 +1985,24 @@ import { GraphView } from './graph.js';
       get state() { return S; },
       // The framework side (plugins/data-visualizer/src/index.ts).
       fromHost, fromHostSel,
+      // Where Commands arrive. Each takes everything it needs, so it works whatever is selected or on screen.
+      exec: {
+        op: (t, op, a = {}) => {
+          const v = find(t);
+          if (!v) { toast(`There is no collection called <b>${esc(t)}</b>.`, 'err'); return false; }
+          return exec(() => doOp(v, op, Object.fromEntries(Object.entries(a).map(([k, x]) => [k, fromJS(x)]))));
+        },
+        load: example => EXAMPLES[example] && !busy ? exec(() => { load(example, EXAMPLES[example].rep); return true; }) : false,
+        add: (name, value) => !busy && exec(() => addVar(name, value)),
+        schema: (pk, schema) => !busy && exec(() => saveSchema(pk, clone(schema))),
+        graph: (pk, label, change) => {
+          const s = S.schemas[pk];
+          if (busy || !s || !graphOk(s)) { toast('That graph is not in this data.', 'err'); return false; }
+          const had = cur;
+          exec(() => applyGraph(patchSnap(clone(graphData(s)), clone(change)), label, pk, gesture));
+          return cur !== had;
+        },
+      },
       // Commands act on the selected Collection (or the Collection holding the selected Item).
       opOnSelection(op, a = {}) { const v = sel && getVar(sel.varId); return v ? doOp(v, op, Object.assign(args(), a)) : (toast('Select a collection first.', 'err'), false); },
       deleteSelected() { const v = sel && sel.itemId && getVar(sel.varId); if (!v) return false; return toolAct(v, v.items.find(x => x.id === sel.itemId), 'delete'); },

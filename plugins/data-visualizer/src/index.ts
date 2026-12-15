@@ -5,10 +5,12 @@
  *
  * - The data is a **Document** of kind `dataviz.data`, outside the editor: two Areas can show the same one, and
  *   closing an Area loses nothing. Every Operation is one change to it, so one Undo step in the app's history.
- * - Undo and Redo are the app's (Ctrl+Z anywhere, or the timeline). The Operation timeline follows them.
+ * - Undo and Redo are the app's (Ctrl+Z anywhere, or the Undo History editor). Replay plays this Document's
+ *   Operations again without changing it.
  * - The **Selection** is the Document's, shared with Properties and any other editor.
- * - The Item panel is gone from the sidebar: the Document kind describes Items as Fields, so the same panels
- *   show here (through `ctx.properties`) and in the Properties editor, and editing a value there animates here.
+ * - There is no sidebar: an Area shows one thing. The Document kind describes Items as Fields, which the
+ *   Properties editor shows and edits (an edit there animates here). What is about this editor's view (Stored as,
+ *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
 import type { DocumentKind, EditorType, Field, Json, PropertyPanel } from '@blgui/plugin-api';
@@ -21,14 +23,29 @@ import './graph.css';
 
 export const DATA_KIND = 'dataviz.data';
 
-/** Commands on the Selection. Each is an Operation, so one Undo step; menus, keys and Command search can run them. */
-const COMMANDS: { id: string; title: string; run(viz: Viz, args?: Record<string, unknown>): unknown }[] = [
-  { id: 'dataviz.op', title: 'Data: Run Operation', run: (v, a) => v.opOnSelection(String(a?.op ?? ''), (a?.args as Record<string, unknown>) ?? {}) },
+type Args = Record<string, any>;
+
+/**
+ * Every change is one of these, with full arguments, and so is one Undo step that says how it was made. The last
+ * ones work on the Selection: they run `dataviz.op` with the Selection filled in.
+ */
+const COMMANDS: { id: string; title: string; run(viz: Viz, a: Args): unknown }[] = [
+  { id: 'dataviz.op', title: 'Data: Run Operation', run: (v, a) => (a.target ? v.exec.op(a.target, a.op, a.args) : v.opOnSelection(String(a.op ?? ''), a.args ?? {})) },
+  { id: 'dataviz.load', title: 'Data: Load Example', run: (v, a) => v.exec.load(a.example) },
+  { id: 'dataviz.new', title: 'Data: New Collection', run: (v, a) => v.exec.add(a.name, a.value) },
+  { id: 'dataviz.schema', title: 'Data: Save Graph Schema', run: (v, a) => v.exec.schema(a.graph, a.schema) },
+  { id: 'dataviz.graph', title: 'Data: Edit Graph', run: (v, a) => v.exec.graph(a.graph, a.label ?? 'Edit graph', a.change ?? {}) },
+  { id: 'dataviz.replay', title: 'Data: Replay Operations', run: v => v.replay() },
   { id: 'dataviz.delete', title: 'Data: Delete Selected Item', run: v => v.deleteSelected() },
   { id: 'dataviz.sort', title: 'Data: Sort', run: v => v.opOnSelection('sort') },
   { id: 'dataviz.reverse', title: 'Data: Reverse', run: v => v.opOnSelection('reverse') },
   { id: 'dataviz.convertToSet', title: 'Data: Convert to Set', run: v => v.opOnSelection('toSet') },
 ];
+
+/** The open Data Visualizers, the one focused last first. A Command runs in the first that shows its Document. */
+const live: { viz: Viz; doc: string }[] = [];
+/** Set while an editor runs a Command itself: it runs there, and its result comes back. */
+let acting: { viz: Viz; result?: unknown } | undefined;
 
 export interface DataVizState {
   doc?: string;
@@ -51,25 +68,23 @@ const toNotification = (html: string) =>
 export const dataVisualizer: EditorType<DataVizState> = {
   id: 'data-visualizer',
   title: 'Data Visualizer',
-  regions: [{ id: 'header' }, { id: 'toolbar', size: 38 }, { id: 'sidebar', size: 272 }, { id: 'footer' }],
-  minSize: { w: 560, h: 280 },
+  regions: [{ id: 'header' }, { id: 'toolbar', size: 38 }],
+  minSize: { w: 420, h: 280 },
   create(ctx, initial) {
     const docs = () => ctx.data.documents().filter(d => d.kind === DATA_KIND);
     let doc = docs().find(d => d.id === initial?.doc)?.id ?? docs()[0]?.id;
     let viz: Viz | undefined;
     let focused = false;
     let stop = () => {};
-    let offCommands = () => {};
+    let toFront = (): unknown => undefined;
     return {
       mount(r) {
         for (const el of Object.values(r)) el.classList.add('dv-scope');
-        // The sidebar: the Item's Fields (drawn by the host, like Properties), then this editor's own panels.
-        const props = document.createElement('div');
-        props.className = 'dv-props';
+        // This editor's own panels: drawn here, shown in Properties (Editor panels), wherever that Area is.
         const own = document.createElement('div');
-        r.sidebar?.append(props, own);
+        own.className = 'dv-scope dv-panels';
         viz = DataViz.create(
-          { main: r.main, header: r.header, toolbar: r.toolbar, sidebar: own, footer: r.footer },
+          { main: r.main, header: r.header, toolbar: r.toolbar, sidebar: own },
           {
             // Only what was saved: the prototype's defaults fill in the rest.
             ...Object.fromEntries(Object.entries({ lang: initial?.lang, speed: initial?.speed, preset: initial?.preset, rep: initial?.rep }).filter(([, v]) => v !== undefined)),
@@ -82,41 +97,71 @@ export const dataVisualizer: EditorType<DataVizState> = {
               redo: () => ctx.commands.run('screen.redo'),
               focused: () => focused,
               menu: (anchor, items) => ctx.menu.open(anchor, items),
+              run(id, args) {
+                const was = acting;
+                const now: typeof acting = (acting = { viz: viz! });
+                try {
+                  ctx.commands.run(id, { doc, ...args });
+                  return now.result ?? false;
+                } finally {
+                  acting = was;
+                }
+              },
             },
           },
         );
         doc ??= ctx.data.add({ kind: DATA_KIND, name: 'Scratch' }, viz.state);
         ctx.data.show(doc);
         const d = doc;
-        const offProps = ctx.properties.mount(props, { doc: d, selection: true });
+        // One live element: if two Properties views follow this Document, the one that drew last has it.
+        const offPanels = ctx.properties.contribute({
+          doc: d,
+          mount(el) {
+            el.append(own);
+            return () => {
+              if (own.parentElement === el) own.remove();
+            };
+          },
+        });
         const offData = ctx.data.onChange(e => {
           if (e.type === 'data' && e.doc === d) viz!.fromHost(ctx.data.get(d)!, e.cause, e.label);
           else if (e.type === 'selection' && e.doc === d) viz!.fromHostSel(ctx.data.selection(d).active ?? null);
         });
         viz.fromHostSel(ctx.data.selection(d).active ?? null);
         ctx.area.setTitle(ctx.data.info(d)?.name ?? '');
+        const entry = { viz, doc: d };
+        live.push(entry);
+        toFront = () => live.unshift(...live.splice(live.indexOf(entry), 1));
+        const offCommands = COMMANDS.map(c =>
+          ctx.commands.register<Args | undefined>({
+            id: c.id,
+            title: c.title,
+            run(a) {
+              const on = acting;
+              const v = on?.viz ?? live.find(l => !a?.doc || l.doc === a.doc)?.viz;
+              if (!v) throw new Error('No Data Visualizer shows that Document.');
+              const result = c.run(v, a ?? {});
+              if (on) on.result = result;
+              return result;
+            },
+          }),
+        );
         stop = () => {
+          live.splice(live.indexOf(entry), 1);
+          offCommands.forEach(f => f());
           offData();
-          offProps();
+          offPanels();
         };
       },
-      // The focused Data Visualizer owns the dataviz.* Commands (a later registration replaces an earlier one).
       activate() {
         focused = true;
-        offCommands();
-        const offs = COMMANDS.map(c =>
-          ctx.commands.register<Record<string, unknown> | undefined>({ id: c.id, title: c.title, when: 'editor == data-visualizer', run: a => viz && c.run(viz, a) }),
-        );
-        offCommands = () => offs.forEach(f => f());
+        toFront();
       },
       deactivate() {
         focused = false;
-        offCommands();
-        offCommands = () => {};
       },
       getState: () => ({ doc, ...(viz ? { lang: viz.options.lang, speed: viz.options.speed, rep: viz.options.rep, preset: viz.options.preset } : {}) }),
       dispose() {
-        offCommands();
         stop();
         viz?.dispose();
       },

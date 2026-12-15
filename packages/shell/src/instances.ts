@@ -20,7 +20,7 @@ export interface Inst {
   stop: () => void;
 }
 
-const REGION_ORDER: RegionId[] = ['header', 'toolbar', 'main', 'sidebar', 'footer'];
+const REGION_ORDER: RegionId[] = ['header', 'toolbar', 'main'];
 
 export class Instances {
   private map = new Map<string, Inst>();
@@ -180,8 +180,7 @@ function makeRegions(type: EditorType | undefined): Inst['regions'] {
     const el = document.createElement('div');
     el.className = `region-${id}`;
     const size = want.get(id)?.size;
-    if (size && (id === 'toolbar' || id === 'sidebar')) el.style.width = size + 'px';
-    if (size && id === 'footer') el.style.height = size + 'px';
+    if (size && id === 'toolbar') el.style.width = size + 'px';
     out[id] = el;
   }
   return out as Inst['regions'];

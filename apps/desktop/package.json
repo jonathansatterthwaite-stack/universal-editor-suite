@@ -15,6 +15,7 @@
     "@blgui/layout-core": "*",
     "@blgui/properties": "*",
     "@blgui/shell": "*",
+    "@blgui/undo-history": "*",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"
   },

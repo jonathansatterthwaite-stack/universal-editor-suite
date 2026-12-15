@@ -123,19 +123,6 @@ button.tool { border: 0; background: transparent; cursor: pointer; padding: 0; }
 button.tool:hover { color: #fff; background: #3b4049; }
 button.tool.active:hover { background: var(--accent); }
 
-/* ---------- Footer: operation timeline ---------- */
-.region-footer { height: 36px; flex: none; background: var(--region-bg); border-top: 1px solid #1f2226; }
-.dv-tl { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; }
-.dv-tb { height: 24px; min-width: 26px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 4px; background: #3b4049; color: var(--text); font: 11.5px var(--font); cursor: pointer; padding: 0 6px; }
-.dv-tb:disabled { opacity: .35; cursor: default; }
-.dv-tb .ic path[fill] { stroke: none; }
-.dv-track { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: 4px; }
-.dv-track::-webkit-scrollbar { display: none; }
-.dv-step { padding: 3px 9px; border-radius: 11px; background: #33373e; color: var(--text-dim); font: 11px var(--mono); white-space: nowrap; cursor: pointer; flex: none; }
-.dv-step:hover { color: #fff; }
-.dv-step.cur { background: var(--accent); color: #fff; }
-.dv-step.future { opacity: .45; }
-.dv-pos { color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; padding-left: 4px; white-space: nowrap; }
 
 .dv-pop { position: fixed; z-index: 1000; }
 

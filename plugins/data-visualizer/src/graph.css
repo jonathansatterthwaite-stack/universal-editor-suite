@@ -4,7 +4,7 @@
 .eg-wrap { position: absolute; inset: 0; }
 .eg-view { position: absolute; inset: 0; overflow: auto; }
 .eg-wrap[data-rep="graph"] .eg-alt, .eg-wrap:not([data-rep="graph"]) .eg-graph { visibility: hidden; pointer-events: none; }
-/* The legend sits under the drawing; in the Data Visualizer the footer holds the Operation timeline. */
+/* The legend sits under the drawing. */
 .eg-wrap.has-legend .eg-view { bottom: 30px; }
 .eg-wrap.has-legend .ui-toasts { bottom: 40px; }
 .eg-wrap.has-legend .ui-stepbar { bottom: 50px; }
@@ -114,7 +114,7 @@
 .eg-tr-dup { color: #f3cf7a; }
 .eg-tr-note { font-size: 11px; color: var(--text-faint); font-style: italic; }
 
-/* ---------- Sidebar & footer ---------- */
+/* ---------- Panels & legend ---------- */
 .eg-row { display: flex; align-items: center; gap: 7px; padding: 4px 10px; cursor: pointer; flex-wrap: wrap; }
 .eg-row:hover { background: rgba(255, 255, 255, .04); }
 .eg-row .eg-cond { color: var(--text-dim); font-size: 11px; }

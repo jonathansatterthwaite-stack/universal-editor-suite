@@ -46,7 +46,7 @@ _Avoid_: Title bar, menubar, toolbar
 
 **Status bar**:
 The strip across the bottom of a Window. It shows input hints for the current gesture and the app's status.
-_Avoid_: Footer (reserved for a Region)
+_Avoid_: Footer
 
 **Notification**:
 A short message the Host app shows in a standard place and then fades out, such as why an Operation was rejected. Feedback about an Area appears at the bottom of its Main region; anything else appears in the Status bar. Editors ask the host for one; they never draw their own.
@@ -55,7 +55,7 @@ _Avoid_: Toast (an implementation word), popup, alert, snackbar
 ### Inside an Area
 
 **Region**:
-A named part of an Area: header, toolbar, main, sidebar or footer. The Editor type decides which Regions exist, and the user can show, hide and resize them.
+A named part of an Area: header, toolbar or main. The Editor type decides which Regions exist, and the user can show, hide and resize them. There is no sidebar or footer Region: an Area shows one thing, and details go to Properties as **Editor panels**.
 _Avoid_: Panel, section, pane
 
 **Area header**:
@@ -74,9 +74,9 @@ _Avoid_: Viewport, canvas, body
 The Region that holds an Editor's Tools.
 _Avoid_: Tool shelf, palette
 
-**Sidebar**:
-The Region along the right of an Area. It holds settings for the current Selection or view.
-_Avoid_: Inspector, drawer, N-panel
+**Editor panels**:
+Panels an Editor adds to Properties about its own view of a Document: what is not a Field of the data, such as the code of the last Operation, Step through, or actions on the Selection. Properties shows them below the Fields, from the Editor focused last among those showing that Document.
+_Avoid_: Sidebar, N-panel, drawer, inspector (there is no Region inside an Area for them)
 
 **Panel**:
 A collapsible, titled group of controls inside a Region.
@@ -105,8 +105,12 @@ An interaction mode that the user picks from an Editor's Toolbar, such as Select
 _Avoid_: Using "tool" to mean a Plugin or an Editor
 
 **Properties**:
-The Editor type that shows the Fields of one target, picked from the target menu in its Area header: the **Selected item** (the active Item of the Active document's Selection) or the **Document** itself. **Pin** keeps showing what is there now, whatever is selected later. Its Panels are drawn by the host, the same way in any Sidebar.
+The Editor type that shows the Fields of one target, picked from the target menu in its Area header: the **Selected item** (the active Item of the Active document's Selection) or the **Document** itself. **Pin** keeps showing what is there now, whatever is selected later. Its Panels are drawn by the host: the Document kind's Fields first, then the Editor panels of the Editor focused last on that Document.
 _Avoid_: Inspector, property editor, details pane
+
+**Undo History**:
+The Editor type that lists every Undo step in the app, oldest first, from every Document and the Layout. The current step is highlighted; picking a step undoes or redoes until the app is there. Undone steps stay in the list, dimmed, until a new change replaces them. Under each step is the **Command call** that made it, which can be copied and run again.
+_Avoid_: Operation timeline, log, history panel
 
 **Failed editor**:
 An Editor that has stopped working. Its Area shows the error and offers a reload while the rest of the app keeps running.
@@ -148,6 +152,10 @@ _Avoid_: Min bounds, clamp
 A named action that the user can run, such as Split Area or Save. Menus, Shortcuts and Command search all run Commands.
 _Avoid_: Action, operator, function
 
+**Command call**:
+One run of a Command: its name, the module it belongs to and the values it was given, such as `shapes.move({ items: ['sun'], dx: 10, dy: 5 })`. The same call on the same data gives the same result, apart from new ids.
+_Avoid_: Operator call, log line, macro
+
 **Shortcut**:
 A key or mouse combination bound to a Command.
 _Avoid_: Hotkey, keybinding, accelerator
@@ -165,7 +173,7 @@ The current situation (the focused Area, its Editor type and the Selection) that
 _Avoid_: Scope, mode
 
 **Undo step**:
-One user-visible change that Undo reverses as a unit. It can be a change to a Layout or to a Document.
+One user-visible change that Undo reverses as a unit. It can be a change to a Layout or to a Document. It keeps the Command call that made it.
 _Avoid_: Transaction, history entry
 
 ### Data
@@ -356,16 +364,12 @@ _Avoid_: Error, failed edit
 The code that performs the last Operation, written in the current Notation.
 _Avoid_: Snippet, code preview
 
-**Operation timeline**:
-The list of Operations performed so far on the Data Visualizer's Document: its own view of the app's one Undo history. The user can step back, jump to any point, or Replay it.
-_Avoid_: History, log
-
 **Replay**:
-Playing the Operation timeline again from the start, with animation. It is a Step-through of the timeline, so it uses the same **Step bar**: it can be paused, stepped, sped up or finished, and Stop returns to where you were.
+Playing a Document's Operations again in the Data Visualizer, with animation, without changing the Document. It covers the steps the current Representation can draw, so a Graph starts where its graph was loaded. It is a Step-through, so it uses the same **Step bar**: it can be paused, stepped, sped up or finished, and Stop returns to where you were.
 _Avoid_: Playback, rerun
 
 **Step-through**:
-An animated, one-step-at-a-time run of an algorithm (a sort, a search, a graph traversal, or a **Replay** of the Operation timeline) that shows each comparison or move. Every Step-through uses the same engine and the same **Step bar**; the algorithms are entries in one list.
+An animated, one-step-at-a-time run of an algorithm (a sort, a search, a graph traversal, or a **Replay** of earlier Operations) that shows each comparison or move. Every Step-through uses the same engine and the same **Step bar**; the algorithms are entries in one list.
 _Avoid_: Trace, walk, debug mode
 
 **Step bar**:
@@ -453,7 +457,7 @@ _Avoid_: Descendants, closure, subtree
 - Every **Shortcut**, menu item and **Command search** entry runs exactly one **Command**.
 - The **Data Visualizer** shows the **Bindings** from one **Data source**, one **Card** per **Binding**. A **Binding** names exactly one **Value**.
 - A **Collection** contains **Items**, and an **Item**'s value can itself be a **Collection**.
-- Every **Operation** becomes one **Undo step** and one entry in the **Operation timeline**. A **Rejected operation** becomes neither.
+- Every **Operation** becomes one **Undo step**, so one entry in the **Undo History**. A **Rejected operation** becomes neither.
 - A **Document** can be a **Data source**; the **Data Visualizer** is then one more **Editor** showing that **Document**.
 - A **Nested value** is drawn inside its parent, as a **Summary chip**, or as its own **Card** after a **Drill-in**. In every case it is one **Value**, reached by one **Path**.
 - A **Graph** works in any domain: its **Graph schema** supplies the vocabulary, and the engine supplies the drawing.

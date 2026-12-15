@@ -3,13 +3,17 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.2.0';
+export const API_VERSION = '0.5.0';
 
-export type RegionId = 'header' | 'toolbar' | 'main' | 'sidebar' | 'footer';
+/**
+ * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
+ * what an Editor shows go to the Properties editor, as the Document kind's Fields and the Editor's own Editor panels.
+ */
+export type RegionId = 'header' | 'toolbar' | 'main';
 
 export interface RegionSpec {
   id: RegionId;
-  /** Width (toolbar, sidebar) or height (footer) in pixels. */
+  /** Width of the toolbar in pixels. */
   size?: number;
   hidden?: boolean;
 }
@@ -44,8 +48,26 @@ export interface CommandSpec<A = any> {
   run(args: A): unknown;
 }
 
+/** One run of a Command: what the Undo History shows for a step, and enough to run it again. */
+export interface CommandCall {
+  /** The Command's id, such as `screen.area.split`. */
+  command: string;
+  /** What it was called with: plain data, copied when it ran. */
+  args?: unknown;
+  /** The Command's title. */
+  title: string;
+  /** Who registered it: an Editor type's title, "Shell" or "App". */
+  module: string;
+}
+
+/**
+ * Change data from inside a Command, with everything it needs in its arguments (ids, not "the selection"). The
+ * Undo step then carries the call, so the user can see which function made a change, copy it and run it again.
+ * A Command that works on the Selection should look it up and run itself, or another Command, with full arguments:
+ * when one Command runs another, the step gets the inner call.
+ */
 export interface CommandService {
-  /** Returns a function that removes the command. */
+  /** Returns a function that removes the command. A later command with the same id hides this one until removed. */
   register<A>(cmd: CommandSpec<A>): () => void;
   run(id: string, args?: unknown): boolean;
 }
@@ -145,21 +167,54 @@ export interface DocumentKind {
   itemName?(data: Json, item: string): string | undefined;
 }
 
+/** What a property view shows: the active Item of the active Document's Selection, the active Document itself, or a fixed Document or Item (a pinned view). */
+export type PropertyTarget = 'selection' | 'document' | { doc: string; item?: string };
+
 /**
- * What a property view shows: the active Item of the active Document's Selection, the active Document itself,
- * a fixed Document or Item (a pinned view), or the active Item of one Document's Selection (an editor's Sidebar).
+ * Panels an Editor adds to Properties about its own view of a Document: what is not a Field of the data, such as
+ * the code of the last Operation, Step through, or actions on the Selection. Editors have no Sidebar; this is
+ * where such panels go. Properties shows them below the Fields while it follows the Selection, taken from the
+ * Editor that was focused last among those showing that Document.
  */
-export type PropertyTarget = 'selection' | 'document' | { doc: string; item?: string } | { doc: string; selection: true };
+export interface EditorPanels {
+  /** The Document they are about. */
+  doc: string;
+  /** Draw them into `el`. Return a function that takes them out again. Properties may move them between views. */
+  mount(el: HTMLElement): () => void;
+}
 
 export interface PropertiesService {
   /**
    * Draw the Panels for `target` into `el` and keep them up to date. Edits become Undo steps.
-   * Any editor can use it, in the Properties editor's Main region or in its own Sidebar.
+   * The Properties editor uses it; any other view of properties should too, so a Field looks the same everywhere.
    * Returns a function that stops and clears it.
    */
   mount(el: HTMLElement, target: PropertyTarget): () => void;
   /** What `target` points at right now, if anything. */
   resolve(target: PropertyTarget): { doc: string; item?: string } | undefined;
+  /** Add this Editor's panels to Properties. Returns a function that removes them. */
+  contribute(panels: EditorPanels): () => void;
+}
+
+// ---- Undo history ----
+
+export interface HistoryStep {
+  label: string;
+  /** The Document it changed; none for a layout change. */
+  doc?: string;
+  /** The Command call that made it; none if the data was changed outside a Command. */
+  call?: CommandCall;
+}
+
+/** The app's one Undo history: every Document's changes and the layout's, in the order they happened. */
+export interface HistoryService {
+  /** Oldest first. The first `position()` steps are applied; the rest can be redone. */
+  steps(): HistoryStep[];
+  position(): number;
+  /** Undo or redo until `position` steps are applied. 0 is the oldest state kept. */
+  goTo(position: number): void;
+  /** Returns a function that stops listening. */
+  onChange(f: () => void): () => void;
 }
 
 // ---- Menus ----
@@ -179,6 +234,7 @@ export interface EditorContext {
   notify: NotifyService;
   data: DataService;
   properties: PropertiesService;
+  history: HistoryService;
   menu: MenuService;
   area: {
     readonly id: string;

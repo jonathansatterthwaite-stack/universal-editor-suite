@@ -9,6 +9,8 @@ export interface VizHost {
   redo(): void;
   focused(): boolean;
   menu(anchor: HTMLElement, items: MenuItemSpec[]): void;
+  /** Run a dataviz.* Command on this editor's Document and return its result. */
+  run(command: string, args: Record<string, unknown>): unknown;
 }
 
 export interface VizOptions {
@@ -27,8 +29,17 @@ export interface Viz {
   fromHostSel(id: string | null): void;
   op(target: string, op: string, args?: Record<string, unknown>): boolean;
   setRep(rep: string): void;
+  /** Where Commands arrive, with full arguments. */
+  exec: {
+    op(target: string, op: string, args?: Record<string, unknown>): unknown;
+    load(example: string): boolean;
+    add(name: string, value: unknown): unknown;
+    schema(graph: string, schema: unknown): unknown;
+    graph(graph: string, label: string, change: unknown): boolean;
+  };
   opOnSelection(op: string, args?: Record<string, unknown>): boolean;
   deleteSelected(): boolean;
+  replay(): unknown;
   readonly selectedKind: Coll['kind'] | null;
   dispose(): void;
 }
@@ -42,7 +53,7 @@ export interface Coll {
 }
 
 export declare const DataViz: {
-  create(regions: { main: HTMLElement; header?: HTMLElement; toolbar?: HTMLElement; sidebar?: HTMLElement; footer?: HTMLElement }, opts?: VizOptions): Viz;
+  create(regions: { main: HTMLElement; header?: HTMLElement; toolbar?: HTMLElement; sidebar?: HTMLElement }, opts?: VizOptions): Viz;
   KIND: Record<Coll['kind'], { caption: string; facts: [string, string][]; cost: [string, string][] }>;
   LANG: Record<'py' | 'js', { label: string; elType(v: unknown): string }>;
   typeName(c: Coll, lang: 'py' | 'js'): string;

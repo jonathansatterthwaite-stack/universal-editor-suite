@@ -4,7 +4,7 @@ Status: draft v0.4 (2026-12-06). Terms in **bold** are in [GLOSSARY.md](../GLOSS
 This doc is part of the [Data Visualizer spec](DATA-VISUALIZER.md).
 
 - Interactive prototype: the Data Visualizer, [`prototypes/data-visualizer/index.html?example=creatures&rep=graph`](../prototypes/data-visualizer/index.html?example=creatures&rep=graph). Choose an example from the header, or use `?example=skills|courses|orders`. The old `prototypes/graph-view` page now redirects there.
-- The Graph is one **Representation** of the Data Visualizer, not a separate editor. It draws and takes gestures; the Data Visualizer owns the data, Selection, undo, the Operation timeline and the Code echo.
+- The Graph is one **Representation** of the Data Visualizer, not a separate editor. It draws and takes gestures; the Data Visualizer owns the data, Selection, Undo steps, Replay and the Code echo.
 - Labelled mockups: [DESIGN.md §15–20](DESIGN.md#15--graph-representation)
 
 ## 1. What it is for
@@ -68,7 +68,7 @@ The engine contains **no domain knowledge**. Everything specific to a domain liv
 | `badge` | A small badge on the label (`{v}` templates, such as `{v}g` or `⏱ {v}`) | cost, actor, timeout, once |
 | `none` | Shown only in the editor, the table and the stored data | notes, ids, bookkeeping |
 
-The legend, in a strip along the bottom of the graph, is generated from these declarations, so each domain gets its own legend. (The Area's footer stays the Operation timeline.)
+The legend, in a strip along the bottom of the graph, is generated from these declarations, so each domain gets its own legend.
 
 ## 3. How to store the data
 
@@ -154,7 +154,7 @@ These work the same in every domain; the wording comes from the schema.
 |---|---|
 | Drag from any node onto any other | Adds a connection with a default value for the first per-way Quality. The Notification names the derived Relation in the domain's words ("Leads to", "Returns to"). Dropping onto the reverse of a one-way connection makes it two-way. |
 | Select a connection | Opens an editor built from the schema: direction (with flip), then every Quality: per-way ones once for each direction, the rest with their encoding tag; Requirements, and **Add a quality to the schema** (name, type, options, how it is drawn) |
-| Select a node | The host's Item panel is titled with the node's name and gains the Graph's rows (colour group, derived Tier, Progress, what it can reach). The Graph adds Connects to, Comes from and what it unlocks; the host adds Stored as, Code, the Collection's facts and Step through. One sidebar contract: [DATA-VISUALIZER.md §7](DATA-VISUALIZER.md#7-understanding-features) |
+| Select a node | The host's Item panel is titled with the node's name and gains the Graph's rows (colour group, derived Tier, Progress, what it can reach). The Graph adds Connects to, Comes from and what it unlocks; the host adds Stored as, Code, the Collection's facts and Step through. All of it shows in Properties, one contract for every Representation: [DATA-VISUALIZER.md §7](DATA-VISUALIZER.md#7-understanding-features) |
 | Double-click a node | Adds it to, or discards it from, the Progress Set (when the schema has one) |
 | Tools | Insert on empty space adds a node in the Tier band that was clicked; Insert on a node adds a node one Tier on, connected from it; Delete removes the clicked node or connection. In the Matrix, Insert on an empty cell connects its row to its column. Each is one Operation |
 | Step through, from a node | The host's one Step through panel lists breadth-first and depth-first Step-through, from the shared engine ([PLAN.md §7.7](PLAN.md#77-step-through-engine)); in the Progress view, locked connections are shown as blocked |
@@ -183,7 +183,7 @@ The pair of fields becomes `from`/`to`. Common pairs are recognised first (`from
 
 **3. Confirm.** A setup panel shows the proposal: the Bindings, from/to, noun, label, tier (or derived), colour field, the Progress Set, and the Qualities that were found (per-way ones marked). Every guess can be changed, and the summary updates live. **Open as Graph** saves the confirmed schema with the data. Saving is itself an Operation ("show ‹connections› as a graph", creating the Progress Set if it is new), so it can be undone, and reopening skips the panel. **Schema…** in Graph mode reopens it.
 
-**4. Every gesture is an Operation.** The Graph view draws and takes gestures; it does not keep its own copy of the data. After each gesture it hands the host a snapshot, and the host compares it with the Bindings and records the difference as ordinary Operations, in one timeline step with one Code echo, in the current Notation:
+**4. Every gesture is an Operation.** The Graph view draws and takes gestures; it does not keep its own copy of the data. After each gesture it hands the host a snapshot, and the host compares it with the Bindings and records the difference as ordinary Operations, in one Undo step with one Code echo, in the current Notation. The gesture itself is one Command, `dataviz.graph`, whose arguments are only what changed, so it shows in the Undo History and can run again:
 
 | Gesture | Operation |
 |---|---|

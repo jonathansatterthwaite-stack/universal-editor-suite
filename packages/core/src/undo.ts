@@ -2,8 +2,14 @@
  * Undo (docs/PLAN.md §7.2): one stack of Undo steps. Layout changes and data changes both push steps,
  * each with its own undo and redo.
  */
+import type { CommandCall, HistoryStep } from '@blgui/plugin-api';
+
 export interface UndoStep {
   label: string;
+  /** The Document it changed; none for a layout change. */
+  doc?: string;
+  /** The Command call that made the change. Filled in when the step is pushed while a Command runs. */
+  call?: CommandCall;
   undo(): void;
   redo(): void;
 }
@@ -13,11 +19,12 @@ export class UndoStack {
   private undone: UndoStep[] = [];
   private subs = new Set<() => void>();
 
-  constructor(private limit = 200) {}
+  /** `running` says which Command call is making the change, if any. */
+  constructor(private limit = 200, private running: () => CommandCall | undefined = () => undefined) {}
 
   /** Record a change that has already been applied. Clears the redo branch. */
   push(t: UndoStep) {
-    this.done.push(t);
+    this.done.push({ ...t, call: t.call ?? this.running() });
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
     this.emit();
@@ -41,13 +48,38 @@ export class UndoStack {
     return t;
   }
 
+  /** How many steps are applied: 0 is the oldest state kept. */
+  get position() {
+    return this.done.length;
+  }
+  /** Every step, oldest first: the first `position` are applied, the rest can be redone. */
+  steps(): HistoryStep[] {
+    return [...this.done, ...[...this.undone].reverse()].map(({ label, doc, call }) => ({ label, doc, call }));
+  }
+  /** Undo or redo until `position` steps are applied. Listeners hear about it once. */
+  goTo(position: number) {
+    const to = Math.max(0, Math.min(this.done.length + this.undone.length, Math.trunc(position)));
+    if (to === this.done.length) return;
+    while (this.done.length > to) {
+      const t = this.done.pop()!;
+      t.undo();
+      this.undone.push(t);
+    }
+    while (this.done.length < to) {
+      const t = this.undone.pop()!;
+      t.redo();
+      this.done.push(t);
+    }
+    this.emit();
+  }
+
   get canUndo() {
     return this.done.length > 0;
   }
   get canRedo() {
     return this.undone.length > 0;
   }
-  /** Labels, oldest first, for an undo history list. */
+  /** Labels only, oldest first. */
   get labels() {
     return { done: this.done.map(t => t.label), undone: this.undone.map(t => t.label).reverse() };
   }

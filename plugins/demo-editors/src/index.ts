@@ -2,8 +2,8 @@
  * Demo editors for the shell (milestone 2). Not "placeholders": in the glossary a Placeholder is what an Area shows
  * when its Editor type's Plugin is missing. Written against @blgui/plugin-api only, in plain DOM, to show
  * that the editor contract needs no UI library. Each one exercises a different part of the contract:
- * Text (state, header region), Canvas (toolbar region, resize, animation), Info (sidebar and footer regions,
- * activate/deactivate), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
+ * Text (state, header region), Canvas (toolbar region, resize, animation), Info (activate/deactivate,
+ * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
 import type { DocumentKind, EditorType, Json, PropertyPanel } from '@blgui/plugin-api';
@@ -29,11 +29,10 @@ const CSS = `
 .ph-tool:hover { background: #3b4049 !important; }
 .ph-tool.on { background: var(--accent) !important; color: #fff !important; }
 .ph-info { position: absolute; inset: 0; padding: 14px 16px; overflow: auto; user-select: text; }
-.ph-info h2 { margin: 0 0 8px; font-size: 14px; }
+.ph-info h2 { margin: 14px 0 8px; font-size: 14px; }
+.ph-info h2:first-child { margin-top: 0; }
 .ph-kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .ph-kv dt { color: var(--text-dim); } .ph-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
-.ph-panel { margin: 6px; border-radius: 5px; background: var(--panel-bg); padding: 6px 8px 8px; }
-.ph-panel b { display: block; margin-bottom: 4px; }
 .ph-log { font: 11px/16px var(--mono); color: var(--text-dim); white-space: pre-wrap; }
 .ph-crash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); text-align: center; padding: 12px; }
 .ph-btn { height: 24px; padding: 0 10px; border-radius: 5px; background: #3b4049 !important; color: var(--text) !important; font-weight: 600; }
@@ -173,8 +172,7 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
 export const infoEditor: EditorType<{ opened: number }> = {
   id: 'info',
   title: 'Info',
-  regions: [{ id: 'sidebar', size: 200 }, { id: 'footer' }],
-  minSize: { w: 260, h: 80 }, // room for the 200px sidebar
+  minSize: { w: 180, h: 80 },
   create(ctx, initial) {
     const opened = (initial?.opened ?? 0) + 1;
     const dd = (s = '—') => h('dd', { textContent: s });
@@ -183,10 +181,8 @@ export const infoEditor: EditorType<{ opened: number }> = {
     const note = (s: string) => {
       log.textContent = (s + '\n' + log.textContent).split('\n').slice(0, 8).join('\n');
     };
-    const foot = h('span');
     const refresh = () => {
       fields.area.textContent = ctx.area.id;
-      foot.textContent = `Area ${ctx.area.id}`;
     };
     const pingBtn = h('button', { class: 'ph-btn', type: 'button', textContent: 'Notify here' });
     pingBtn.addEventListener('click', () => ctx.notify(`Hello from <b>Area ${ctx.area.id}</b>.`, { area: true }));
@@ -197,10 +193,11 @@ export const infoEditor: EditorType<{ opened: number }> = {
           h('div', { class: 'ph-info' },
             h('h2', { textContent: 'Area info' }),
             h('dl', { class: 'ph-kv' }, h('dt', { textContent: 'Area' }), fields.area, h('dt', { textContent: 'Main region' }), fields.size, h('dt', { textContent: 'Focused' }), fields.focus, h('dt', { textContent: 'Times created' }), fields.opened),
+            pingBtn,
+            h('h2', { textContent: 'Events' }),
+            log,
           ),
         );
-        r.sidebar?.append(h('div', { class: 'ph-panel' }, h('b', { textContent: 'Events' }), log), h('div', { class: 'ph-panel' }, pingBtn));
-        r.footer?.append(foot);
         refresh();
         note('mounted');
       },
@@ -432,37 +429,61 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
         root.removeEventListener('pointerup', up);
         root.removeEventListener('pointercancel', up);
         if (!dx && !dy) return draw();
-        ctx.data.change(doc!, moving.size > 1 ? `Move ${moving.size} shapes` : 'Move shape', (d: Scene) => {
-          for (const s of d.shapes) if (moving.has(s.id)) (s.x += dx), (s.y += dy);
-        });
+        ctx.commands.run('shapes.move', { doc, items: [...moving], dx, dy });
       };
       root.addEventListener('pointermove', move);
       root.addEventListener('pointerup', up);
       root.addEventListener('pointercancel', up);
     });
 
-    addBtn.addEventListener('click', () => {
+    function newShape(): SceneShape | undefined {
       const sc = scene();
-      if (!doc || !sc) return;
+      if (!sc) return;
       const n = sc.shapes.length + 1;
       let id = `shape${n}`;
       for (let k = n; sc.shapes.some(s => s.id === id); k++) id = `shape${k}`;
       const kinds: ShapeKind[] = ['circle', 'square', 'triangle'];
-      const shape: SceneShape = {
+      return {
         id, name: `Shape ${n}`, shape: kinds[n % 3]!, x: Math.round(sc.width * (0.2 + 0.6 * Math.random())), y: Math.round(sc.height * (0.25 + 0.5 * Math.random())),
         size: 50, color: hslToHex((n * 67) % 360, 70, 62), visible: true,
       };
-      ctx.data.change(doc, 'Add shape', (d: Scene) => void d.shapes.push(shape));
-      ctx.data.select(doc, [id]);
-    });
-    delBtn.addEventListener('click', () => {
-      if (!doc) return;
-      const gone = new Set(ctx.data.selection(doc).items);
-      ctx.data.change(doc, gone.size > 1 ? `Delete ${gone.size} shapes` : 'Delete shape', (d: Scene) => {
-        d.shapes = d.shapes.filter(s => !gone.has(s.id));
-      });
-      ctx.data.select(doc, []);
-    });
+    }
+    addBtn.addEventListener('click', () => ctx.commands.run('shapes.add'));
+    delBtn.addEventListener('click', () => ctx.commands.run('shapes.delete'));
+
+    // Every change is a Command with full arguments, so the Undo History can say which call made it. Without
+    // arguments, add and delete work out a shape or the Selection and run again with them.
+    const registerCommands = () => [
+      ctx.commands.register<{ doc: string; items: string[]; dx: number; dy: number }>({
+        id: 'shapes.move', title: 'Move Shapes',
+        run: a =>
+          ctx.data.change(a.doc, a.items.length > 1 ? `Move ${a.items.length} shapes` : 'Move shape', (d: Scene) => {
+            for (const s of d.shapes) if (a.items.includes(s.id)) (s.x += a.dx), (s.y += a.dy);
+          }),
+      }),
+      ctx.commands.register<{ doc: string; shape: SceneShape } | undefined>({
+        id: 'shapes.add', title: 'Add Shape',
+        run(a) {
+          if (!a) {
+            const shape = newShape();
+            return shape && ctx.commands.run('shapes.add', { doc, shape });
+          }
+          if (shapesOf(ctx.data.get(a.doc) ?? null).some(s => s.id === a.shape.id)) throw new Error(`There is already a shape called “${a.shape.id}”.`);
+          ctx.data.change(a.doc, 'Add shape', (d: Scene) => void d.shapes.push(a.shape));
+          ctx.data.select(a.doc, [a.shape.id]);
+        },
+      }),
+      ctx.commands.register<{ doc: string; items: string[] } | undefined>({
+        id: 'shapes.delete', title: 'Delete Shapes',
+        run(a) {
+          if (!a) return doc && ctx.commands.run('shapes.delete', { doc, items: ctx.data.selection(doc).items });
+          ctx.data.change(a.doc, a.items.length > 1 ? `Delete ${a.items.length} shapes` : 'Delete shape', (d: Scene) => {
+            d.shapes = d.shapes.filter(s => !a.items.includes(s.id));
+          });
+          ctx.data.select(a.doc, []);
+        },
+      }),
+    ];
 
     let off = () => {};
     return {
@@ -471,12 +492,14 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
         r.main.append(root);
         r.header?.append(addBtn, delBtn, count);
         ctx.data.show(doc);
-        off = ctx.data.onChange(e => {
+        const offs = registerCommands();
+        const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {
             if (!doc || !ctx.data.info(doc)) ctx.data.show((doc = pickDoc()));
             draw();
           } else if ('doc' in e && e.doc === doc && e.type !== 'active') draw();
         });
+        off = () => [offData, ...offs].forEach(f => f());
         draw();
       },
       getState: () => ({ doc }),

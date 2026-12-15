@@ -226,7 +226,7 @@ import { Steps } from './steps.js';
         <div class="eg-labels"></div><div class="eg-nodes"></div></div></div>
       <div class="eg-view eg-alt"></div><div class="ui-toasts"></div>${R.footer ? '' : '<div class="eg-legendbar"></div>'}</div>`;
     const wrap = R.main.querySelector('.eg-wrap'), canvas = wrap.querySelector('.eg-canvas'), svgEl = wrap.querySelector('.eg-svg');
-    // The legend belongs to the Representation: in the host's footer only when one is given (the timeline lives there).
+    // The legend belongs to the Representation: under the drawing, unless a footer element is given.
     const legendEl = R.footer || wrap.querySelector('.eg-legendbar');
     wrap.classList.toggle('has-legend', !R.footer);
     const gEdges = wrap.querySelector('.eg-edges'), gReq = wrap.querySelector('.eg-req'), labels = wrap.querySelector('.eg-labels'), nodesEl = wrap.querySelector('.eg-nodes');

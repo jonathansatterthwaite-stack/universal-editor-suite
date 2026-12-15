@@ -66,6 +66,20 @@ describe('commands', () => {
   });
 });
 
+describe('commands with the same id', () => {
+  it('runs the newest, and the earlier one again when that is removed', () => {
+    const r = new CommandRegistry();
+    const offA = r.register({ id: 'a', title: 'A', run: () => 'first' });
+    const offB = r.register({ id: 'a', title: 'A', run: () => 'second' });
+    expect(r.run('a').result).toBe('second');
+    expect(r.list()).toHaveLength(1);
+    offB();
+    expect(r.run('a').result).toBe('first');
+    offA();
+    expect(r.run('a').ran).toBe(false);
+  });
+});
+
 describe('undo stack', () => {
   it('undoes and redoes, and a new change clears redo', () => {
     let v = 0;
@@ -81,6 +95,47 @@ describe('undo stack', () => {
     v = 5; set(5, 1);
     expect(u.canRedo).toBe(false);
     expect(u.labels.done).toEqual(['set 1', 'set 5']);
+  });
+
+  it('goes to any position, telling listeners once', () => {
+    let v = 0;
+    let heard = 0;
+    const u = new UndoStack();
+    for (let i = 1; i <= 4; i++) {
+      v = i;
+      u.push({ label: `set ${i}`, doc: i === 3 ? 'd' : undefined, undo: () => (v = i - 1), redo: () => (v = i) });
+    }
+    u.onChange(() => heard++);
+    u.goTo(1);
+    expect([v, u.position, heard]).toEqual([1, 1, 1]);
+    expect(u.steps().map(s => s.label)).toEqual(['set 1', 'set 2', 'set 3', 'set 4']);
+    expect(u.steps()[2]!.doc).toBe('d');
+    u.goTo(3);
+    expect([v, u.position, heard]).toEqual([3, 3, 2]);
+    u.goTo(3);
+    expect(heard).toBe(2);
+    u.goTo(-5);
+    expect(v).toBe(0);
+    u.goTo(99);
+    expect([v, u.position]).toEqual([4, 4]);
+  });
+
+  it('keeps the innermost Command call with each step, as it was called', () => {
+    const r = new CommandRegistry();
+    const u = new UndoStack(undefined, () => r.running);
+    const step = (label: string) => u.push({ label, undo() {}, redo() {} });
+    r.register<{ n: number }>({ id: 'x.one', title: 'One', module: 'X', run: a => (step('one'), (a.n = 99)) });
+    r.register({ id: 'x.both', title: 'Both', run: () => (r.run('x.one', { n: 1 }), step('outer')) });
+    r.run('x.both');
+    step('direct');
+    expect(u.steps().map(s => s.call)).toEqual([
+      { command: 'x.one', title: 'One', module: 'X', args: { n: 1 } },
+      { command: 'x.both', title: 'Both', module: 'App' },
+      undefined,
+    ]);
+    r.register({ id: 'x.bad', title: 'Bad', run: () => { throw new Error('no'); } });
+    expect(() => r.run('x.bad')).toThrow('no');
+    expect(r.running).toBeUndefined();
   });
 
   it('drops the oldest past the limit', () => {

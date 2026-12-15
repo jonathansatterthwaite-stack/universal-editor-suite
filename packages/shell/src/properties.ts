@@ -1,9 +1,13 @@
 /**
- * The one renderer for property Panels (GLOSSARY: Panel). The Properties editor and any editor's Sidebar call
- * `ctx.properties.mount`, so a Field looks and behaves the same everywhere, and every edit is one Undo step.
- * A Document kind describes its Items as Panels of Fields; without a description, the host derives one.
+ * The one renderer for property Panels (GLOSSARY: Panel). The Properties editor calls `ctx.properties.mount`,
+ * so a Field looks and behaves the same everywhere, and every edit is one Undo step. A Document kind describes
+ * its Items as Panels of Fields; without a description, the host derives one.
+ *
+ * Editors have no Sidebar. What an Editor has to say about its own view (code, Step through, actions) it adds
+ * as Editor panels (`ctx.properties.contribute`). A view that follows the Selection shows them below the Fields,
+ * from the Editor focused last among those showing the same Document.
  */
-import type { DocumentKind, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@blgui/plugin-api';
+import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@blgui/plugin-api';
 import { type DataStore, getAt, joinPointer, parsePointer } from '@blgui/core';
 
 /** A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer. */
@@ -49,14 +53,29 @@ export function derivePanels(data: Json | undefined, item?: string): PropertyPan
   return [{ title: item === undefined ? 'Data' : 'Item', fields: keys.map(k => ({ path: base + joinPointer([k]), label: humanize(k) })) }];
 }
 
-export function createProperties(store: DataStore, kinds: () => Map<string, DocumentKind>, onError: (msg: string) => void): PropertiesService {
+/** The host's side of Properties: the editor-facing service, plus who contributed what and who was focused last. */
+export interface HostProperties {
+  mount: PropertiesService['mount'];
+  resolve: PropertiesService['resolve'];
+  /** `owner` is the contributing Editor's key. */
+  contribute(owner: string, panels: EditorPanels): () => void;
+  /** An Editor's Area was focused: its Editor panels win over others for the same Document. */
+  focus(owner: string): void;
+}
+
+type Contribution = { owner: string; panels: EditorPanels; seq: number };
+
+export function createProperties(
+  store: DataStore,
+  kinds: () => Map<string, DocumentKind>,
+  onError: (msg: string) => void,
+  /** Edits run as Commands, so each Undo step says which call made it. */
+  run: (command: string, args: unknown) => unknown,
+  titleOf: (owner: string) => string = () => 'Editor',
+): HostProperties {
   const resolve = (t: PropertyTarget) => {
     if (typeof t === 'object') {
       if (!store.info(t.doc)) return undefined;
-      if ('selection' in t) {
-        const item = store.selection(t.doc).active;
-        return item === undefined ? undefined : { doc: t.doc, item };
-      }
       return { doc: t.doc, item: t.item };
     }
     const doc = store.active();
@@ -90,17 +109,73 @@ export function createProperties(store: DataStore, kinds: () => Map<string, Docu
     const host: HostPanel = {
       title: 'Document',
       fields: [
-        { label: 'Name', type: 'text', value: info.name, set: v => typeof v === 'string' && store.rename(doc, v.trim()) },
+        { label: 'Name', type: 'text', value: info.name, set: v => typeof v === 'string' && run('data.rename', { doc, name: v.trim() }) },
         { label: 'Kind', type: 'text', readonly: true, value: kind?.title ?? info.kind },
       ],
     };
     return [host, ...panels];
   }
 
+  // ---- Editor panels ----
+  let seq = 0;
+  const contributions = new Set<Contribution>();
+  const focusedAt = new Map<string, number>();
+  const watchers = new Set<() => void>();
+  const changed = () => watchers.forEach(f => f());
+  /** The Editor panels for a Document: from the Editor focused last, else the one that contributed last. */
+  const panelsFor = (doc: string) => {
+    let best: Contribution | undefined;
+    const rank = (c: Contribution) => [focusedAt.get(c.owner) ?? 0, c.seq] as const;
+    for (const c of contributions) {
+      if (c.panels.doc !== doc) continue;
+      const [a, b] = rank(c);
+      if (!best || a > rank(best)[0] || (a === rank(best)[0] && b > rank(best)[1])) best = c;
+    }
+    return best;
+  };
+  function contribute(owner: string, panels: EditorPanels) {
+    const c = { owner, panels, seq: ++seq };
+    contributions.add(c);
+    changed();
+    return () => {
+      if (contributions.delete(c)) changed();
+    };
+  }
+  function focus(owner: string) {
+    focusedAt.set(owner, ++seq);
+    changed();
+  }
+
   function mount(el: HTMLElement, target: PropertyTarget): () => void {
     const root = document.createElement('div');
     root.className = 'blg-props';
+    // Editor panels, below the Fields: only while following the Selection, since they are about the view's own.
+    const extra = document.createElement('section');
+    extra.className = 'blg-editor-panels';
+    const extraHead = document.createElement('div');
+    extraHead.className = 'blg-editor-panels-head';
+    const extraBody = document.createElement('div');
+    extra.append(extraHead, extraBody);
     el.append(root);
+    let shown: { c: Contribution; stop: () => void } | undefined;
+    function showExtra() {
+      const doc = target === 'selection' ? store.active() : undefined;
+      const c = doc ? panelsFor(doc) : undefined;
+      if (c === shown?.c) return;
+      shown?.stop();
+      shown = undefined;
+      extraBody.replaceChildren();
+      if (!c) return extra.remove();
+      extraHead.textContent = titleOf(c.owner);
+      el.append(extra);
+      try {
+        shown = { c, stop: c.panels.mount(extraBody) };
+      } catch (e) {
+        onError(`${titleOf(c.owner)} could not draw its panels: ${e instanceof Error ? e.message : String(e)}`);
+        shown = { c, stop: () => {} };
+      }
+    }
+    watchers.add(showExtra);
     const closed = new Set<string>();
     let shape = '';
     let controls: { field: HostField; doc: string; el: HTMLElement; update(v: Json | undefined): void }[] = [];
@@ -110,7 +185,7 @@ export function createProperties(store: DataStore, kinds: () => Map<string, Docu
     function commit(f: HostField, doc: string, v: Json) {
       try {
         if (f.set) f.set(v);
-        else if (f.path !== undefined) store.set(doc, f.path, v, `Change ${f.label}`);
+        else if (f.path !== undefined) run('data.set', { doc, path: f.path, value: v, label: `Change ${f.label}` });
       } catch (e) {
         onError(e instanceof Error ? e.message : String(e));
       }
@@ -193,9 +268,9 @@ export function createProperties(store: DataStore, kinds: () => Map<string, Docu
 
     function render() {
       const at = resolve(target);
+      showExtra();
       if (!at) {
         const doc = store.active();
-        if (typeof target === 'object' && 'selection' in target && store.info(target.doc)) return message('Select something to see its properties.');
         if (typeof target === 'object') return message('The pinned Document is gone.');
         if (!doc) return message('No Document is active. Click in an editor that shows one.');
         return message(`Nothing is selected in “${store.info(doc)?.name}”.`);
@@ -266,9 +341,12 @@ export function createProperties(store: DataStore, kinds: () => Map<string, Docu
     render();
     return () => {
       off();
+      watchers.delete(showExtra);
+      shown?.stop();
       root.remove();
+      extra.remove();
     };
   }
 
-  return { mount, resolve };
+  return { mount, resolve, contribute, focus };
 }

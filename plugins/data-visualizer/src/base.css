@@ -27,6 +27,6 @@
 /* Fitting the regions the shell gives this editor. */
 .dv-scope.region-header { gap: 6px; overflow: hidden; }
 .dv-scope.dv-main { overflow: auto; }
-.dv-scope.region-sidebar { overflow: auto; }
-.dv-scope.region-footer { height: auto; min-height: 30px; padding: 0; }
-.dv-props .blg-props { padding-bottom: 0; }
+/* This editor's panels, shown in Properties (Editor panels): spaced like the host's own Panels. */
+.dv-panels .dv-side { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
+.dv-panels .panel { margin: 0; }

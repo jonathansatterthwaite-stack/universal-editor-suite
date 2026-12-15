@@ -10,8 +10,8 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@blgui/layout-core';
-import { CommandRegistry, DataStore, Keymap, UndoStack, type KeyBinding, type WhenContext } from '@blgui/core';
-import type { DocumentKind, EditorContext, EditorType, Json, MenuItemSpec } from '@blgui/plugin-api';
+import { CommandRegistry, DataStore, Keymap, UndoStack, type Command, type KeyBinding, type WhenContext } from '@blgui/core';
+import type { DocumentKind, EditorContext, EditorType, HistoryService, Json, MenuItemSpec } from '@blgui/plugin-api';
 import { Instances } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties } from './properties';
@@ -72,7 +72,7 @@ const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', top: 'botto
 export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
   const types = new Map(opts.editors.map(t => [t.id, t]));
   const baseMin = opts.minAreaPx ?? { w: 48, h: 30 };
-  const undo = new UndoStack();
+  const undo = new UndoStack(undefined, () => commands.running);
   const kinds = new Map((opts.documentKinds ?? []).map(k => [k.id, k]));
   const store = new DataStore(undo);
   for (const d of opts.documents ?? []) store.add(d, d.data);
@@ -118,7 +118,11 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
       ?? (current.maximized && Object.values(current.maximized.saved.areas).find(a => a.editor.key === key)?.id);
     /** Which Document each editor (by key) shows; focusing its Area makes that Document active. */
     const shownDoc = new Map<string, string | undefined>();
-    const properties = createProperties(store, () => kinds, msg => notify(msg, { kind: 'error' }));
+    const titleOf = (key: string) => {
+      const t = instances.get(key)?.type;
+      return (t && types.get(t)?.title) || 'Editor';
+    };
+    const properties = createProperties(store, () => kinds, msg => notify(msg, { kind: 'error' }), (id, a) => run(id, a), titleOf);
     const activeKey = () => (activeId ? current.areas[activeId]?.editor.key : undefined);
     let menuAnchor: object | undefined;
     let lastClosed: { anchor: object; t: number } | undefined;
@@ -132,9 +136,10 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         items: items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })),
       });
     }
+    const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
     const makeContext = (key: string): EditorContext => ({
       commands: {
-        register: c => commands.register({ id: c.id, title: c.title, when: c.when, run: (a: unknown) => c.run(a as never) }),
+        register: c => commands.register({ id: c.id, title: c.title, module: titleOf(key), when: c.when, run: (a: unknown) => c.run(a as never) }),
         run: (id, a) => commands.run(id, a).ran,
       },
       notify: (m, o) => notify(m, { kind: o?.kind, area: o?.area ? areaOfKey(key) || undefined : undefined }),
@@ -144,7 +149,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         get: d => store.get(d),
         add: (d, v) => store.add(d, v),
         change: (d, label, edit) => store.change(d, label, edit),
-        set: (d, p, v, label) => store.set(d, p, v, label),
+        set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
         selection: d => store.selection(d),
         select: (d, items, act) => store.select(d, items, act),
         active: () => store.active(),
@@ -154,7 +159,8 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         },
         onChange: f => store.onChange(f),
       },
-      properties,
+      properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(key, p) },
+      history,
       menu: { open: openMenu },
       area: {
         get id() {
@@ -230,32 +236,45 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
 
     // ---- commands ----
     const run = (id: string, args?: unknown) => commands.run(id, args).ran;
-    commands.register<{ area?: string; dir?: SplitDir; factor?: number; side?: 'start' | 'end' }>({
-      id: 'screen.area.split', title: 'Split Area',
-      run: a => commit('Split Area', l => splitArea(l, targetArea(a?.area), a?.dir ?? 'vertical', a?.factor ?? 0.5, { side: a?.side, min: minFor })),
+    const command = <A,>(c: Omit<Command<A>, 'module'>) => commands.register<A>({ ...c, module: 'Shell' });
+    command<{ doc: string; path: string; value: Json; label?: string }>({
+      id: 'data.set', title: 'Set Value', run: a => store.set(a.doc, a.path, a.value, a.label),
     });
-    commands.register<{ dir: SplitDir }>({
+    command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, a.name) });
+    // A command that works out its Area from the pointer or focus runs itself again with the Area named, so the
+    // call in the Undo History says everything.
+    command<{ area?: string; dir?: SplitDir; factor?: number; side?: 'start' | 'end' }>({
+      id: 'screen.area.split', title: 'Split Area',
+      run: a =>
+        a?.area && a.dir && a.factor !== undefined
+          ? commit('Split Area', l => splitArea(l, a.area!, a.dir!, a.factor!, { side: a.side, min: minFor }))
+          : run('screen.area.split', { area: targetArea(a?.area), dir: a?.dir ?? 'vertical', factor: a?.factor ?? 0.5, ...(a?.side ? { side: a.side } : {}) }),
+    });
+    command<{ dir: SplitDir }>({
       id: 'screen.area.split.interactive', title: 'Split Area (pick the place)', when: '!area.maximized',
       run: a => pickSplit(a?.dir ?? 'vertical'),
     });
-    commands.register<{ keep: string; remove: string }>({
+    command<{ keep: string; remove: string }>({
       id: 'screen.area.join', title: 'Join Areas', run: a => commit('Join Areas', l => joinAreas(l, a.keep, a.remove)),
     });
-    commands.register<{ a: string; b: string }>({
+    command<{ a: string; b: string }>({
       id: 'screen.area.swap', title: 'Swap Areas', run: a => commit('Swap Areas', l => swapAreas(l, a.a, a.b)),
     });
-    commands.register<{ edge: EdgeRef; delta: number }>({
+    command<{ edge: EdgeRef; delta: number }>({
       id: 'screen.divider.move', title: 'Resize', run: a => commit('Resize', l => moveEdge(l, a.edge, a.delta, { min: minFor })),
     });
-    commands.register<{ area?: string }>({
+    command<{ area?: string }>({
       id: 'screen.area.maximize', title: 'Toggle Maximize Area',
-      run: a => commit(current.maximized ? 'Restore Area' : 'Maximize Area', l => toggleMaximize(l, current.maximized?.area ?? targetArea(a?.area))),
+      run: a => {
+        const area = current.maximized?.area ?? targetArea(a?.area);
+        return a?.area === area ? commit(current.maximized ? 'Restore Area' : 'Maximize Area', l => toggleMaximize(l, area)) : run('screen.area.maximize', { area });
+      },
     });
-    commands.register<{ area?: string; type: string }>({
-      id: 'screen.area.editor', title: 'Change Editor Type', run: a => commit('Change Editor', l => switchEditor(l, targetArea(a?.area), a.type)),
+    command<{ area?: string; type: string }>({
+      id: 'screen.area.editor', title: 'Change Editor Type', run: a => (a.area ? commit('Change Editor', l => switchEditor(l, a.area!, a.type)) : run('screen.area.editor', { area: targetArea(), type: a.type })),
     });
-    commands.register({ id: 'screen.undo', title: 'Undo', run: () => undo.undo() });
-    commands.register({ id: 'screen.redo', title: 'Redo', run: () => undo.redo() });
+    command({ id: 'screen.undo', title: 'Undo', run: () => undo.undo() });
+    command({ id: 'screen.redo', title: 'Redo', run: () => undo.redo() });
 
     // ---- gestures ----
     let endGesture: (() => void) | null = null;
@@ -503,14 +522,13 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
       const key = createMemo(() => area()?.editor.key);
       const inst = createMemo(() => (instTick(), instances.get(key())));
       const status = createMemo(() => (instTick(), instances.get(key())?.status));
-      let hslot!: HTMLDivElement, body!: HTMLDivElement, fslot!: HTMLDivElement;
+      let hslot!: HTMLDivElement, body!: HTMLDivElement;
       createEffect(
         () => inst(),
         i => {
           const r = i?.regions;
           hslot.replaceChildren(...(r?.header ? [r.header] : []));
-          body.replaceChildren(...[r?.toolbar, r?.main, r?.sidebar].filter((x): x is HTMLElement => !!x));
-          fslot.replaceChildren(...(r?.footer ? [r.footer] : []));
+          body.replaceChildren(...[r?.toolbar, r?.main].filter((x): x is HTMLElement => !!x));
         },
       );
       const focus = (el: HTMLElement) =>
@@ -522,6 +540,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
           instances.call(old || undefined, 'deactivate');
           const key = current.areas[p.id]?.editor.key;
           instances.call(key, 'activate');
+          if (key) properties.focus(key);
           const doc = key && shownDoc.get(key);
           if (doc) store.setActive(doc);
         }, true);
@@ -555,7 +574,6 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
             </button>
           </div>
           <div class="blg-area-body" ref={body} />
-          <div class="blg-fslot" ref={fslot} />
           <div class="blg-toasts">
             <For each={toasts().filter(t => t.area === p.id)}>
               {t => <div class={['blg-toast', { err: t.kind === 'error' }]} role={t.kind === 'error' ? 'alert' : 'status'}><Rich text={t.msg} /></div>}
