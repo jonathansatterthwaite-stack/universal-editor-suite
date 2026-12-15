@@ -369,7 +369,11 @@ export interface SettingsService {
  */
 export interface PluginContributions {
   editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number } }[];
-  documentKinds?: { id: string; title: string }[];
+  /**
+   * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
+   * so they are not saved with the session.
+   */
+  documentKinds?: { id: string; title: string; transient?: boolean }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];

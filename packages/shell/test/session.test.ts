@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { createLayout, splitArea, type Layout } from '@chimerikal/layout-core';
+import { editorTypes, readDefaults, readSession, readWorkspaceFile, uniqueName, workspaceFile } from '../src/session';
+
+const two = (): Layout => {
+  const l = splitArea(createLayout({ type: 'outliner', state: { folder: 'f1' } }), 'a1', 'vertical', 0.5);
+  if (!('areas' in l)) throw l;
+  return l;
+};
+
+describe('session file', () => {
+  const good = () => ({
+    version: 1,
+    workspaces: [
+      { id: 'ws1', name: 'Data', layout: two() },
+      { id: 'ws2', name: 'Shapes', layout: createLayout({ type: 'shapes' }) },
+    ],
+    windows: [{ main: true, workspace: 'ws2', statusBar: false }, { main: false, parent: 0, layout: createLayout({ type: 'text' }), bounds: { x: 10, y: 20, w: 600, h: 400 } }],
+    documents: [{ id: 'doc1', kind: 'scene', name: 'Scene', data: { shapes: [] }, selection: { items: ['a'], active: 'a' } }],
+    activeDocument: 'doc1',
+    editorPlugins: { shapes: { id: 'demo.editors', name: 'Demo Editors' } },
+  });
+
+  it('reads back what was saved', () => {
+    const s = readSession(JSON.parse(JSON.stringify(good())))!;
+    expect(s.workspaces.map(w => w.name)).toEqual(['Data', 'Shapes']);
+    expect(s.workspaces[0]!.layout.areas.a1!.editor.state).toEqual({ folder: 'f1' });
+    expect(s.windows).toEqual([
+      { main: true, workspace: 'ws2', statusBar: false },
+      { main: false, parent: 0, layout: expect.any(Object), bounds: { x: 10, y: 20, w: 600, h: 400 } },
+    ]);
+    expect(s.documents[0]).toEqual({ id: 'doc1', kind: 'scene', name: 'Scene', data: { shapes: [] }, selection: { items: ['a'], active: 'a' } });
+    expect(s.activeDocument).toBe('doc1');
+    expect(s.editorPlugins.shapes?.name).toBe('Demo Editors');
+  });
+
+  it('drops a Workspace whose Layout is broken, and says so', () => {
+    const raw = good();
+    (raw.workspaces[0]!.layout as any).areas.a1.v1 = 'nowhere';
+    const problems: string[] = [];
+    const s = readSession(raw, problems)!;
+    expect(s.workspaces.map(w => w.name)).toEqual(['Shapes']);
+    expect(problems[0]).toMatch(/“Data” could not be restored/);
+  });
+
+  it('keeps an Editor type no Plugin has, with its state', () => {
+    const raw = good();
+    raw.workspaces[1]!.layout = createLayout({ type: 'gone-editor', state: { zoom: 3 } });
+    const s = readSession(raw)!;
+    expect(s.workspaces[1]!.layout.areas.a1!.editor).toMatchObject({ type: 'gone-editor', state: { zoom: 3 } });
+  });
+
+  it('refuses a newer file, nonsense, or a file with no usable Workspace', () => {
+    const problems: string[] = [];
+    expect(readSession({ ...good(), version: 9 }, problems)).toBeUndefined();
+    expect(problems[0]).toMatch(/newer version/);
+    expect(readSession('nonsense', problems)).toBeUndefined();
+    expect(readSession({ version: 1, workspaces: [] })).toBeUndefined();
+    expect(readSession(null)).toBeUndefined();
+  });
+
+  it('makes names and ids unique, and the first window a main window', () => {
+    const s = readSession({ version: 1, workspaces: [{ id: 'x', name: 'A', layout: two() }, { id: 'x', name: 'A', layout: two() }], windows: [{ main: false, layout: two() }], documents: [] })!;
+    expect(s.workspaces.map(w => [w.id, w.name])).toEqual([['x', 'A'], ['ws2', 'A.001']]);
+    expect(s.windows[0]).toEqual({ main: true });
+    expect(s.windows[1]?.main).toBe(false);
+  });
+
+  it('reads Default workspaces', () => {
+    expect(readDefaults({ version: 1, workspaces: good().workspaces })?.map(w => w.name)).toEqual(['Data', 'Shapes']);
+    expect(readDefaults(undefined)).toBeUndefined();
+  });
+});
+
+describe('workspace files', () => {
+  it('round-trips', () => {
+    const r = readWorkspaceFile(JSON.stringify(workspaceFile({ name: 'Mine', layout: two() })));
+    expect(typeof r === 'object' && r.name).toBe('Mine');
+  });
+  it('says why a file cannot be used', () => {
+    expect(readWorkspaceFile('{')).toMatch(/not a JSON file/);
+    expect(readWorkspaceFile('{"a":1}')).toMatch(/not a Workspace file/);
+    expect(readWorkspaceFile(JSON.stringify({ ...workspaceFile({ name: 'x', layout: two() }), version: 7 }))).toMatch(/newer version/);
+  });
+});
+
+describe('names and types', () => {
+  it('names copies as Blender does', () => {
+    expect(uniqueName('Data', ['Shapes'])).toBe('Data');
+    expect(uniqueName('Data', ['Data'])).toBe('Data.001');
+    expect(uniqueName('Data.001', ['Data', 'Data.001'])).toBe('Data.002');
+  });
+  it('lists every Editor type a Layout uses', () => {
+    expect(editorTypes(two()).sort()).toEqual(['outliner']);
+  });
+});

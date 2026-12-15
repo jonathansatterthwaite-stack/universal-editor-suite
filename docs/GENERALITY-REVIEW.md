@@ -484,3 +484,45 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 | The shell names the Properties editor for Edit › Preferences… | One fixed editor id in the shell, reported if it is missing. A way for Plugins to open windows would remove it; nothing else needs that yet. |
 | Undo Steps vs View › Status Bar | Undo Steps is the same everywhere, so it is a Preference; the Status bar is per window, like Blender's. |
 
+---
+
+# Eleventh review: Workspaces and the saved session (2026-12-15)
+
+## 51. The host's Workspaces are one list with three uses — Merge (applied)
+**Found:** the host app passed one starting `layout` (picked by `?layout=`), Workspace templates were planned as a second list, and Load Factory Settings needed a third.
+
+**Applied:** the host gives one list, `ShellOptions.workspaces`. It is what a first session starts with, what the + button offers as templates, and what Load Factory Settings brings back. `layout` and `onLayoutChange` are gone; `start` names the Workspace to open on, which keeps `?layout=shapes` working.
+
+## 52. One storage adapter for every saved file — Merge (applied)
+**Found:** Preferences had their own `{ load, save }` option, and the session and Default workspaces would have needed two more.
+
+**Applied:** `ShellStorage { read(name), write(name, text) }` stores all three files (`userprefs.json`, `session.json`, `startup.json`). The browser keeps them in local storage; the desktop app passes two Rust commands that write to its app-data folder. A new file needs no new option.
+
+## 53. One layout Undo step for windows and Workspaces — Generalize (applied)
+**Found:** a layout change in a main window has to be undone in its Workspace, even after the window has switched to another one; a child window's change belongs to the window.
+
+**Applied:** the same `commit` records both. A step whose window shows a Workspace applies to that Workspace (and to its window if one shows it); otherwise it applies to the window. There is no second Undo path for Workspaces.
+
+## 54. "Not saved with the session" is a manifest flag — Generalize (applied)
+**Found:** the Outliner's Folder Documents mirror a folder on disk and must not be saved. A check for the Outliner's kind in the shell would have been a special case.
+
+**Applied:** a Document kind can say `"transient": true` in its manifest. The shell saves every Document whose kind does not. Any later kind that mirrors something outside the app (a live connection, a watched file) uses the same flag.
+
+## 55. The Placeholder names the Plugin — Merge (applied)
+**Found:** §8 asks for a Placeholder that names the missing Plugin, and the shell already had one for an unknown Editor type.
+
+**Applied:** the session remembers which Plugin each saved Editor type came from, and the existing Placeholder uses it: "This Area needs the plugin “Acme Maps”, which is not installed." The Area's state is kept as before. There is no second Placeholder.
+
+## Open (eleventh review)
+- **Editors do not announce state changes.** The session reads every editor's state every 3 seconds to catch scrolling, expanded folders and the like, and saves only when the text changed. A `ctx.stateChanged()` call would replace the polling. It waits until the polling is measured to cost something or a Plugin needs to know when it was saved.
+
+## Checked and kept (eleventh review)
+
+| Pair | Why they stay |
+|---|---|
+| The Workspace file vs the session file | A Workspace file is one Layout to share; the session is everything to restore. Both read Layouts through the same `readLayout`, so they validate and migrate the same way. |
+| Load Default Workspaces vs Load Factory Settings | One function with two sources; only Factory Settings also resets Preferences. |
+| Duplicate on the tab menu, Duplicate Current on +, and New Main Window's copy | All three are `workspace.add` with `from`. New Main Window makes a copy only when every Workspace is shown, and that copy is not an Undo step, because opening a window is not one. |
+| Saved window positions vs a Preference | Positions belong to the session, like the open Documents; Preferences are choices, not state. |
+| The Status bar in the session vs a Preference | It stays per window (ninth review), so it is saved with each window. |
+

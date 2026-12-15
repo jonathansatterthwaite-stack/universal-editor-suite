@@ -119,6 +119,14 @@ export class Settings implements SettingsService {
     this.changed(key);
   }
 
+  /** Replace every value at once (Load Factory Settings, or its Undo). Listeners hear about each one that changed. */
+  restore(stored: unknown) {
+    const before = new Map(this.list().map(s => [s.key, JSON.stringify(this.get(s.key))]));
+    this.values = migratePrefs(stored).values;
+    this.save(this.toJSON());
+    for (const [key, was] of before) if (JSON.stringify(this.get(key)) !== was) for (const f of [...this.subs]) f(key);
+  }
+
   onChange(f: (key: string) => void) {
     this.subs.add(f);
     return () => void this.subs.delete(f);

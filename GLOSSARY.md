@@ -15,7 +15,7 @@ An OS-level window of the app. It shows exactly one Workspace at a time. Every W
 _Avoid_: Screen, frame, popup, tab
 
 **Workspace**:
-A named, saved Layout that the user switches to through its tab in the Top bar.
+A named, saved Layout that the user switches to through its tab in the Top bar. Workspaces belong to the app; each main Window shows one, and a Workspace is shown in one Window at a time.
 _Avoid_: Perspective, screen, layout tab, page
 
 **Layout**:
@@ -279,6 +279,14 @@ _Avoid_: Startup file, template
 **Factory settings**:
 The Default workspaces and Preferences that the Host app shipped with.
 _Avoid_: Reset state, original config
+
+**Session**:
+The Workspaces, Windows and Documents as the user left them, saved as they change and restored at the next start. Undo history and Transient Documents are not part of it.
+_Avoid_: Autosave, project, scene file
+
+**Transient**:
+Said of a Document kind whose Documents mirror something outside the app, such as a folder on disk. They are read again from there rather than saved with the Session.
+_Avoid_: Temporary, unsaved
 
 **Theme**:
 A named set of colors, fonts and spacing that the user can pick or edit.

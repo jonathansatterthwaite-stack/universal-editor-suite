@@ -5,6 +5,10 @@
  *
  * The app can have several windows (Blender's Window > New Window and New Main Window). They share the Documents,
  * the Undo history, the Commands, Properties and the menus; each window has its own Layout and editors.
+ *
+ * Workspaces (§8) belong to the app: each main window shows one of them, picked with the tabs in its Top bar, and a
+ * Workspace is shown in one window at a time. The session (Workspaces, windows, Documents) is saved as it changes
+ * and restored at the next start.
  */
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { render } from '@solidjs/web';
@@ -13,7 +17,7 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, Keymap, PluginRegistry, Settings, UndoStack, type Command, type KeyBinding, type StoredPrefs, type WhenContext } from '@chimerikal/core';
+import { CommandRegistry, DataStore, Keymap, PluginRegistry, Settings, UndoStack, type Command, type KeyBinding, type WhenContext } from '@chimerikal/core';
 import { API_VERSION, type DataService, type EditorContext, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
@@ -21,22 +25,37 @@ import { createProperties } from './properties';
 import { createFiles, type HostFiles } from './files';
 import { Rich } from './rich';
 import { openPopup } from './windows';
+import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
+import { openTextFile, saveTextFile } from './textfile';
+
+/** Where the app keeps its files: `userprefs.json`, `session.json` and `startup.json`. */
+export interface ShellStorage {
+  /** Undefined if the file does not exist. */
+  read(name: string): Promise<string | undefined>;
+  write(name: string, text: string): Promise<void>;
+}
 
 export interface ShellOptions {
   /** The Plugins: their manifests are read now, their code is loaded when first needed. */
   plugins: Plugin[];
-  /** Where the user's Preferences are kept. Defaults to the browser's local storage. */
-  preferences?: { load(): unknown; save(p: StoredPrefs): void };
-  /** Documents to open at start. */
+  /**
+   * The app's factory Workspaces: what a first session starts with (unless the user saved Default workspaces), what
+   * Load Factory Settings brings back, and the templates the + button offers. Defaults to one Area.
+   */
+  workspaces?: { name: string; layout: Layout }[];
+  /** The Workspace, by name, that the first window shows at start, instead of the one it showed last time. */
+  start?: string;
+  /** Where Preferences and the session are saved. Defaults to the browser's local storage. */
+  storage?: ShellStorage;
+  /** Restore the last session (default true). */
+  restore?: boolean;
+  /** Documents to open at start when there is no session to restore. */
   documents?: { id?: string; kind: string; name: string; data: Json }[];
-  /** Starting layout. Defaults to one Area showing the first editor. */
-  layout?: Layout;
   /** Extra key bindings; they win over the defaults. */
   keymap?: KeyBinding[];
   title?: string;
   /** Smallest Area in pixels, before any editor asks for more. */
   minAreaPx?: { w: number; h: number };
-  onLayoutChange?: (l: Layout) => void;
 }
 
 export interface ShellApi {
@@ -57,8 +76,12 @@ export interface ShellApi {
   getLayout(): Layout;
   /** Replace the first window's layout (not an undo step). */
   setLayout(l: Layout): void;
-  /** The open windows, the first one first. */
-  windows(): { id: string; main: boolean; parent?: string; layout: Layout }[];
+  /** The open windows, the first one first. A main window says which Workspace it shows. */
+  windows(): { id: string; main: boolean; parent?: string; workspace?: string; layout: Layout }[];
+  /** The Workspaces in tab order, and the window showing each. */
+  workspaces(): { id: string; name: string; window?: string }[];
+  /** Save the session now. `final`: the app is closing, so nothing changes it after this. */
+  save(o?: { final?: boolean }): Promise<void>;
   /** Open a web page from the window the user is working in (such as a Help link). */
   openUrl(url: string): void;
   notify(message: string, opts?: { kind?: 'info' | 'error'; area?: string }): void;
@@ -91,19 +114,14 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
 /** The editor that shows Preferences (Edit > Preferences…), in a window of its own as in Blender. */
 const PREFERENCES_EDITOR = 'properties';
 
-/** Preferences in the browser's local storage, until the desktop app keeps them in its app-data folder (§7.3). */
-const localPrefs = (): NonNullable<ShellOptions['preferences']> => ({
-  load() {
-    try {
-      return JSON.parse(localStorage.getItem('chimerikal.preferences') ?? 'null');
-    } catch {
-      return null;
-    }
+/** The browser's local storage, one key per file. The desktop app passes its app-data folder instead (§7.3). */
+const localStorageFiles = (): ShellStorage => ({
+  async read(name) {
+    // Preferences were kept under another key before sessions were saved.
+    return localStorage.getItem(`chimerikal/${name}`) ?? (name === 'userprefs.json' ? localStorage.getItem('chimerikal.preferences') : null) ?? undefined;
   },
-  save(p) {
-    try {
-      localStorage.setItem('chimerikal.preferences', JSON.stringify(p));
-    } catch {}
+  async write(name, text) {
+    localStorage.setItem(`chimerikal/${name}`, text);
   },
 });
 
@@ -132,6 +150,10 @@ interface Win {
   when(): WhenContext;
   /** Editor types running in this window. */
   openTypes(): string[];
+  /** The Workspace a main window shows. */
+  workspaceId(): string | undefined;
+  /** Show another Workspace (main windows). */
+  showWorkspace(id: string): void;
   titleOf(key: string): string;
   size(): { w: number; h: number };
   current(): Layout;
@@ -156,16 +178,48 @@ const SIDE_WORD: Record<Side, string> = { left: 'left', right: 'right', top: 'to
 const ARROW: Record<Side, string> = { left: '←', right: '→', top: '↑', bottom: '↓' };
 const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 
-export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
+export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise<ShellApi> {
+  // ---- what was saved ----
+  const storage = opts.storage ?? localStorageFiles();
+  const problems: string[] = [];
+  const readFile = async (name: string): Promise<unknown> => {
+    try {
+      const t = await storage.read(name);
+      if (t === undefined) return undefined;
+      try {
+        return JSON.parse(t);
+      } catch {
+        return 'unreadable';
+      }
+    } catch (e) {
+      problems.push(`${name} could not be read: ${e instanceof Error ? e.message : String(e)}`);
+      return undefined;
+    }
+  };
+  const [prefsSaved, sessionSaved, startupSaved] = await Promise.all(['userprefs.json', 'session.json', 'startup.json'].map(readFile));
+  const session = opts.restore === false ? undefined : readSession(sessionSaved, problems);
+  let userDefaults = readDefaults(startupSaved, problems);
+  const writeFile = (name: string, text: string) =>
+    storage.write(name, text).catch(e => {
+      const m = `${name} could not be saved: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(m);
+      if (activeWin) activeWin.notify(m, { kind: 'error' });
+    });
+
   const baseMin = opts.minAreaPx ?? { w: 48, h: 30 };
   const undo = new UndoStack(undefined, () => commands.running);
   const store = new DataStore(undo);
   const files = createFiles(() => activeWin?.view ?? window);
-  for (const d of opts.documents ?? []) store.add(d, d.data);
+  if (session) {
+    for (const d of session.documents) {
+      store.add(d, d.data);
+      if (d.selection?.items.length) store.select(d.id, d.selection.items, d.selection.active);
+    }
+    if (session.activeDocument && store.info(session.activeDocument)) store.setActive(session.activeDocument);
+  } else for (const d of opts.documents ?? []) store.add(d, d.data);
   const keymap = new Keymap(isMac);
   keymap.add(...DEFAULT_KEYS, ...(opts.keymap ?? []));
-  const prefs = opts.preferences ?? localPrefs();
-  const settings = new Settings(prefs.load(), p => prefs.save(p));
+  const settings = new Settings(prefsSaved, p => void writeFile('userprefs.json', JSON.stringify(p, null, 1)));
   const appTitle = opts.title ?? 'Chimerikal';
 
   // ---- windows ----
@@ -358,7 +412,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
     id: 'app.preferences', title: 'Preferences…',
     run: a => {
       if (!registry.editor(PREFERENCES_EDITOR)) return activeWin.notify('Preferences are shown by the Properties editor, which is not installed.', { kind: 'error' });
-      return openWindow(winOf(a), false, { layout: createLayout({ type: PREFERENCES_EDITOR, state: { target: 'preferences' } }), w: 620, h: 560 });
+      return openWindow(winOf(a), false, { layout: createLayout({ type: PREFERENCES_EDITOR, state: { target: 'preferences' } }), size: { w: 620, h: 560 } });
     },
   });
 
@@ -380,7 +434,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
   ] satisfies MenuEntry[]) menus.add(e);
 
   // ---- settings and Plugins ----
-  const problems = settings.declare('App', APP_SETTINGS);
+  problems.push(...settings.declare('App', APP_SETTINGS));
   const applyUndoSteps = () => undo.setLimit(settings.get<number>('app.undoSteps'));
   applyUndoSteps();
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
@@ -397,23 +451,296 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
     load: t => registry.activateFor('editor', t),
     failure: t => registry.failure(registry.ownerOf('editor', t) ?? ''),
     retry: t => registry.retry(registry.ownerOf('editor', t) ?? ''),
+    missingPlugin: t => editorPlugins[t],
   };
+  /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
+  const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
   // A Document of a Plugin's kind is open: load the Plugin, so its Items are described.
   const needKinds = () => store.documents().forEach(d => void registry.activateFor('kind', d.kind));
   store.onChange(e => e.type === 'documents' && needKinds());
   needKinds();
 
+  // ---- Workspaces (§8) ----
+  const factory = () =>
+    (opts.workspaces?.length ? opts.workspaces : [{ name: 'Workspace', layout: createLayout({ type: registry.editors()[0]?.id ?? 'empty' }) }]).map(w => ({ name: w.name, layout: structuredClone(w.layout) }));
+  /** Fresh Workspaces from a list of names and Layouts, with new ids and unique names. */
+  const makeWorkspaces = (list: { name: string; layout: Layout }[]) =>
+    list.reduce<Workspace[]>((out, w) => [...out, { id: newWsId(out), name: uniqueName(w.name, out.map(x => x.name)), layout: structuredClone(w.layout) }], []);
+  let wsSeq = 0;
+  const newWsId = (also: Workspace[] = []) => {
+    let id: string;
+    do id = `ws${++wsSeq}`;
+    while ([...workspaces, ...also].some(w => w.id === id));
+    return id;
+  };
+  let workspaces: Workspace[] = [];
+  workspaces = session?.workspaces ?? makeWorkspaces(userDefaults ?? factory());
+  const wsOf = (id: string | undefined) => workspaces.find(w => w.id === id);
+  const names = () => workspaces.map(w => w.name);
+  const shownIn = (id: string) => [...wins.values()].find(w => w.main && w.workspaceId() === id);
+  const wsSubs = new Set<() => void>();
+  const wsChanged = () => {
+    wsSubs.forEach(f => f());
+    scheduleSave();
+  };
+  /** A Workspace's Layout with its window's live editor state read in, if a window shows it. */
+  const layoutOf = (ws: Workspace) => {
+    const w = shownIn(ws.id);
+    if (w) ws.layout = w.capture();
+    return ws.layout;
+  };
+  /** A layout Undo step of a Workspace: change it, and its window if one shows it. */
+  const applyLayout = (id: string, l: Layout) => {
+    const ws = wsOf(id);
+    if (!ws) return;
+    ws.layout = l;
+    shownIn(id)?.setLayout(l);
+  };
+  const insertWs = (ws: Workspace, at: number) => {
+    workspaces.splice(Math.max(0, Math.min(at, workspaces.length)), 0, ws);
+    wsChanged();
+  };
+  /** Take a Workspace out; a window showing it shows another one. False if no other one is free. */
+  const removeWs = (id: string) => {
+    const i = workspaces.findIndex(w => w.id === id);
+    if (i < 0) return true;
+    const w = shownIn(id);
+    if (w) {
+      const free = [...workspaces.slice(0, i).reverse(), ...workspaces.slice(i + 1)].find(x => !shownIn(x.id));
+      if (!free) return false;
+      w.showWorkspace(free.id);
+    }
+    workspaces.splice(i, 1);
+    wsChanged();
+    return true;
+  };
+  /** Replace every Workspace (Load Default Workspaces, Load Factory Settings): other windows close. */
+  const replaceWorkspaces = (list: Workspace[], show: string | undefined) => {
+    for (const w of [...wins.values()]) if (w !== first) w.close();
+    workspaces = list.map(w => ({ ...w, layout: structuredClone(w.layout) }));
+    first.showWorkspace(show && wsOf(show) ? show : workspaces[0]!.id);
+    wsChanged();
+  };
+  const snapshotWorkspaces = () => workspaces.map(w => ({ ...w, layout: structuredClone(layoutOf(w)) }));
+
+  type WsA = W & { workspace?: string };
+  const needWs = (id: string | undefined) => {
+    const ws = wsOf(id);
+    if (!ws) activeWin.notify(id ? `There is no Workspace “${id}”.` : 'This window shows no Workspace.', { kind: 'error' });
+    return ws;
+  };
+  command<WsA>({
+    id: 'workspace.activate', title: 'Show Workspace',
+    run: a => {
+      const w = winOf(a), ws = needWs(a?.workspace);
+      if (!w || !ws) return false;
+      if (!w.main) return w.notify('A child window has no Workspaces.', { kind: 'error' });
+      const other = shownIn(ws.id);
+      if (other && other !== w) {
+        other.view.focus();
+        return other.notify(`“${ws.name}” is shown in this window. A Workspace is in one window at a time.`);
+      }
+      w.showWorkspace(ws.id);
+    },
+  });
+  command<WsA & { from?: string; template?: string; name?: string; layout?: Layout }>({
+    id: 'workspace.add', title: 'Add Workspace',
+    run: a => {
+      const w = winOf(a);
+      // Without a source, copy the window's Workspace, and run again with it named.
+      if (!a?.from && !a?.template && !a?.layout) return run('workspace.add', { from: w?.workspaceId() ?? workspaces[0]!.id, ...(a?.window ? { window: a.window } : {}) });
+      let src: { name: string; layout: Layout } | undefined;
+      if (a.layout) {
+        const l = readLayout(a.layout);
+        if (typeof l === 'string') throw new Error(`The Workspace cannot be added: ${l}`);
+        src = { name: a.name ?? 'Imported', layout: l };
+      } else if (a.template) src = factory().find(t => t.name === a.template);
+      else src = (ws => ws && { name: ws.name, layout: layoutOf(ws) })(wsOf(a.from));
+      if (!src) throw new Error(`There is no Workspace or template called “${a.template ?? a.from}”.`);
+      const ws: Workspace = { id: newWsId(), name: uniqueName(a.name ?? src.name, names()), layout: structuredClone(src.layout) };
+      const cur = workspaces.findIndex(x => x.id === w?.workspaceId());
+      const at = cur < 0 ? workspaces.length : cur + 1;
+      insertWs(ws, at);
+      undo.push({ label: 'Add Workspace', undo: () => void removeWs(ws.id), redo: () => insertWs(ws, at) });
+      if (w?.main) w.showWorkspace(ws.id);
+    },
+  });
+  command<{ workspace: string; name: string }>({
+    id: 'workspace.rename', title: 'Rename Workspace',
+    run: a => {
+      const ws = needWs(a?.workspace);
+      const want = a?.name?.trim();
+      if (!ws || !want || want === ws.name) return false;
+      const old = ws.name, now = uniqueName(want, names().filter(n => n !== old));
+      const set = (n: string) => ((ws.name = n), wsChanged());
+      set(now);
+      undo.push({ label: 'Rename Workspace', undo: () => set(old), redo: () => set(now) });
+    },
+  });
+  command<WsA>({
+    id: 'workspace.delete', title: 'Delete Workspace',
+    run: a => {
+      if (!a?.workspace) return run('workspace.delete', { workspace: winOf(a)?.workspaceId() });
+      const ws = needWs(a.workspace);
+      if (!ws) return false;
+      if (workspaces.length < 2) return activeWin.notify('The last Workspace cannot be deleted.', { kind: 'error' });
+      const at = workspaces.indexOf(ws);
+      layoutOf(ws);
+      if (!removeWs(ws.id)) return activeWin.notify('Every other Workspace is shown in a window: close one first.', { kind: 'error' });
+      undo.push({ label: 'Delete Workspace', undo: () => insertWs(ws, at), redo: () => void removeWs(ws.id) });
+    },
+  });
+  command<{ workspace: string; index: number }>({
+    id: 'workspace.move', title: 'Move Workspace',
+    run: a => {
+      const ws = needWs(a?.workspace);
+      if (!ws) return false;
+      const from = workspaces.indexOf(ws), to = Math.max(0, Math.min(workspaces.length - 1, Math.round(a.index)));
+      if (from === to) return false;
+      const move = (i: number, j: number) => {
+        workspaces.splice(j, 0, ...workspaces.splice(i, 1));
+        wsChanged();
+      };
+      move(from, to);
+      undo.push({ label: 'Move Workspace', undo: () => move(to, from), redo: () => move(from, to) });
+    },
+  });
+  command<WsA>({
+    id: 'workspace.export', title: 'Export Workspace…',
+    run: async a => {
+      const w = winOf(a), ws = needWs(a?.workspace ?? w?.workspaceId());
+      if (!w || !ws) return false;
+      const ok = await saveTextFile(w.view, `${ws.name}.workspace.json`, JSON.stringify(workspaceFile({ name: ws.name, layout: layoutOf(ws) }), null, 1));
+      if (ok) w.notify(`Exported <b>${ws.name}</b>.`);
+    },
+  });
+  command<W>({
+    id: 'workspace.import', title: 'Import Workspace…',
+    run: async a => {
+      const w = winOf(a);
+      if (!w) return false;
+      const f = await openTextFile(w.view);
+      if (!f) return false;
+      const r = readWorkspaceFile(f.text);
+      if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
+      run('workspace.add', { layout: r.layout, name: r.name, ...(a?.window ? { window: a.window } : {}) });
+    },
+  });
+  command({
+    id: 'app.defaults.save', title: 'Save as Default Workspaces',
+    run: () => {
+      userDefaults = snapshotWorkspaces();
+      void writeFile('startup.json', JSON.stringify({ version: SESSION_VERSION, workspaces: userDefaults }, null, 1));
+      activeWin.notify(`Saved ${userDefaults.length} Workspaces as the default for a new session.`);
+    },
+  });
+  /** One Undo step that replaces every Workspace, and the Preferences too for Load Factory Settings. */
+  const resetTo = (label: string, list: { name: string; layout: Layout }[], prefs: boolean) => {
+    const before = { list: snapshotWorkspaces(), show: first.workspaceId(), prefs: settings.toJSON() };
+    const after = makeWorkspaces(list);
+    const apply = () => {
+      replaceWorkspaces(after, after[0]?.id);
+      if (prefs) settings.restore({ version: 1, values: {} });
+    };
+    apply();
+    undo.push({
+      label,
+      undo: () => {
+        replaceWorkspaces(before.list, before.show);
+        if (prefs) settings.restore(before.prefs);
+      },
+      redo: apply,
+    });
+  };
+  command({ id: 'app.defaults.load', title: 'Load Default Workspaces', run: () => resetTo('Load Default Workspaces', userDefaults ?? factory(), false) });
+  command({ id: 'app.factory', title: 'Load Factory Settings', run: () => resetTo('Load Factory Settings', factory(), true) });
+  for (const e of [
+    { menu: 'file', command: 'workspace.import', order: 20, group: 'workspace' },
+    { menu: 'file', command: 'workspace.export', order: 21, group: 'workspace' },
+    { menu: 'file', command: 'app.defaults.save', order: 60, group: 'defaults' },
+    { menu: 'file', command: 'app.defaults.load', order: 61, group: 'defaults' },
+    { menu: 'file', command: 'app.factory', order: 62, group: 'defaults' },
+  ] satisfies MenuEntry[]) menus.add(e);
+
+  // ---- saving the session ----
+  let frozen = false;
+  let lastSaved = '';
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const boundsOf = (v: Window) => ({ x: v.screenX, y: v.screenY, w: v.outerWidth, h: v.outerHeight });
+  function snapshot(): Session {
+    const list = [...wins.values()];
+    const layouts = list.map(w => w.capture());
+    list.forEach((w, i) => {
+      const ws = w.main && wsOf(w.workspaceId());
+      if (ws) ws.layout = layouts[i]!;
+    });
+    for (const l of [...workspaces.map(w => w.layout), ...layouts])
+      for (const t of editorTypes(l)) {
+        const p = registry.pluginOf(registry.ownerOf('editor', t) ?? '');
+        if (p) editorPlugins[t] = p;
+      }
+    const kinds = registry.kinds();
+    return {
+      version: SESSION_VERSION,
+      workspaces: workspaces.map(w => ({ id: w.id, name: w.name, layout: w.layout })),
+      windows: list.map((w, i): SavedWindow => ({
+        main: w.main,
+        ...(w.main ? { workspace: w.workspaceId() } : { layout: layouts[i], parent: Math.max(0, list.findIndex(x => x.id === w.parent)) }),
+        statusBar: w.statusBar(),
+        ...(i > 0 ? { bounds: boundsOf(w.view) } : {}),
+      })),
+      documents: store
+        .documents()
+        .filter(d => !kinds.get(d.kind)?.transient)
+        .map(d => ({ id: d.id, kind: d.kind, name: d.name, data: store.get(d.id)!, selection: store.selection(d.id) })),
+      ...(store.active() ? { activeDocument: store.active() } : {}),
+      editorPlugins,
+    };
+  }
+  async function save(o: { final?: boolean } = {}) {
+    if (frozen || !first) return;
+    clearTimeout(saveTimer);
+    const text = JSON.stringify(snapshot());
+    // Closing the app closes its other windows; the session keeps them.
+    if (o.final) frozen = true;
+    if (text === lastSaved) return;
+    lastSaved = text;
+    await writeFile('session.json', text);
+  }
+  function scheduleSave() {
+    if (frozen) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void save(), 400);
+  }
+  store.onChange(scheduleSave);
+  undo.onChange(scheduleSave);
+  // Editors keep their own state (scroll, expanded folders) and do not announce it: read it now and then.
+  const autosave = setInterval(() => void save(), 3000);
+
   /**
-   * Window > New Window opens the biggest Area's editor in a child window about its size, as Blender does. New
-   * Main Window copies the whole window, with its own top bar. Both show the same Documents as this one.
+   * Window > New Window opens the biggest Area's editor in a child window about its size, as Blender does. New Main
+   * Window opens a main window, with its own Top bar, on the next Workspace no window shows (a copy of this one if
+   * every one is shown). Both show the same Documents as this one. A restored window says what it showed.
    */
-  async function openWindow(from: Win | undefined, main: boolean, child?: { layout: Layout; w: number; h: number }) {
+  async function openWindow(
+    from: Win | undefined,
+    main: boolean,
+    o: { layout?: Layout; workspace?: string; size?: { w: number; h: number }; bounds?: SavedWindow['bounds']; statusBar?: boolean; parent?: string; quiet?: boolean } = {},
+  ): Promise<Win | false> {
     if (!from) return false;
     const fv = from.view;
-    const cur = from.capture();
-    let layout = cur, w = fv.outerWidth, h = fv.outerHeight;
-    if (child) ({ layout, w, h } = child);
-    else if (!main) {
+    let layout = o.layout, workspace = o.workspace, w = o.size?.w ?? fv.outerWidth, h = o.size?.h ?? fv.outerHeight;
+    if (main) {
+      workspace ??= workspaces.find(x => !shownIn(x.id))?.id;
+      if (!workspace) {
+        const cur = wsOf(from.workspaceId()) ?? workspaces[0]!;
+        const copy = { id: newWsId(), name: uniqueName(cur.name, names()), layout: structuredClone(layoutOf(cur)) };
+        insertWs(copy, workspaces.indexOf(cur) + 1);
+        workspace = copy.id;
+      }
+      layout = wsOf(workspace)!.layout;
+    } else if (!layout) {
+      const cur = from.capture();
       const px = toPixels(cur, from.size());
       const area = (id: string) => (px[id]?.w ?? 0) * (px[id]?.h ?? 0);
       const big = Object.values(cur.areas).sort((x, y) => area(y.id) - area(x.id))[0]!;
@@ -421,20 +748,28 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
       w = Math.max(480, (px[big.id]?.w ?? 600) + 16);
       h = Math.max(360, (px[big.id]?.h ?? 400) + 64);
     }
+    const b = o.bounds ?? { x: fv.screenX + 40, y: fv.screenY + 40, w, h };
     // Opened by the first window, which holds the app: the desktop app allows new windows only from it.
-    const p = await openPopup(first.view, { title: appTitle, left: fv.screenX + 40, top: fv.screenY + 40, width: w, height: h });
+    const p = await openPopup(first.view, { title: appTitle, left: b.x, top: b.y, width: b.w, height: b.h });
     if (!p) {
-      from.notify('The new window was blocked. Allow pop-ups for this site, then try again.', { kind: 'error' });
+      if (!o.quiet) from.notify('The new window was blocked. Allow pop-ups for this site, then try again.', { kind: 'error' });
       return false;
     }
-    const win = mountWindow(p.view, p.root, layout, { main, parent: main ? undefined : from.main ? from.id : from.parent, onClose: p.stop });
+    const win = mountWindow(p.view, p.root, layout!, { main, workspace, statusBar: o.statusBar, parent: main ? undefined : o.parent ?? (from.main ? from.id : from.parent), onClose: p.stop });
     focusWindow(win);
-    return true;
+    wsChanged();
+    return win;
   }
 
   /** Draw a window of the app into `rootEl`, in the window `view`. */
-  function mountWindow(view: Window, rootEl: HTMLElement, startLayout: Layout, o: { main: boolean; first?: boolean; parent?: string; onClose?: () => void }): Win {
+  function mountWindow(
+    view: Window,
+    rootEl: HTMLElement,
+    startLayout: Layout,
+    o: { main: boolean; first?: boolean; workspace?: string; statusBar?: boolean; parent?: string; onClose?: () => void },
+  ): Win {
     const wid = `w${++winSeq}`;
+    let wsId = o.main ? o.workspace : undefined;
     // Plain mirrors of reactive state, for event handlers (signal reads lag writes until the next microtask).
     let current: Layout = startLayout;
     let sizeNow = { w: 0, h: 0 };
@@ -458,8 +793,13 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
       const [overlay, setOverlay] = createSignal<Overlay | null>(null);
       const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[]; owner?: string; side?: (d: -1 | 1) => void } | null>(null);
       const [bar, setBar] = createSignal<TopBarMenu | null>(null);
-      const [statusOn, setStatusOn] = createSignal(true);
-      let statusNow = true;
+      const [statusOn, setStatusOn] = createSignal(o.statusBar ?? true);
+      let statusNow = o.statusBar ?? true;
+      const [wsSig, setWsSig] = createSignal(wsId);
+      const tabsNow = () => workspaces.map(w => ({ id: w.id, name: w.name, elsewhere: (x => !!x && x.id !== wid)(shownIn(w.id)) }));
+      const [tabs, setTabs] = createSignal(tabsNow());
+      const onWs = () => setTabs(tabsNow());
+      wsSubs.add(onWs);
       const [toasts, setToasts] = createSignal<Toast[]>([]);
       const [titles, setTitles] = createSignal<Record<string, string>>({});
       let screenEl!: HTMLDivElement;
@@ -541,7 +881,22 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         instances.sync(refsOf(l));
         setLayoutSig(l);
         setInstTick(t => t + 1);
-        if (o.first) opts.onLayoutChange?.(l);
+        const ws = wsOf(wsId);
+        if (ws) ws.layout = l;
+      }
+      /** Show another Workspace: this one's editors are closed, with their state kept in its Layout. */
+      function showWorkspace(id: string) {
+        const ws = wsOf(id);
+        if (!ws || closed || !o.main || id === wsId) return;
+        const old = wsOf(wsId);
+        if (old) old.layout = capture(current);
+        instances.disposeAll();
+        activeId = hoverId = undefined;
+        setActive(undefined);
+        wsId = id;
+        setWsSig(id);
+        show(fit(ws.layout));
+        wsChanged();
       }
       /** The layout with every live editor's state read into it. */
       function capture(l: Layout): Layout {
@@ -567,7 +922,10 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         if (next === base) return false;
         const after = fit(next);
         show(after);
-        undo.push({ label, undo: () => show(fit(base)), redo: () => show(fit(after)) });
+        // A main window's step belongs to its Workspace, wherever that is shown when it is undone.
+        const target = wsId;
+        const apply = (l: Layout) => (target ? applyLayout(target, l) : show(fit(l)));
+        undo.push({ label, undo: () => apply(base), redo: () => apply(after) });
         return true;
       }
 
@@ -811,6 +1169,7 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
           offUndo();
           view.removeEventListener('keydown', onKey);
           endGesture?.();
+          wsSubs.delete(onWs);
           instances.disposeAll();
         };
       });
@@ -829,6 +1188,8 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
           };
         },
         openTypes: () => instances.keys().map(k => instances.get(k)!).filter(i => i.status === 'ok').map(i => i.type),
+        workspaceId: () => wsId,
+        showWorkspace,
         titleOf,
         size: () => sizeNow,
         current: () => current,
@@ -845,10 +1206,72 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
         setStatusBar: on => {
           statusNow = on;
           setStatusOn(on);
+          scheduleSave();
         },
         close: () => {},
         dispose: () => {},
       };
+
+      // ---- Workspace tabs ----
+      let tabsEl!: HTMLDivElement;
+      const [editingWs, setEditingWs] = createSignal<string | null>(null);
+      const [dragWs, setDragWs] = createSignal<string | null>(null);
+      let dragged = false;
+      const wsName = (id: string) => wsOf(id)?.name ?? '';
+      const wsRun = (id: string, args: object) => wrun(id, args);
+      function renameDone(id: string, el: HTMLInputElement, keep: boolean) {
+        if (editingWs() !== id) return;
+        setEditingWs(null);
+        if (keep) run('workspace.rename', { workspace: id, name: el.value });
+      }
+      function tabDown(e: PointerEvent, id: string) {
+        if (e.button !== 0) return;
+        const x0 = e.clientX;
+        dragged = false;
+        const move = (ev: PointerEvent) => {
+          if (!dragged && Math.abs(ev.clientX - x0) < 5) return;
+          dragged = true;
+          setDragWs(id);
+        };
+        const up = (ev: PointerEvent) => {
+          view.removeEventListener('pointermove', move);
+          view.removeEventListener('pointerup', up);
+          setDragWs(null);
+          if (!dragged) return;
+          // The new place: how many of the other tabs have their middle left of the pointer.
+          const others = [...tabsEl.querySelectorAll<HTMLElement>('.ck-wstab')].filter(t => t.dataset.ws !== id);
+          const index = others.filter(t => (r => r.left + r.width / 2)(t.getBoundingClientRect()) < ev.clientX).length;
+          run('workspace.move', { workspace: id, index });
+        };
+        view.addEventListener('pointermove', move);
+        view.addEventListener('pointerup', up);
+      }
+      function tabMenu(e: MouseEvent, id: string) {
+        e.preventDefault();
+        const i = workspaces.findIndex(w => w.id === id);
+        popup({ x: e.clientX, y: e.clientY }, [
+          { header: wsName(id) },
+          { label: 'Rename', run: () => setEditingWs(id) },
+          { label: 'Duplicate', run: () => wsRun('workspace.add', { from: id }) },
+          { label: 'Delete', disabled: workspaces.length < 2, run: () => run('workspace.delete', { workspace: id }) },
+          'sep',
+          { label: 'Move Left', disabled: i <= 0, run: () => run('workspace.move', { workspace: id, index: i - 1 }) },
+          { label: 'Move Right', disabled: i >= workspaces.length - 1, run: () => run('workspace.move', { workspace: id, index: i + 1 }) },
+          'sep',
+          { label: 'Export…', run: () => wsRun('workspace.export', { workspace: id }) },
+        ]);
+      }
+      function addMenu(el: HTMLElement) {
+        popup(el, [
+          { header: 'Add Workspace' },
+          { label: 'Duplicate Current', disabled: !wsId, run: () => wsRun('workspace.add', { from: wsId }) },
+          'sep',
+          { header: 'Templates' },
+          ...factory().map(t => ({ label: t.name, run: () => wsRun('workspace.add', { template: t.name }) })),
+          'sep',
+          { label: 'Import…', run: () => wsRun('workspace.import', {}) },
+        ]);
+      }
 
       // ---- the top bar's menus ----
       const barEls: Partial<Record<TopBarMenu, HTMLButtonElement>> = {};
@@ -1033,6 +1456,48 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
                 )}
               </For>
             </div>
+            <div class="ck-wstabs" role="tablist" aria-label="Workspaces" ref={tabsEl}>
+              <For each={tabs()}>
+                {t => (
+                  <Show
+                    when={editingWs() === t.id}
+                    fallback={
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={t.id === wsSig() ? 'true' : 'false'}
+                        data-ws={t.id}
+                        class={['ck-wstab', { active: t.id === wsSig(), elsewhere: t.elsewhere, dragging: dragWs() === t.id }]}
+                        title={t.elsewhere ? `${t.name}: shown in another window` : `${t.name}: double-click to rename, drag to move, right-click for more`}
+                        onPointerDown={e => tabDown(e, t.id)}
+                        onClick={() => !dragged && wsRun('workspace.activate', { workspace: t.id })}
+                        onDblClick={() => setEditingWs(t.id)}
+                        onContextMenu={e => tabMenu(e, t.id)}
+                      >
+                        {t.name}
+                      </button>
+                    }
+                  >
+                    <input
+                      class="ck-wsedit"
+                      value={t.name}
+                      aria-label="Workspace name"
+                      size={Math.max(4, t.name.length + 1)}
+                      ref={el => queueMicrotask(() => (el.focus(), el.select()))}
+                      onKeyDown={e => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') renameDone(t.id, e.currentTarget, true);
+                        if (e.key === 'Escape') renameDone(t.id, e.currentTarget, false);
+                      }}
+                      onBlur={e => renameDone(t.id, e.currentTarget, true)}
+                    />
+                  </Show>
+                )}
+              </For>
+              <button type="button" class="ck-wsadd" title="Add Workspace" aria-label="Add Workspace" onClick={e => addMenu(e.currentTarget)}>
+                +
+              </button>
+            </div>
             <span class="ck-spacer" />
             <button type="button" class="ck-tbtn" disabled={!undoLabel()} title={undoLabel() ? `Undo ${undoLabel()} (Ctrl+Z)` : 'Nothing to undo'} onClick={() => run('screen.undo')}>↶ Undo</button>
             <button type="button" class="ck-tbtn" disabled={!redoLabel()} title={redoLabel() ? `Redo ${redoLabel()} (Ctrl+Shift+Z)` : 'Nothing to redo'} onClick={() => run('screen.redo')}>↷ Redo</button>
@@ -1125,29 +1590,58 @@ export function mountShell(root: HTMLElement, opts: ShellOptions): ShellApi {
     return win;
   }
 
-  const firstWin = mountWindow(window, root, opts.layout ?? createLayout({ type: registry.editors()[0]?.id ?? 'empty' }), { main: true, first: true });
+  // The first window shows the Workspace asked for, else the one it showed last time, else the first.
+  const saved0 = session?.windows[0];
+  const startWs = workspaces.find(w => w.name === opts.start) ?? wsOf(saved0?.workspace) ?? workspaces[0]!;
+  const firstWin = mountWindow(window, root, startWs.layout, { main: true, first: true, workspace: startWs.id, statusBar: saved0?.statusBar });
   activeWin = firstWin;
   for (const m of problems) {
     console.error(m);
     firstWin.notify(m, { kind: 'error' });
   }
-  // Pop-ups are drawn by this page, so they cannot outlive it.
+  // Pop-ups are drawn by this page, so they cannot outlive it. Save first: the session keeps them.
   const closeAll = () => {
+    void save({ final: true });
     for (const w of [...wins.values()]) if (w !== firstWin) w.close();
   };
   window.addEventListener('pagehide', closeAll);
+  const onShow = (e: PageTransitionEvent) => e.persisted && (frozen = false);
+  window.addEventListener('pageshow', onShow);
+
+  // Reopen the other windows from last time. A browser blocks pop-ups nobody clicked for, unless they are allowed.
+  if (session && session.windows.length > 1)
+    void (async () => {
+      const made: (Win | undefined)[] = [firstWin];
+      let blocked = 0;
+      for (const [i, sw] of session.windows.entries()) {
+        if (i === 0) continue;
+        if (sw.main && (!sw.workspace || shownIn(sw.workspace))) continue;
+        const parent = sw.main ? undefined : made[sw.parent ?? 0]?.id;
+        if (!sw.main && !parent) continue;
+        const w = await openWindow(firstWin, sw.main, { ...(sw.main ? { workspace: sw.workspace } : { layout: sw.layout }), bounds: sw.bounds, statusBar: sw.statusBar, parent, quiet: true });
+        made[i] = w || undefined;
+        if (!w) blocked++;
+      }
+      focusWindow(firstWin);
+      // Their Workspaces are kept; a child window's own Layout is not.
+      if (blocked) firstWin.notify(`${blocked} ${blocked === 1 ? 'window' : 'windows'} from last time could not be reopened, because pop-ups are blocked. Their Workspaces are still in the tabs.`);
+    })();
 
   return {
     commands, keymap, undo, data: store, files, menus, plugins: registry, settings,
     getLayout: () => firstWin.capture(),
     setLayout: l => firstWin.setLayout(l),
-    windows: () => [...wins.values()].map(w => ({ id: w.id, main: w.main, ...(w.parent ? { parent: w.parent } : {}), layout: w.capture() })),
+    windows: () => [...wins.values()].map(w => ({ id: w.id, main: w.main, ...(w.parent ? { parent: w.parent } : {}), ...(w.workspaceId() ? { workspace: w.workspaceId() } : {}), layout: w.capture() })),
+    workspaces: () => workspaces.map(w => ({ id: w.id, name: w.name, ...(shownIn(w.id) ? { window: shownIn(w.id)!.id } : {}) })),
+    save,
     notify: (m, o) => activeWin.notify(m, o),
     openUrl: url => {
       if (!activeWin.view.open(url, '_blank', 'noopener')) activeWin.notify(`Could not open ${url}`, { kind: 'error' });
     },
     dispose() {
+      clearInterval(autosave);
       window.removeEventListener('pagehide', closeAll);
+      window.removeEventListener('pageshow', onShow);
       closeAll();
       firstWin.dispose();
       registry.dispose();

@@ -7,7 +7,7 @@
   "main": "src/index.ts",
   "contributes": {
     "editors": [{ "id": "outliner", "title": "Outliner", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 } }],
-    "documentKinds": [{ "id": "files.folder", "title": "Folder" }],
+    "documentKinds": [{ "id": "files.folder", "title": "Folder", "transient": true }],
     "commands": [
       { "id": "outliner.openFolder", "title": "Outliner: Open Folder…", "when": "open.outliner" },
       { "id": "outliner.refresh", "title": "Outliner: Refresh", "when": "open.outliner" },

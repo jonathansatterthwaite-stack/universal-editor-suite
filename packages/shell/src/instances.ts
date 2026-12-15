@@ -20,6 +20,8 @@ export interface EditorSource {
   failure(type: string): string | undefined;
   /** Let a Plugin that failed try again. */
   retry(type: string): void;
+  /** The Plugin a saved Editor type came from, when it is not installed now. */
+  missingPlugin?(type: string): { id: string; name: string } | undefined;
 }
 
 export interface Inst {
@@ -111,7 +113,13 @@ export class Instances {
     this.map.set(ref.key, inst);
     if (!info) {
       inst.status = 'missing';
-      showProblem(inst, `No editor called “${ref.type}” is installed.`, 'Its saved state is kept, so it comes back when the plugin is installed.');
+      // A Placeholder: name the Plugin if the session knows it, and keep the saved state untouched.
+      const p = this.source.missingPlugin?.(ref.type);
+      showProblem(
+        inst,
+        p ? `This Area needs the plugin “${p.name}”, which is not installed.` : `No editor called “${ref.type}” is installed.`,
+        `${p ? `Plugin ${p.id}, editor type ${ref.type}. ` : ''}The Area keeps its saved state, so it comes back when the plugin is installed.`,
+      );
       return inst;
     }
     if (!type) {

@@ -30,6 +30,8 @@ export interface EditorInfo {
 export interface KindInfo extends DocumentKind {
   title: string;
   plugin: string;
+  /** Not saved with the session (see the manifest's `documentKinds`). */
+  transient?: boolean;
 }
 
 export interface PluginInfo {
@@ -99,7 +101,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
   };
   const idTitle = (x: Record<string, unknown>) => (!str(x.id) ? 'has no id' : !str(x.title) ? 'has no title' : undefined);
   list('editors', x => idTitle(x) ?? (x.minSize !== undefined && !(isObj(x.minSize) && typeof x.minSize.w === 'number' && typeof x.minSize.h === 'number') ? 'has a minSize without w and h' : undefined));
-  list('documentKinds', idTitle);
+  list('documentKinds', x => idTitle(x) ?? (x.transient !== undefined && typeof x.transient !== 'boolean' ? 'has a transient that is not true or false' : undefined));
   list('commands', x => idTitle(x) ?? (x.when !== undefined && typeof x.when !== 'string' ? 'has a when that is not text' : undefined));
   list('keymap', x => (!str(x.key) ? 'has no key' : !str(x.command) ? 'has no command' : undefined));
   list('menus', x => (!MENUS.includes(x.menu as TopBarMenu) ? `has no menu (one of ${MENUS.join(', ')})` : !str(x.command) ? 'has no command' : undefined));
@@ -120,7 +122,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
 export class PluginRegistry {
   private entries = new Map<string, Entry>();
   private editorOwner = new Map<string, { plugin: string; info: Omit<EditorInfo, 'type' | 'plugin'> }>();
-  private kindOwner = new Map<string, { plugin: string; title: string }>();
+  private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean }>();
   private commandOwner = new Map<string, { plugin: string; title: string; when?: string }>();
   private standIns = new Map<string, Command>();
 
@@ -143,7 +145,7 @@ export class PluginRegistry {
     const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map() };
     this.entries.set(m.id, entry);
     for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize } });
-    for (const k of c.documentKinds ?? []) this.kindOwner.set(k.id, { plugin: m.id, title: k.title });
+    for (const k of c.documentKinds ?? []) this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}) });
     for (const x of c.commands ?? []) {
       this.commandOwner.set(x.id, { plugin: m.id, title: x.title, when: x.when });
       const c: Command = { id: x.id, title: x.title, module: m.name, when: x.when, run: args => this.standIn(entry, x.id, args) };
@@ -164,6 +166,12 @@ export class PluginRegistry {
     return this.entries.get(plugin)?.status;
   }
 
+  /** The Plugin's id and name. */
+  pluginOf(id: string): { id: string; name: string } | undefined {
+    const m = this.entries.get(id)?.manifest;
+    return m && { id: m.id, name: m.name };
+  }
+
   /** Every Editor type, in the order the Plugins were added. */
   editors(): EditorInfo[] {
     return [...this.editorOwner.keys()].map(id => this.editor(id)!);
@@ -179,7 +187,7 @@ export class PluginRegistry {
   /** Every Document kind: its title from the manifest, and its code once the Plugin is active. */
   kinds(): Map<string, KindInfo> {
     const out = new Map<string, KindInfo>();
-    for (const [id, o] of this.kindOwner) out.set(id, { ...this.entries.get(o.plugin)?.kinds.get(id), id, title: o.title, plugin: o.plugin });
+    for (const [id, o] of this.kindOwner) out.set(id, { ...this.entries.get(o.plugin)?.kinds.get(id), id, title: o.title, plugin: o.plugin, ...(o.transient ? { transient: true } : {}) });
     return out;
   }
 

@@ -44,6 +44,16 @@ describe('settings', () => {
     expect(saved.at(-1)).toEqual({ version: 1, values: {} });
   });
 
+  it('replaces every value at once, telling listeners about each change', () => {
+    const { s, saved } = make({ version: 1, values: { 'test.size': 20, 'test.mode': 'b' } });
+    const f = vi.fn();
+    s.onChange(f);
+    s.restore({ version: 1, values: { 'test.mode': 'b', 'other.kept': 1 } });
+    expect(s.get('test.size')).toBe(12);
+    expect(f.mock.calls).toEqual([['test.size']]);
+    expect(saved.at(-1)).toEqual({ version: 1, values: { 'test.mode': 'b', 'other.kept': 1 } });
+  });
+
   it('refuses values that do not fit, and unknown keys', () => {
     const { s } = make();
     expect(() => s.set('test.size', 100)).toThrow(/at most 72/);
@@ -152,6 +162,15 @@ describe('plugin registry', () => {
     expect(menus).toEqual([{ menu: 'file', command: 'notes.add', order: 5 }]);
     expect(settings.get('notes.font')).toBe(13);
     expect(reg.status('test.notes')).toBe('idle');
+  });
+
+  it('says which kinds are transient, and names a Plugin', () => {
+    const { reg } = setup();
+    reg.add({ manifest: manifest({ contributes: { documentKinds: [{ id: 'notes.page', title: 'Page' }, { id: 'notes.folder', title: 'Folder', transient: true }] } }), load: module });
+    expect(reg.kinds().get('notes.folder')?.transient).toBe(true);
+    expect(reg.kinds().get('notes.page')?.transient).toBeUndefined();
+    expect(reg.pluginOf('test.notes')).toEqual({ id: 'test.notes', name: 'Notes' });
+    expect(validateManifest(manifest({ contributes: { documentKinds: [{ id: 'k', title: 'K', transient: 'yes' as unknown as boolean }] } }), '0.8.0').join()).toMatch(/transient/);
   });
 
   it('loads the Plugin when one of its Commands first runs, then runs the real Command', () => {

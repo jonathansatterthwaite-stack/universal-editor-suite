@@ -29,6 +29,9 @@ Built:
   shows the Command call behind each step, like Blender's Info editor.
 - Plugins with a `plugin.json` manifest: each one's code is loaded only when it
   is first needed. **Edit › Preferences…** shows every Plugin's settings.
+- **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,
+  delete, import and export them. The app reopens exactly as you left it, and
+  you can save your own Default Workspaces or Load Factory Settings.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
