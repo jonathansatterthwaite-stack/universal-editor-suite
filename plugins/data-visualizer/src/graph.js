@@ -28,6 +28,7 @@
  */
 import { Motion } from './motion.js';
 import { Steps } from './steps.js';
+import { track as trackDrag } from './drag.js';
 
 
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -122,19 +123,25 @@ import { Steps } from './steps.js';
     }
 
     // ---------- Tiers: from the tier field, or derived from the connections ----------
-    let TIER = {};
+    // A node that stores a number in the tier field sits in that tier; any other node's tier is derived,
+    // laid out after the stored ones. So moving one node of a derived graph stores only that node's tier.
+    let TIER = {}, DERIVED = new Set();
+    const storedTier = id => { const f = N().tier, v = f && nodes[id] ? nodes[id][f] : undefined; return v === undefined || v === null || v === '' || isNaN(Number(v)) ? undefined : Number(v); };
     function computeTiers() {
-      if (N().tier) { TIER = Object.fromEntries(Object.keys(nodes).map(id => [id, Number(nodes[id][N().tier]) || 1])); return; }
+      const ids = Object.keys(nodes), fixed = {};
+      ids.forEach(id => { const v = storedTier(id); if (v !== undefined) fixed[id] = v; });
+      DERIVED = new Set(ids.filter(id => !(id in fixed)));
+      if (!DERIVED.size) { TIER = fixed; return; }
       // Derived: drop back edges found by DFS, then longest-path layering.
-      const ids = Object.keys(nodes), out = Object.fromEntries(ids.map(i => [i, []]));
+      const out = Object.fromEntries(ids.map(i => [i, []]));
       conns.forEach(e => { if (out[e.from] && nodes[e.to]) out[e.from].push(e); });
       const color = {}, back = new Set(), order = [];
       const dfs = u => { color[u] = 1; out[u].forEach(e => { if (color[e.to] === 1) back.add(e.id); else if (!color[e.to]) dfs(e.to); }); color[u] = 2; order.push(u); };
       const hasIn = new Set(conns.map(e => e.to));
       ids.filter(i => !hasIn.has(i)).forEach(i => { if (!color[i]) dfs(i); });
       ids.forEach(i => { if (!color[i]) dfs(i); });
-      const rank = Object.fromEntries(ids.map(i => [i, 1]));
-      order.reverse().forEach(u => out[u].forEach(e => { if (!back.has(e.id)) rank[e.to] = Math.max(rank[e.to], rank[u] + 1); }));
+      const rank = Object.fromEntries(ids.map(i => [i, i in fixed ? fixed[i] : 1]));
+      order.reverse().forEach(u => out[u].forEach(e => { if (!back.has(e.id) && !(e.to in fixed)) rank[e.to] = Math.max(rank[e.to], rank[u] + 1); }));
       TIER = rank;
     }
     const tierName = t => (N().tierNames && N().tierNames[t]) || `${N().tierLabel || 'Tier'} ${t}`;
@@ -253,7 +260,8 @@ import { Steps } from './steps.js';
         const gs = groupsOf(id), sub = N().subtitle ? fillTpl(N().subtitle, nodes[id]) : '';
         el.style.setProperty('--el', gs.length ? colorOf(gs[0]) : '#888');
         el.innerHTML = `<div class="eg-n-top"><span class="eg-name">${nm(id)}</span>${progressOn() && progress.has(id) ? `<span class="eg-owned" title="${esc(S.progress.label)}">${ICON.check}</span>` : ''}</div>
-          <div class="eg-n-sub">${gs.map(x => `<span class="eg-el" style="--c:${colorOf(x)}">${esc(x)}</span>`).join('')}${sub ? `<span class="eg-n-txt">${esc(sub)}</span>` : ''}</div>`;
+          <div class="eg-n-sub">${gs.map(x => `<span class="eg-el" style="--c:${colorOf(x)}">${esc(x)}</span>`).join('')}${sub ? `<span class="eg-n-txt">${esc(sub)}</span>` : ''}</div>
+          <span class="eg-port in" data-port="in" title="Input: drag onto another ${esc(noun())} to connect it to this one"></span><span class="eg-port out" data-port="out" title="Output: drag onto another ${esc(noun())} to connect this one to it"></span>`;
       });
       for (const [id, el] of nodeEls) if (!nodes[id]) {
         nodeEls.delete(id);
@@ -383,8 +391,9 @@ import { Steps } from './steps.js';
     function drawBands() {
       canvas.style.width = L.width + 'px'; canvas.style.height = L.height + 'px';
       svgEl.setAttribute('width', L.width); svgEl.setAttribute('height', L.height);
-      bands.innerHTML = L.tierVals.map((s, i) => `<div class="eg-band" style="top:${TOP + i * TIER_H - 30}px;height:${TIER_H}px"><span>${esc(tierName(s))}${N().tier ? '' : ' <i>derived</i>'}</span></div>`).join('');
+      bands.innerHTML = L.tierVals.map((s, i) => band(i, `${esc(tierName(s))}${L.tiers[i].every(id => DERIVED.has(id)) ? ' <i>derived</i>' : ''}`)).join('');
     }
+    const band = (i, label) => `<div class="eg-band" style="top:${TOP + i * TIER_H - 30}px;height:${TIER_H}px"><span>${label}</span></div>`;
 
     // ---------- Highlight ----------
     function highlight() {
@@ -595,6 +604,24 @@ import { Steps } from './steps.js';
       const near = (L.tiers[ti] || []).slice().sort((a, b) => Math.abs(cur[a].x + NW / 2 - x) - Math.abs(cur[b].x + NW / 2 - x))[0];
       addNode(freshLabel(), tier, near ? groupsOf(near)[0] : undefined);
     }
+    // Moving a node to another tier stores the tier in that node's record. A graph whose tiers were all
+    // derived gains a tier field first (named `tier`, or the first free `tierN`); the other nodes stay derived.
+    function setTier(id, t) {
+      if (!nodes[id] || !Number.isFinite(t) || TIER[id] === t) return;
+      const from = tierName(TIER[id]), to = tierName(t);
+      let made = null;
+      if (!N().tier) {
+        let f = 'tier', k = 2;
+        while (Object.values(nodes).some(r => f in r)) f = 'tier' + k++;
+        S.node.tier = made = f;
+      }
+      nodes[id] = Object.assign({}, nodes[id], { [N().tier]: t });
+      sel = { type: 'node', id };
+      commit(`move ${nodes[id][N().label]} to ${to}`);
+      renderGraph(); renderAlt(); side(); footer();
+      pop(nodeEls.get(id));
+      toast(`Moved <b>${nm(id)}</b> from ${esc(from)} to <b>${esc(to)}</b>${made ? `. Its tier is now stored in a new <code>${esc(made)}</code> field; the other ${esc(nouns())} keep derived tiers` : ''}`);
+    }
     function setQuality(id, key, value) {
       const e = conns.find(x => x.id === id); if (!e) return;
       let before;
@@ -683,33 +710,62 @@ import { Steps } from './steps.js';
 
     // ---------- Pointer ----------
     // Tools (the host's Toolbar): Select clicks select; Insert adds a node (on empty space) or a node after the
-    // clicked one; Delete removes what is clicked. Dragging from node to node connects, with Select or Insert.
+    // clicked one; Delete removes what is clicked. With Select or Insert, dragging a node moves it to another
+    // tier, and dragging from its output (bottom) or input (top) connector onto another node connects them.
     let dragged = false;
     function setTool(t) { o.tool = t; wrap.dataset.tool = t; }
+    // Drags go through the shared tracker (drag.js): 6px to start, Esc cancels, and the click that follows
+    // a drag (or a cancelled one) is not a click.
+    const track = (e, h) => trackDrag(e, Object.assign({ after() { dragged = true; setTimeout(() => { dragged = false; }); } }, h));
+    const nodeAt = ev => canvas.ownerDocument.elementFromPoint(ev.clientX, ev.clientY)?.closest('.eg-node');
+    // Which tier band holds the middle of a node whose top is at y; one past the last band is a new tier.
+    const bandAt = y => Math.max(0, Math.min(L.tierVals.length, Math.floor((y + NH / 2 + 30 - TOP) / TIER_H)));
+    const tierAt = i => i < L.tierVals.length ? L.tierVals[i] : Math.max(...L.tierVals) + 1;
+    function connectDrag(e, n, a, port) {
+      const base = canvas.getBoundingClientRect(), outward = port === 'out';
+      const clear = () => { canvas.classList.remove('connecting'); rubber.setAttribute('d', ''); nodesEl.querySelectorAll('.target').forEach(t => t.classList.remove('target')); };
+      track(e, {
+        start() { canvas.classList.add('connecting'); },
+        move(ev) {
+          const p = cur[a], x = p.x + NW / 2, y = outward ? p.y + NH : p.y;
+          rubber.setAttribute('d', `M${x} ${y} L${ev.clientX - base.left} ${ev.clientY - base.top}`);
+          const over = nodeAt(ev);
+          nodesEl.querySelectorAll('.target').forEach(t => t.classList.remove('target'));
+          if (over && over !== n) over.classList.add('target');
+        },
+        drop(ev) { clear(); const over = nodeAt(ev); if (over) outward ? addConnection(a, over.dataset.id) : addConnection(over.dataset.id, a); },
+        cancel: clear,
+      });
+    }
+    function moveDrag(e, n, a) {
+      const base = canvas.getBoundingClientRect(), dx = e.clientX - base.left - cur[a].x, dy = e.clientY - base.top - cur[a].y;
+      let at = -1;
+      const clear = () => { canvas.classList.remove('moving'); n.classList.remove('moving'); bands.querySelector('.eg-band-new')?.remove(); bands.querySelectorAll('.drop').forEach(b => b.classList.remove('drop')); canvas.style.height = L.height + 'px'; };
+      track(e, {
+        start() {
+          cancelAnimationFrame(raf); clearTimeout(settle);   // finish any layout animation where it is
+          canvas.classList.add('moving'); n.classList.add('moving');
+          // While moving, one more band below the last offers a new tier.
+          bands.insertAdjacentHTML('beforeend', band(L.tierVals.length, `${esc(tierName(tierAt(L.tierVals.length)))} <i>new</i>`));
+          bands.lastElementChild.classList.add('eg-band-new');
+          canvas.style.height = L.height + TIER_H + 'px';
+        },
+        move(ev) {
+          cur[a] = { x: ev.clientX - base.left - dx, y: ev.clientY - base.top - dy };
+          paint();
+          const i = bandAt(cur[a].y);
+          if (i !== at) { at = i; [...bands.children].forEach((b, k) => b.classList.toggle('drop', k === i && tierAt(i) !== TIER[a])); }
+        },
+        drop() { clear(); const t = tierAt(at); if (t !== TIER[a]) setTier(a, t); else moveTo(L.pos); },
+        cancel() { clear(); moveTo(L.pos); },
+      });
+    }
     canvas.addEventListener('pointerdown', e => {
       const n = e.target.closest('.eg-node');
-      if (!n || busy || o.tool === 'delete') return;
-      const a = n.dataset.id, base = canvas.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
-      let drag = false;
-      const move = ev => {
-        if (!drag && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-        drag = true; canvas.classList.add('connecting');
-        const p = cur[a];
-        rubber.setAttribute('d', `M${p.x + NW / 2} ${p.y + NH / 2} L${ev.clientX - base.left} ${ev.clientY - base.top}`);
-        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.eg-node');
-        nodesEl.querySelectorAll('.target').forEach(t => t.classList.remove('target'));
-        if (over && over !== n) over.classList.add('target');
-      };
-      const up = ev => {
-        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
-        canvas.classList.remove('connecting'); rubber.setAttribute('d', '');
-        nodesEl.querySelectorAll('.target').forEach(t => t.classList.remove('target'));
-        if (!drag) return;
-        dragged = true;   // the click that follows a drag is not a click
-        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.eg-node');
-        if (over) addConnection(a, over.dataset.id);
-      };
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      if (!n || busy || o.tool === 'delete' || e.button !== 0) return;
+      e.preventDefault();   // no text selection while dragging
+      const port = e.target.closest('.eg-port');
+      port ? connectDrag(e, n, n.dataset.id, port.dataset.port) : moveDrag(e, n, n.dataset.id);
     });
     canvas.addEventListener('click', e => {
       if (dragged) { dragged = false; return; }
@@ -767,7 +823,9 @@ import { Steps } from './steps.js';
         const unl = conns.filter(e => e.requires.includes(id));
         out.title = `${nm(id)} <span class="dv-dim">· ${esc(noun())}</span>`;
         if (N().group && groupsOf(id).length) out.rows.push([esc(cap(N().group)), groupsOf(id).map(g => `<span class="eg-el" style="--c:${colorOf(g)}">${esc(g)}</span>`).join(' ')]);
-        if (!N().tier) out.rows.push([esc(N().tierLabel || 'Tier'), `${TIER[id]} <span class="dv-dim">derived</span>`]);
+        // The keyboard way to move a node between tiers (dragging it is the other).
+        const tv = [...new Set(Object.values(TIER))].sort((a, b) => a - b), nt = Math.max(...tv) + 1;
+        out.rows.push([esc(N().tierLabel || 'Tier'), `<select class="field dv-in eg-tiersel" title="Move this ${esc(noun())} to another ${esc((N().tierLabel || 'tier').toLowerCase())}">${tv.concat(nt).map(t => `<option value="${t}"${t === TIER[id] ? ' selected' : ''}>${esc(tierName(t))}${t === nt ? ' (new)' : ''}</option>`).join('')}</select>${DERIVED.has(id) ? ' <span class="dv-dim">derived</span>' : ''}`]);
         if (progressOn()) out.rows.push([esc(S.progress.label), `<button class="eg-btn${progress.has(id) ? ' on' : ''}" data-act="own">${progress.has(id) ? esc(S.progress.label) + ' ✓' : 'Not ' + esc(progName())}</button>`]);
         out.rows.push(['Can reach', `<b>${f.nodes.size - 1}</b> ${f.nodes.size === 2 ? noun() : nouns()}${allR.nodes.size > f.nodes.size ? ` <span class="dv-dim">(${allR.nodes.size - f.nodes.size} more once unlocked)</span>` : ''}`]);
         out.panels.push(panel('Connects to', moves(id).filter(m => shown(m.e)).map(m => moveRow(m, m.to)).join('') || '<div class="dv-hint">Nothing further.</div>'));
@@ -798,7 +856,7 @@ import { Steps } from './steps.js';
       } else {
         const cnt = d => conns.filter(e => rel(e).dir === d).length;
         out.panels.push(panel(`${esc(S.bind.nodes)} + ${esc(S.bind.connections)}`, kv([[cap(nouns()), Object.keys(nodes).length], [esc(cap(relWord('forward'))), cnt('forward')], [esc(cap(relWord('backward'))), cnt('backward')], [esc(cap(relWord('lateral'))), cnt('lateral')], ['Two-way', conns.filter(e => e.direction === 'two-way').length], ['Skipping tiers', conns.filter(e => rel(e).span > 1).length], ...(progressOn() ? [['Requirements', conns.filter(e => e.requires.length).length]] : [])]) +
-          `<div class="dv-hint">Click a ${esc(noun())} or a connection. Drag from any ${esc(noun())} onto any other to connect them.${progressOn() ? ` Double-click toggles <i>${esc(progName())}</i>.` : ''}</div>`));
+          `<div class="dv-hint">Click a ${esc(noun())} or a connection. Drag a ${esc(noun())} to move it to another ${esc((N().tierLabel || 'tier').toLowerCase())}; drag from its output (bottom) or input (top) connector onto another ${esc(noun())} to connect them.${progressOn() ? ` Double-click toggles <i>${esc(progName())}</i>.` : ''}</div>`));
         out.panels.push(panel('Schema', kv([['Nodes', `<code>${esc(S.bind.nodes)}</code>${S.bind.key ? ` <span class="dv-dim">by</span> <code>${esc(S.bind.key)}</code>` : ''}`], ['Connections', `<code>${esc(S.bind.connections)}</code> (<code>${esc(S.bind.from)}</code> → <code>${esc(S.bind.to)}</code>)`], ['Label', `<code>${esc(N().label)}</code>`], ['Tier', N().tier ? `<code>${esc(N().tier)}</code>` : '<span class="dv-dim">derived from connections</span>'], ['Group', N().group ? `<code>${esc(N().group)}</code>` : '—'], ['Progress', progressOn() ? `<code>${esc(S.progress.bind || S.progress.label)}</code>` : '<span class="dv-dim">none</span>'], ['Qualities', plainQ().map(q => `<code>${esc(q.key)}</code>`).join(' ') || '—'], ['… per way', perWayQ().map(q => `<code>${esc(q.key)}</code>`).join(' ') || '—']])));
         const iss = checks();
         out.panels.push(panel(`Checks <span class="dv-dim">· ${iss.length ? iss.length + ' found' : 'all good'}</span>`, iss.map((i, k) => `<div class="eg-issue ${i.kind}">${i.text}${i.fix ? ` <button class="eg-btn" data-fix="${k}">Merge</button>` : ''}</div>`).join('') || '<div class="dv-hint">Everything is reachable and every requirement can be met.</div>'));
@@ -834,6 +892,7 @@ import { Steps } from './steps.js';
       });
       R.sidebar.addEventListener('change', e => {
         const t = e.target, k = t.dataset.q;
+        if (t.classList.contains('eg-tiersel') && sel && sel.type === 'node') return setTier(sel.id, Number(t.value));
         if (!k || !sel || sel.type !== 'edge') return;
         setQuality(sel.id, k, t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) / 100 : t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value);
       });

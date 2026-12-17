@@ -31,7 +31,8 @@ export interface Viz {
   /** Where Commands arrive, with full arguments. */
   exec: {
     op(target: string, op: string, args?: Record<string, unknown>): unknown;
-    add(name: string, value: unknown): unknown;
+    /** New Collections, as one Undo step. */
+    add(list: { name: string; value: unknown }[]): unknown;
     schema(graph: string, schema: unknown): unknown;
     graph(graph: string, label: string, change: unknown): boolean;
   };

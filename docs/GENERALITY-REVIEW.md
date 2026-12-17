@@ -795,3 +795,68 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 | `HostFiles` vs `ShellStorage` vs `PluginStore` | Three ways to reach disk, for three owners: the user's folders, by id and with their permission; the app's own files, by name; installed Plugins' folders. Each host app gives all three. |
 | New Window vs New Main Window | A child window shows one Area's copy and closes with its main window; a main window has a Top bar and a Workspace (as in Blender). |
 | `textFiles` vs `files` | One file the user names for each save, against folders that stay open; a theme file needs no lasting access. |
+
+# Twentieth review: New › Graph in the Data Visualizer (2026-12-17)
+
+## 86. A graph is not a new Collection kind — Generalize (applied)
+**Found:** the request was a way to create "graph type collections". A `graph` Collection kind would be a second way to store what a node Collection plus a connection Collection already store, and the Graph, Matrix, Tree, Table and Cards would each need to read it.
+
+**Applied:** New collection › Graph makes the ordinary pair the Graph's fit test already finds (`nodes` + `edges`), so every Representation, Operation and Command keeps working on it. `dataviz.new` takes `vars` (several Collections as one Undo step), which any other starter made of several Bindings can use.
+
+## 87. New › Graph and Show as Graph are one path — Merge (applied)
+**Found:** making a graph and showing found data as one both end with a saved schema and the Graph on screen.
+
+**Applied:** New › Graph runs the same steps as the suggestion banner (detect, `guessSchema`, `saveSchema`, `setRep`); it only skips the setup panel, since a starter has nothing to correct. Its schema is two Undo steps like any other: "new nodes, edges", then "show edges as a graph".
+
+## 88. A schema goes with its Binding — Generalize (applied)
+**Found:** deleting a Binding left its Graph schema in the data, which only shows up in Code. Making graphs from a menu makes deleting them common.
+
+**Applied:** `del` deletes any schema that binds that Binding, in the same step. The noun guess ignores a number at the end of the name, so `nodes2` has nodes, not "nodes2s".
+
+## Checked and kept (twentieth review)
+
+| Pair | Why they stay |
+|---|---|
+| New › Graph vs Data templates (`data.new { template }`) | A template is a whole Document, offered only in development builds; New › Graph adds a starter pair to the Document already open, in every build. |
+
+# Twenty-first review: previewing Area changes from menus (2026-12-17)
+
+## 89. A menu item can preview what it does — Generalize (applied)
+**Found:** the request was for Join Areas in the edge menu to mark the Area kept (blue) and the Area removed (red). Doing that for one menu item would leave Swap Areas, and any later item that changes Areas, without it.
+
+**Applied:** the shell's menu items take `preview`, a function that shows something while the item is pointed at or reached with the arrow keys and returns how to take it away (the menu also takes it away when it closes). Join Areas (both sides) and Swap Areas use it. It is not yet in the Plugin API's `MenuItemSpec`: no Plugin menu changes Areas, and a Plugin's own preview would have to draw into its Area, which it can already do.
+
+## 90. The menu and the drag share one overlay — Merge (applied)
+**Found:** the corner-drag join already drew an overlay over the Area to be removed (dark, with an arrow). A second drawing for the menu would let them drift apart.
+
+**Applied:** both set the same `join` overlay, which now marks the kept Area in the Accent colour and the removed one in the Error colour, so the two say the same thing. The colours come from the theme (blue and red in Dark and Light); the words say "kept" and "removed", not colour names, so a theme with another accent still reads right. Swap's overlay marks both Areas in the Accent colour.
+
+## Checked and kept (twenty-first review)
+
+| Pair | Why they stay |
+|---|---|
+| Menu `preview` vs tooltips | A tooltip explains a control in words next to it; a preview shows an item's effect where it will happen, on the Areas. |
+
+# Twenty-second review: moving graph nodes between Tiers, and connectors (2026-12-17)
+
+## 91. A Tier is data, stored or derived for each node — Generalize (applied)
+**Found:** moving a node to another Tier has to be remembered somewhere. With a Tier field that is the field, but a graph whose Tiers are derived from its connections had nowhere to put it. Keeping moves as layout pins in the schema would store the same fact in a second place, which Cards and Code would not show.
+
+**Applied:** the Tier field is now read node by node: a node that stores a number sits in that Tier, and every other node is derived around it. The first move in a derived graph adds a `tier` field to the schema (or the first free `tierN`) and writes it on the moved node only. A band is marked *derived* only when all its nodes are.
+
+## 92. One drag for the whole Data Visualizer — Merge (applied)
+**Found:** reordering Cards and the Graph's drags each tracked the pointer themselves: the same threshold, follow and drop, but only the new Graph drags could be cancelled with Esc, and both listened on the main window, so they would not work in a child window.
+
+**Applied:** `drag.js` tracks one drag for both (start after a few pixels, Esc or a lost pointer cancels, the click after a drag is ignored), listening on the window the pointer is in. Reordering Cards gains Esc, which puts the Item back.
+
+## 93. One way to change a Tier and one way to connect — Merge (applied)
+**Found:** the request adds a second way to connect (the input connector) next to the output connector, the Matrix's Insert and the reverse of a one-way connection, and a way to move a node.
+
+**Applied:** both connectors, the Matrix and the Insert tool all call `addConnection`, so they share its checks (not to itself, not twice, the reverse becomes two-way). Dragging a node and the Item panel's Tier select both call `setTier`, so moving has a keyboard path and one Undo step either way.
+
+## Checked and kept (twenty-second review)
+
+| Pair | Why they stay |
+|---|---|
+| Insert on a node vs dragging from its output | Insert makes a new node one Tier on; the connector links two nodes that already exist. |
+| Input vs output connector | Both start from the node you hold: the output connects it to another node, the input connects another node to it. One connector would need a key to choose the direction. |

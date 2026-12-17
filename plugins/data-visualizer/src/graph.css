@@ -52,6 +52,23 @@
 .eg-el { font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; padding: 0 5px; border-radius: 3px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); line-height: 15px; }
 .eg-canvas.connecting .eg-node { cursor: crosshair; }
 
+/* Connectors: input on top, output below (forward runs down). Shown on hover, and on every node while connecting. */
+.eg-port { position: absolute; left: 50%; width: 18px; height: 18px; margin-left: -9px; cursor: crosshair; opacity: 0; transition: opacity .15s; z-index: 1; }
+.eg-port::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--panel-bg); border: 2px solid var(--text-dim); box-sizing: border-box; transition: transform .15s, background .15s, border-color .15s; }
+.eg-port.in { top: -10px; }
+.eg-port.out { bottom: -10px; }
+.eg-node:hover .eg-port, .eg-canvas.connecting .eg-port, .eg-node.sel .eg-port { opacity: 1; }
+.eg-port:hover::after, .eg-node.target .eg-port.in::after { background: var(--accent); border-color: var(--accent); transform: scale(1.3); }
+.eg-wrap[data-tool="delete"] .eg-port, .eg-canvas.moving .eg-port { display: none; }
+
+/* Moving a node: it follows the pointer, and the band it would land in is marked. */
+.eg-wrap:not([data-tool="delete"]) .eg-node { cursor: grab; }
+.eg-node.moving { cursor: grabbing; z-index: 6; opacity: .92; transition: none; box-shadow: inset 3px 0 0 var(--el), 0 0 0 2px var(--accent), 0 8px 20px rgba(0, 0, 0, .45); }
+.eg-canvas.moving { cursor: grabbing; }
+.eg-band.drop { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.eg-band.drop span { color: var(--accent); }
+.eg-band-new { border: 1px dashed var(--border); }
+
 .eg-lbl {
   position: absolute; left: 0; top: 0; translate: -50% -50%; display: flex; align-items: center; gap: 4px; white-space: nowrap; z-index: 3;
   padding: 1px 6px; border-radius: 9px; background: var(--area-bg); border: 1px solid var(--border); font-size: 10.5px; color: var(--text-dim); cursor: pointer; transition: opacity .3s, color .3s, border-color .3s;

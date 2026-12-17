@@ -143,7 +143,7 @@ Graph, Matrix and Tree come from this spec. Table and Code are the Data Visualiz
 | State colours | Blue reachable · soft blue leads here · red locked (progress view) |
 
 ### Layout
-1. **Tiers**: from `node.tier` if set. Otherwise they are derived: a depth-first search finds back edges (connections that close a cycle) and sets them aside, then longest-path layering places every node one tier below its deepest predecessor. The bands are marked *derived*.
+1. **Tiers**: a node that stores a number in the `node.tier` field sits in that tier. Every other node's tier is derived: a depth-first search finds back edges (connections that close a cycle) and sets them aside, then longest-path layering places every node one tier below its deepest predecessor, with stored tiers held where they are. A band whose nodes are all derived is marked *derived*.
 2. **Order within a tier**: barycenter sweeps over all connections, weighted by 1/span, with sideways partners at 0.6.
 3. **Routing**: connections that skip tiers are splines through the gaps between nodes in every tier they cross. Their labels sit in the open band after the first tier, never on a node.
 
@@ -152,9 +152,11 @@ These work the same in every domain; the wording comes from the schema.
 
 | Action | Result |
 |---|---|
-| Drag from any node onto any other | Adds a connection with a default value for the first per-way Quality. The Notification names the derived Relation in the domain's words ("Leads to", "Returns to"). Dropping onto the reverse of a one-way connection makes it two-way. |
+| Drag from a node's output (the connector below it) onto another node | Adds a connection from it to that node, with a default value for the first per-way Quality. The Notification names the derived Relation in the domain's words ("Leads to", "Returns to"). Dropping onto the reverse of a one-way connection makes it two-way. The connectors show when the pointer is over a node, and on every node while connecting |
+| Drag from a node's input (the connector above it) onto another node | The same, the other way: a connection from that node to this one |
+| Drag a node onto another Tier band | Moves it there: the Tier is stored in the node's record (one Operation; the Item panel's Tier select does the same from the keyboard). While dragging, the band it would land in is marked, and one more band below the last offers a new Tier; Esc cancels. When the Tiers were all derived, the schema first gains a `tier` field (or the first free `tierN`) and only the moved node gets it; the rest stay derived. Dropping in its own Tier puts it back |
 | Select a connection | Opens an editor built from the schema: direction (with flip), then every Quality: per-way ones once for each direction, the rest with their encoding tag; Requirements, and **Add a quality to the schema** (name, type, options, how it is drawn) |
-| Select a node | The host's Item panel is titled with the node's name and gains the Graph's rows (colour group, derived Tier, Progress, what it can reach). The Graph adds Connects to, Comes from and what it unlocks; the host adds Stored as, Code, the Collection's facts and Step through. All of it shows in Properties, one contract for every Representation: [DATA-VISUALIZER.md §7](DATA-VISUALIZER.md#7-understanding-features) |
+| Select a node | The host's Item panel is titled with the node's name and gains the Graph's rows (colour group, a Tier select that moves it and says when its Tier is derived, Progress, what it can reach). The Graph adds Connects to, Comes from and what it unlocks; the host adds Stored as, Code, the Collection's facts and Step through. All of it shows in Properties, one contract for every Representation: [DATA-VISUALIZER.md §7](DATA-VISUALIZER.md#7-understanding-features) |
 | Double-click a node | Adds it to, or discards it from, the Progress Set (when the schema has one) |
 | Tools | Insert on empty space adds a node in the Tier band that was clicked; Insert on a node adds a node one Tier on, connected from it; Delete removes the clicked node or connection. In the Matrix, Insert on an empty cell connects its row to its column. Each is one Operation |
 | Step through, from a node | The host's one Step through panel lists breadth-first and depth-first Step-through, from the shared engine ([PLAN.md §7.7](PLAN.md#77-step-through-engine)); in the Progress view, locked connections are shown as blocked |
@@ -176,12 +178,14 @@ The pair of fields becomes `from`/`to`. Common pairs are recognised first (`from
 | `node.label` | First text field, preferring `name`, `title` or `label` |
 | `node.tier` | A small-integer field (0–20) with at least two distinct values, preferring `stage`, `tier`, `level`, `year`, `step` or `rank`. Otherwise tiers are derived. |
 | `node.group` | A text field with repeated values or a list of text, preferring `group`, `type`, `category`, `element(s)`, `dept`, `branch` or `phase` |
-| `node.noun` | The singular of the nodes Binding's name (`courses` → course, `categories` → category) |
+| `node.noun` | The singular of the nodes Binding's name, without a number at its end (`courses` → course, `categories` → category, `nodes2` → node) |
 | `qualities` (per way) | Every key found inside `when` / `whenBack`, typed as number, choice (a few repeated values) or text |
 | `qualities` | Every other field on the connection records: yes/no → `bool` badge; numbers all in 0–1 with fractions → `percent` with opacity; other numbers → `number` badge; strings present on every record with a few repeated values → `choice` badge; other strings → `text` badge; lists and objects → kept, not drawn |
 | `progress.bind` | A Set (or list) Binding whose values are all node keys, such as `completed`. If none exists but records have a `requires` field, a new empty Set `reached` is proposed. |
 
-**3. Confirm.** A setup panel shows the proposal: the Bindings, from/to, noun, label, tier (or derived), colour field, the Progress Set, and the Qualities that were found (per-way ones marked). Every guess can be changed, and the summary updates live. **Open as Graph** saves the confirmed schema with the data. Saving is itself an Operation ("show ‹connections› as a graph", creating the Progress Set if it is new), so it can be undone, and reopening skips the panel. **Schema…** in Graph mode reopens it.
+**3. Confirm.** A setup panel shows the proposal: the Bindings, from/to, noun, label, tier (or derived), colour field, the Progress Set, and the Qualities that were found (per-way ones marked). Every guess can be changed, and the summary updates live. **Open as Graph** saves the confirmed schema with the data. Saving is itself an Operation ("show ‹connections› as a graph", creating the Progress Set if it is new), so it can be undone, and reopening skips the panel. **Schema…** in Graph mode reopens it. Deleting either Binding (`del`) deletes its schema in the same step.
+
+**Starting from nothing.** The toolbar's **New collection › Graph** makes a small graph to build on: `nodes` (three Records keyed by `id`, with a `name`) and `edges` (two `from`/`to` Records), as one Operation (`dataviz.new` with `vars`). The schema is inferred as above and saved without the setup panel, since there is nothing in it to correct, and the Area switches to Graph, where the Insert tool adds nodes and connections. A second one is `nodes2` + `edges2`.
 
 **4. Every gesture is an Operation.** The Graph view draws and takes gestures; it does not keep its own copy of the data. After each gesture it hands the host a snapshot, and the host compares it with the Bindings and records the difference as ordinary Operations, in one Undo step with one Code echo, in the current Notation. The gesture itself is one Command, `dataviz.graph`, whose arguments are only what changed, so it shows in the Undo History and can run again:
 

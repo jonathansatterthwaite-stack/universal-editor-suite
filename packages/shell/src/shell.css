@@ -164,11 +164,15 @@
 .ck-ov-line.bad { background: var(--danger); }
 .ck-ov-shade { position: absolute; background: var(--accent-soft); }
 .ck-ov-shade.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.ck-ov-join { position: absolute; background: rgba(8, 10, 14, .62); border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #fff; text-align: center; padding: 10px; }
-.ck-ov-join.bad { background: rgba(80, 20, 24, .55); }
+.ck-ov-area { position: absolute; border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 10px; }
+/* What an Area gesture or menu item will do: kept Areas in the accent colour, removed ones in the error colour. */
+.ck-ov-area.keep { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.ck-ov-area.remove { background: color-mix(in srgb, var(--danger) 30%, transparent); box-shadow: inset 0 0 0 2px var(--danger); }
+.ck-ov-area.bad { background: color-mix(in srgb, var(--danger) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--danger) 60%, transparent); }
 .ck-ov-arrow { font-size: 56px; line-height: 1; color: var(--accent); text-shadow: 0 2px 8px var(--shadow); }
-.ck-ov-join.bad .ck-ov-arrow { color: var(--danger); }
-.ck-ov-label { font-size: 12px; max-width: 260px; }
+.ck-ov-area.remove .ck-ov-arrow { color: #fff; }
+.ck-ov-area.bad .ck-ov-arrow { color: var(--danger); }
+.ck-ov-label { font-size: 12px; max-width: 260px; color: #fff; background: rgba(8, 10, 14, .75); border-radius: 4px; padding: 3px 8px; }
 .ck-catcher { position: absolute; inset: 0; z-index: 30; }
 
 /* ---------- Notifications in an Area ---------- */

@@ -3,7 +3,21 @@ import { For, Show, onSettled } from 'solid-js';
 export type MenuItem =
   | 'sep'
   | { header: string }
-  | { label: string; sub?: string; keys?: string; checked?: boolean; disabled?: boolean; run?: () => void };
+  | {
+      label: string;
+      sub?: string;
+      keys?: string;
+      checked?: boolean;
+      disabled?: boolean;
+      run?: () => void;
+      /**
+       * Show what the item will do while it is pointed at or focused, such as which Area Join Areas keeps and which
+       * it removes. Returns the function that takes the preview away.
+       */
+      preview?: () => () => void;
+    };
+
+type Action = Exclude<MenuItem, 'sep' | { header: string }>;
 
 /**
  * A popup menu at a viewport position. Closes on choosing an item, Esc, or a press outside it. It can be drawn in
@@ -11,6 +25,15 @@ export type MenuItem =
  */
 export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: () => void; onSide?: (dir: -1 | 1) => void }) {
   let el!: HTMLDivElement;
+  // The item whose preview is on screen, and how to take it away.
+  let shown: Action | undefined, hide: (() => void) | undefined;
+  const preview = (it: Action | undefined) => {
+    if (it === shown) return;
+    hide?.();
+    shown = it;
+    hide = it && !it.disabled ? it.preview?.() : undefined;
+  };
+  const unpreview = (it: Action) => shown === it && preview(undefined);
   onSettled(() => {
     const view = el.ownerDocument.defaultView!;
     // Keep the menu on screen.
@@ -41,6 +64,7 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
     view.addEventListener('pointerdown', down, true);
     view.addEventListener('keydown', key, true);
     return () => {
+      preview(undefined);
       view.removeEventListener('pointerdown', down, true);
       view.removeEventListener('keydown', key, true);
     };
@@ -59,7 +83,13 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
               role="menuitem"
               class={['mi', { dim: !!it.disabled }]}
               disabled={!!it.disabled}
+              onPointerEnter={() => preview(it)}
+              onPointerLeave={() => unpreview(it)}
+              // Focus from the keyboard previews too; the focus a menu gives its first item on opening does not.
+              onFocus={e => e.currentTarget.matches(':focus-visible') && preview(it)}
+              onBlur={() => unpreview(it)}
               onClick={() => {
+                preview(undefined);
                 props.onClose();
                 it.run?.();
               }}

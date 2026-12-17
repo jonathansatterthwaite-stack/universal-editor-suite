@@ -124,6 +124,7 @@ type Corner = 'tl' | 'tr' | 'bl' | 'br';
 type Overlay =
   | { kind: 'split'; area: string; dir: SplitDir; pos: number; ok: boolean; side: 'start' | 'end'; factor: number }
   | { kind: 'join'; keep: string; remove: string; ok: boolean; side: Side | null }
+  | { kind: 'swap'; a: string; b: string }
   | { kind: 'edge'; orient: Divider['orient']; pos: number; from: number; to: number };
 interface Toast { id: number; msg: string; kind: 'info' | 'error'; area?: string }
 
@@ -1658,7 +1659,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             } else {
               const side = sharedSide(L0, id, over);
               mode = { kind: 'join', keep: id, remove: over, ok: !!side, side };
-              setHint(side ? 'Release to <b>join</b>: the marked Area is removed · <b>Esc</b> cancels' : 'Can’t join: the Areas must share a full edge');
+              setHint(side ? 'Release to <b>join</b>: the kept Area grows over the removed one · <b>Esc</b> cancels' : 'Can’t join: the Areas must share a full edge');
             }
             setOverlay(mode);
           },
@@ -1733,6 +1734,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const [sa, sb] = vertical ? ['left', 'right'] : ['top', 'bottom'];
         const name = (id?: string) => (id ? typeTitle(current.areas[id]!.editor.type) : '');
         const canJoin = !!(A && B && sharedSide(current, A, B));
+        // Pointing at an item shows what it will do on the Areas themselves.
+        const show = (o: Overlay) => () => (setOverlay(o), () => setOverlay(null));
+        const join = (keep: string, remove: string) => show({ kind: 'join', keep, remove, ok: true, side: sharedSide(current, keep, remove) });
         const items: MenuItem[] = [
           { header: 'Area' },
           { label: 'Vertical Split', run: () => wrun('screen.area.split.interactive', { dir: 'vertical' }) },
@@ -1740,11 +1744,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           'sep',
           ...(canJoin
             ? ([
-                { label: `Join Areas, keep ${sa}`, sub: name(A), run: () => wrun('screen.area.join', { keep: A, remove: B }) },
-                { label: `Join Areas, keep ${sb}`, sub: name(B), run: () => wrun('screen.area.join', { keep: B, remove: A }) },
+                { label: `Join Areas, keep ${sa}`, sub: name(A), preview: join(A!, B!), run: () => wrun('screen.area.join', { keep: A, remove: B }) },
+                { label: `Join Areas, keep ${sb}`, sub: name(B), preview: join(B!, A!), run: () => wrun('screen.area.join', { keep: B, remove: A }) },
               ] as MenuItem[])
             : [{ label: 'Join Areas', sub: 'the Areas must share a full edge', disabled: true }]),
-          { label: 'Swap Areas', disabled: !(A && B), run: () => wrun('screen.area.swap', { a: A, b: B }) },
+          { label: 'Swap Areas', disabled: !(A && B), preview: A && B ? show({ kind: 'swap', a: A, b: B }) : undefined, run: () => wrun('screen.area.swap', { a: A, b: B }) },
         ];
         setMenu({ x: e.clientX, y: e.clientY, items });
       }
@@ -2074,6 +2078,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         <Show when={overlay()}>
           {o => {
             const box = (id: string) => pixels()[id];
+            const areaStyle = (b?: { x: number; y: number; w: number; h: number }) => ({ left: (b?.x ?? 0) + 1 + 'px', top: (b?.y ?? 0) + 1 + 'px', width: (b?.w ?? 0) - 2 + 'px', height: (b?.h ?? 0) - 2 + 'px' });
             return (
               <div class="ck-overlay">
                 <Show when={o().kind === 'split' && (o() as Extract<Overlay, { kind: 'split' }>)}>
@@ -2102,13 +2107,30 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
                 </Show>
                 <Show when={o().kind === 'join' && (o() as Extract<Overlay, { kind: 'join' }>)}>
                   {j => (
-                    <div
-                      class={['ck-ov-join', { bad: !j().ok }]}
-                      style={{ left: (box(j().remove)?.x ?? 0) + 1 + 'px', top: (box(j().remove)?.y ?? 0) + 1 + 'px', width: (box(j().remove)?.w ?? 0) - 2 + 'px', height: (box(j().remove)?.h ?? 0) - 2 + 'px' }}
-                    >
-                      <span class="ck-ov-arrow">{j().ok && j().side ? ARROW[j().side!] : '✕'}</span>
-                      <span class="ck-ov-label">{j().ok ? `Release to join: this Area is removed and its ${SIDE_WORD[OPPOSITE[j().side!]]} neighbour grows over it` : 'Can’t join: the Areas must share a full edge'}</span>
-                    </div>
+                    <>
+                      {/* The Area that stays is marked in the accent colour, the one that goes in the error colour. */}
+                      <Show when={j().ok}>
+                        <div class="ck-ov-area keep" style={areaStyle(box(j().keep))}>
+                          <span class="ck-ov-label">Kept: grows over the removed Area</span>
+                        </div>
+                      </Show>
+                      <div class={['ck-ov-area remove', { bad: !j().ok }]} style={areaStyle(box(j().remove))}>
+                        <span class="ck-ov-arrow">{j().ok && j().side ? ARROW[j().side!] : '✕'}</span>
+                        <span class="ck-ov-label">{j().ok ? `Removed: its ${SIDE_WORD[OPPOSITE[j().side!]]} neighbour grows over it` : 'Can’t join: the Areas must share a full edge'}</span>
+                      </div>
+                    </>
+                  )}
+                </Show>
+                <Show when={o().kind === 'swap' && (o() as Extract<Overlay, { kind: 'swap' }>)}>
+                  {w => (
+                    <For each={[w().a, w().b]}>
+                      {id => (
+                        <div class="ck-ov-area keep" style={areaStyle(box(id))}>
+                          <span class="ck-ov-arrow">⇄</span>
+                          <span class="ck-ov-label">Swapped with the other marked Area</span>
+                        </div>
+                      )}
+                    </For>
                   )}
                 </Show>
                 <Show when={o().kind === 'edge' && (o() as Extract<Overlay, { kind: 'edge' }>)}>

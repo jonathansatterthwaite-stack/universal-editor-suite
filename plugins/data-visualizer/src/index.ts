@@ -32,7 +32,8 @@ type Args = Record<string, any>;
  */
 const COMMANDS: { id: string; run(viz: Viz, a: Args): unknown }[] = [
   { id: 'dataviz.op', run: (v, a) => (a.target ? v.exec.op(a.target, a.op, a.args) : v.opOnSelection(String(a.op ?? ''), a.args ?? {})) },
-  { id: 'dataviz.new', run: (v, a) => v.exec.add(a.name, a.value) },
+  // `{ name, value }` makes one Collection; `{ vars: [{ name, value }, …] }` makes several as one step (New › Graph).
+  { id: 'dataviz.new', run: (v, a) => v.exec.add(Array.isArray(a.vars) ? a.vars : [{ name: a.name, value: a.value }]) },
   { id: 'dataviz.schema', run: (v, a) => v.exec.schema(a.graph, a.schema) },
   { id: 'dataviz.graph', run: (v, a) => v.exec.graph(a.graph, a.label ?? 'Edit graph', a.change ?? {}) },
   { id: 'dataviz.replay', run: v => v.replay() },

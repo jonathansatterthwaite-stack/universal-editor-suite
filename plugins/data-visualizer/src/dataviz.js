@@ -10,6 +10,7 @@
 import { Motion } from './motion.js';
 import { Steps } from './steps.js';
 import { GraphView } from './graph.js';
+import { track } from './drag.js';
 
 
   let UID = 0, INST = 0;
@@ -703,7 +704,11 @@ import { GraphView } from './graph.js';
 
         // ----- The Binding itself, and its card -----
         case 'drop': if (!v.name) return false;
-          return run(`del ${v.name}`, C(`del ${v.name}`, `${v.name} = undefined;`), () => { S.vars = S.vars.filter(x => x !== v); });
+          // A Graph schema that binds it goes too: it describes this Binding, and Undo brings both back.
+          return run(`del ${v.name}`, C(`del ${v.name}`, `${v.name} = undefined;`), () => {
+            S.vars = S.vars.filter(x => x !== v);
+            Object.keys(S.schemas).forEach(pk => { const b = S.schemas[pk].bind; if (b.nodes === v.name || b.connections === v.name) delete S.schemas[pk]; });
+          });
         case 'pin': if (v.name || S.pins.includes(v.id)) return false;   // a Binding already has a card
           return run(`open ${pathOf(v)}`, null, () => { S.pins.push(v.id); sel = { varId: v.id }; }, () => toast(`<b>${esc(pathOf(v))}</b> opened as its own card. It is the same Value, not a copy.`));
         case 'unpin': if (!S.pins.includes(v.id)) return false;
@@ -989,36 +994,32 @@ import { GraphView } from './graph.js';
       if (!others.length) return;
       const rows = seq.classList.contains('rows');
       const sx = e.clientX, sy = e.clientY;
-      let dragging = false, to = from, marker = null;
-      const move = ev => {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
-        if (!dragging) {
-          if (Math.hypot(dx, dy) < 5) return;
-          if (v.kind === 'tuple') { cleanup(); reject(C(`${pathOf(v, 'py')}.sort()\n# AttributeError: 'tuple' object has no attribute 'sort'`, `${pathOf(v, 'js')}.sort();\n// TS2339: Property 'sort' does not exist on type 'readonly [...]'.`), 'Tuples can’t be reordered', cell); return; }
-          dragging = true; cell.classList.add('dragging');
+      let to = from, marker = null;
+      const putBack = () => { const first = snapshot(); render(); play(first); };
+      // The shared drag (drag.js): 5px to start, Esc puts the Item back.
+      track(e, {
+        threshold: 5,
+        start() {
+          if (v.kind === 'tuple') { reject(C(`${pathOf(v, 'py')}.sort()\n# AttributeError: 'tuple' object has no attribute 'sort'`, `${pathOf(v, 'js')}.sort();\n// TS2339: Property 'sort' does not exist on type 'readonly [...]'.`), 'Tuples can’t be reordered', cell); return false; }
+          cell.classList.add('dragging');
           marker = document.createElement('div'); marker.className = 'dv-marker' + (rows ? ' h' : ''); overlay.appendChild(marker);
-        }
-        cell.style.translate = `${dx}px ${dy}px`;
-        to = others.filter(c => { const r = c.getBoundingClientRect(); return rows ? ev.clientY > r.top + r.height / 2 : (ev.clientY > r.bottom + 4 || (ev.clientY > r.top - 12 && ev.clientX > r.left + r.width / 2)); }).length;
-        const base = canvas.getBoundingClientRect();
-        const ref = others[Math.min(to, others.length - 1)].getBoundingClientRect();
-        if (rows) {
-          const y = to < others.length ? ref.top - 3 : ref.bottom + 1;
-          Object.assign(marker.style, { left: ref.left - base.left + 'px', top: y - base.top + 'px', width: ref.width + 'px', height: '3px' });
-        } else {
-          const x = to < others.length ? ref.left - 4 : ref.right + 2;
-          Object.assign(marker.style, { left: x - base.left + 'px', top: ref.top - base.top + 'px', height: ref.height + 'px' });
-        }
-      };
-      const up = () => {
-        cleanup();
-        if (!dragging) return;
-        if (to !== from) doOp(v, 'move', { from, to });
-        else { const first = snapshot(); render(); play(first); }
-      };
-      function cleanup() { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (marker) marker.remove(); }
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+        },
+        move(ev) {
+          cell.style.translate = `${ev.clientX - sx}px ${ev.clientY - sy}px`;
+          to = others.filter(c => { const r = c.getBoundingClientRect(); return rows ? ev.clientY > r.top + r.height / 2 : (ev.clientY > r.bottom + 4 || (ev.clientY > r.top - 12 && ev.clientX > r.left + r.width / 2)); }).length;
+          const base = canvas.getBoundingClientRect();
+          const ref = others[Math.min(to, others.length - 1)].getBoundingClientRect();
+          if (rows) {
+            const y = to < others.length ? ref.top - 3 : ref.bottom + 1;
+            Object.assign(marker.style, { left: ref.left - base.left + 'px', top: y - base.top + 'px', width: ref.width + 'px', height: '3px' });
+          } else {
+            const x = to < others.length ? ref.left - 4 : ref.right + 2;
+            Object.assign(marker.style, { left: x - base.left + 'px', top: ref.top - base.top + 'px', height: ref.height + 'px' });
+          }
+        },
+        drop() { marker.remove(); if (to !== from) doOp(v, 'move', { from, to }); else putBack(); },
+        cancel() { marker.remove(); putBack(); },
+      });
     });
     const onKeyDown = e => {
       if (o.compact || !main.isConnected) return;
@@ -1202,7 +1203,7 @@ import { GraphView } from './graph.js';
       if (c.nodeKey) bind.key = c.nodeKey;
       return {
         bind,
-        node: { noun: over.noun || singular(c.nodes), label, tier: tier || null, tierLabel: tier ? cap1(tier) : 'Step', group: group || null, colors: {} },
+        node: { noun: over.noun || singular(c.nodes.replace(/_?\d+$/, '') || c.nodes), label, tier: tier || null, tierLabel: tier ? cap1(tier) : 'Step', group: group || null, colors: {} },
         relations: { forward: 'forward', backward: 'backward', lateral: 'sideways' },
         progress: progress ? { bind: progress, label: cap1(progress), view: 'Progress view' } : null,
         qualities,
@@ -1671,7 +1672,7 @@ import { GraphView } from './graph.js';
     const TOOL_TIPS = {
       cards: { select: 'Select: click to select, double-click to edit, drag to reorder', insert: 'Insert: click an item to add one next to it', delete: 'Delete: click an item to remove it' },
       table: { select: 'Select: click a row or a cell, double-click a cell to edit it', insert: 'Insert: click a row to add one after it', delete: 'Delete: click a row to remove it' },
-      graph: { select: 'Select: click a node or a connection; drag from node to node to connect', insert: 'Insert: click empty space to add a node, click a node to add one after it, drag from node to node to connect', delete: 'Delete: click a node or a connection to remove it' },
+      graph: { select: 'Select: click a node or a connection; drag a node to another tier; drag from a connector onto a node to connect', insert: 'Insert: click empty space to add a node, click a node to add one after it; drag a node to another tier; drag from a connector onto a node to connect', delete: 'Delete: click a node or a connection to remove it' },
       matrix: { select: 'Select: click a filled cell to select its connection', insert: 'Insert: click an empty cell to connect its row to its column', delete: 'Delete: click a filled cell to remove its connection' },
       tree: { select: 'Select: the Tree is a read-only outline' },
       code: { select: 'Select: Code is read-only' },
@@ -1696,18 +1697,42 @@ import { GraphView } from './graph.js';
       record: { name: 'item', vals: { $record: 'Item', name: 'Moon Dew', qty: 1 } },
       linked: { name: 'chain', vals: ['P', 'Q'] },
     };
-    function newVar(kind) {
-      const L0 = LITERAL[kind];
-      let name = L0.name, k = 2;
-      while (S.vars.some(v => v.name === name)) name = L0.name + k++;
-      addVar(name, mk(name, kind, null, L0.vals));
+    // A graph is not a Collection kind: it is a node Collection plus a connection Collection whose records link
+    // two node keys (see detectGraphs). New › Graph makes a small pair of them, then shows them as a Graph.
+    const GRAPH_LITERAL = {
+      nodes: { name: 'nodes', vals: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] },
+      edges: { name: 'edges', vals: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }] },
+    };
+    // A free name, or a set of names that share one number (nodes2 + edges2).
+    function freeNames(bases) {
+      let k = 1;
+      const at = n => bases.map(b => n === 1 ? b : b + n);
+      while (at(k).some(n => S.vars.some(v => v.name === n))) k++;
+      return at(k);
     }
-    function addVar(name, value) {
-      if (!direct) return host.run('dataviz.new', { name, value: toArg(value) });
-      if (S.vars.some(x => x.name === name)) { toast(`There is already a collection called <b>${esc(name)}</b>.`, 'err'); return false; }
-      const v = Object.assign(fromJS(value), { name, area: null });
-      if (!isColl(v)) return false;
-      return run(`new ${name}`, C(`${name} = ${lit(v, 'py')}`, `const ${name} = ${lit(v, 'js')};`), () => { S.vars.push(v); sel = { varId: v.id }; });
+    function newVar(kind) {
+      const L0 = LITERAL[kind], [name] = freeNames([L0.name]);
+      addVars([{ name, value: mk(name, kind, null, L0.vals) }]);
+    }
+    function newGraph() {
+      const [nodes, edges] = freeNames([GRAPH_LITERAL.nodes.name, GRAPH_LITERAL.edges.name]);
+      if (addVars([{ name: nodes, value: GRAPH_LITERAL.nodes.vals }, { name: edges, value: GRAPH_LITERAL.edges.vals }]) === false) return;
+      const c = detectGraphs().find(x => x.nodes === nodes && x.connections === edges);
+      if (!c) return;
+      saveSchema(c.pk, guessSchema(c));
+      unmountGraph();
+      setRep('graph', c.pk);
+    }
+    const graphMenuItem = () => ({ label: 'Graph', detail: 'nodes + edges', disabled: !graphReady(), run: newGraph });
+    // New Collections, one or more, as one Operation (one Undo step).
+    function addVars(list) {
+      if (!direct) return host.run('dataviz.new', list.length === 1 ? { name: list[0].name, value: toArg(list[0].value) } : { vars: list.map(x => ({ name: x.name, value: toArg(x.value) })) });
+      const names = list.map(x => x.name), taken = names.find((n, i) => S.vars.some(x => x.name === n) || names.indexOf(n) !== i);
+      if (taken !== undefined) { toast(`There is already a collection called <b>${esc(taken)}</b>.`, 'err'); return false; }
+      const vs = list.map(x => Object.assign(fromJS(x.value), { name: x.name, area: null }));
+      if (!vs.length || !vs.every(isColl)) return false;
+      return run(`new ${names.join(', ')}`, C(vs.map(v => `${v.name} = ${lit(v, 'py')}`).join('\n'), vs.map(v => `const ${v.name} = ${lit(v, 'js')};`).join('\n')),
+        () => { S.vars.push(...vs); sel = { varId: vs[0].id }; });
     }
     if (R.toolbar) R.toolbar.addEventListener('click', e => {
       const t = e.target.closest('[data-tool]');
@@ -1716,7 +1741,7 @@ import { GraphView } from './graph.js';
         host.menu(e.target.closest('[data-newcol]'), [{ header: 'New collection' }, ...Object.keys(LITERAL).map(k => {
           const sample = mk('x', k, null, LITERAL[k].vals);
           return { label: typeName(sample, o.lang), detail: lit(sample, o.lang), run: () => newVar(k) };
-        })]);
+        }), 'separator', graphMenuItem()]);
         return;
       }
       if (e.target.closest('[data-newcol]')) {
@@ -1724,9 +1749,10 @@ import { GraphView } from './graph.js';
         const pop = document.createElement('div');
         pop.className = 'menu dv-pop';
         pop.style.left = r.right + 6 + 'px'; pop.style.top = r.top + 'px';
-        pop.innerHTML = `<div class="mh">New collection</div>` + Object.keys(LITERAL).map(k => { const sample = mk('x', k, null, LITERAL[k].vals); return `<div class="mi" data-kind="${k}">${esc(typeName(sample, o.lang))}<span class="r"><span class="sub">${esc(lit(sample, o.lang))}</span></span></div>`; }).join('');
+        pop.innerHTML = `<div class="mh">New collection</div>` + Object.keys(LITERAL).map(k => { const sample = mk('x', k, null, LITERAL[k].vals); return `<div class="mi" data-kind="${k}">${esc(typeName(sample, o.lang))}<span class="r"><span class="sub">${esc(lit(sample, o.lang))}</span></span></div>`; }).join('') +
+          (graphReady() ? `<div class="mi" data-kind="graph">Graph<span class="r"><span class="sub">nodes + edges</span></span></div>` : '');
         document.body.appendChild(pop);
-        const close = ev => { const m = ev.target.closest && ev.target.closest('[data-kind]'); if (m && pop.contains(m)) newVar(m.dataset.kind); pop.remove(); document.removeEventListener('pointerdown', close, true); };
+        const close = ev => { const m = ev.target.closest && ev.target.closest('[data-kind]'); if (m && pop.contains(m)) (m.dataset.kind === 'graph' ? newGraph() : newVar(m.dataset.kind)); pop.remove(); document.removeEventListener('pointerdown', close, true); };
         setTimeout(() => document.addEventListener('pointerdown', close, true));
       }
     });
@@ -1776,7 +1802,7 @@ import { GraphView } from './graph.js';
           if (!v) { toast(`There is no collection called <b>${esc(t)}</b>.`, 'err'); return false; }
           return exec(() => doOp(v, op, Object.fromEntries(Object.entries(a).map(([k, x]) => [k, fromJS(x)]))));
         },
-        add: (name, value) => !busy && exec(() => addVar(name, value)),
+        add: list => !busy && exec(() => addVars(list)),
         schema: (pk, schema) => !busy && exec(() => saveSchema(pk, clone(schema))),
         graph: (pk, label, change) => {
           const s = S.schemas[pk];
