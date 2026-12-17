@@ -1,5 +1,5 @@
 /* Notify: the host's one standard place for transient messages (see shared/motion.js). */
 .ui-toasts { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; display: flex; flex-direction: column; gap: 6px; align-items: center; z-index: 30; pointer-events: none; }
-.ui-toast { background: #0f1114; border: 1px solid #3a3f47; padding: 6px 12px; border-radius: 6px; font-size: 12px; color: var(--text); box-shadow: 0 8px 20px rgba(0,0,0,.45); white-space: nowrap; }
-.ui-toast.err { border-color: #7a3a3a; color: #ffbdbd; }
-.ui-toast b { color: #fff; }
+.ui-toast { background: var(--field-bg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 12px; color: var(--text); box-shadow: 0 8px 20px rgba(0,0,0,.45); white-space: nowrap; }
+.ui-toast.err { border-color: #7a3a3a; color: light-dark(color-mix(in srgb, #ffbdbd 52%, #000), #ffbdbd); }
+.ui-toast b { color: var(--text); }

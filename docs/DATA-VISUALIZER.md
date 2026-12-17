@@ -5,7 +5,7 @@ Status: draft v0.2 (2026-12-06). Terms in **bold** are defined in [GLOSSARY.md](
 The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.data-visualizer`. It draws data structures as **Cards** and animates every change, so users can manage, edit and *understand* sequences, tuples, sets, mappings, records and linked lists.
 
 - Prototype you can click through: [`prototypes/data-visualizer/index.html`](../prototypes/data-visualizer/index.html)
-- Labelled mockups: [DESIGN.md §12–20](DESIGN.md#12--data-visualizer)
+- Labelled mockups: [DESIGN.md §12–21](DESIGN.md#12--data-visualizer)
 
 ## 1. Goals
 
@@ -29,15 +29,15 @@ The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.
 | Framework concept | Data Visualizer usage |
 |---|---|
 | Editor type | `core.data-visualizer`, with regions **header**, **toolbar** and **main**. No sidebar or footer: an Area shows one thing (PLAN §3) |
-| Header | Representation menu, Data source chip, Notation switch, the Area's **Speed**, and a **Reduced motion** shortcut (it sets the Preference, so every Area follows) |
+| Header | The **Document selector** (which `dataviz.data` Document it shows; New, Duplicate, Delete and templates), Representation menu, Notation switch, the Area's **Speed**, and a **Reduced motion** shortcut (it sets the Preference, so every Area follows) |
 | Toolbar | Tools: Select, Insert, Delete, and New collection. Tools belong to the editor; each Representation says what they mean in it (§6). A Tool with no meaning in the current Representation is greyed out |
 | Main region | The Cards, laid out in a grid |
 | Panels | Shown in the Properties editor, not inside the Area. The selected Item's or Collection's Fields come from the `dataviz.data` Document kind. Then this editor's **Editor panels**, one contract for every Representation (§7): Stored as, Code echo, Cost, Operations, Step through. A Representation adds a title and rows and its own panels (the Graph: Connects to, Comes from) |
 | Replay | **Replay Operations**, in the Step through panel and as the `dataviz.replay` Command. The list of steps is the app's **Undo History** editor, not part of this one |
-| Commands | Built. Changes: `dataviz.op` (any Operation on a Collection: `target` is its Path in Python Notation, such as `bag['badges']`), `dataviz.graph` (a Graph gesture, as what it changed), `dataviz.load`, `dataviz.new` and `dataviz.schema`. On the Selection: `dataviz.delete`, `dataviz.sort`, `dataviz.reverse`, `dataviz.convertToSet`; they run `dataviz.op`. Every button, gesture and edit goes through these, so each Undo step shows its Command call. A finished Step-through sort is `sort` with an `algorithm`. Values that JSON can't write are `{ $tuple: […] }`, `{ $set: […] }`, `{ $linked: […] }`, `{ $record: 'Type', … }` and `{ $dict: [[key, value], …] }`. A Command runs in the Data Visualizer focused last that shows its `doc`, so one must be open. Planned: `dataviz.sortStepThrough` and the rest |
+| Commands | Built. Changes: `dataviz.op` (any Operation on a Collection: `target` is its Path in Python Notation, such as `bag['badges']`), `dataviz.graph` (a Graph gesture, as what it changed), `dataviz.new` and `dataviz.schema`. Example data is not part of the editor: the examples are Data templates in `plugins/example-documents` (development builds), made with `data.new { template }`. On the Selection: `dataviz.delete`, `dataviz.sort`, `dataviz.reverse`, `dataviz.convertToSet`; they run `dataviz.op`. Every button, gesture and edit goes through these, so each Undo step shows its Command call. A finished Step-through sort is `sort` with an `algorithm`. Values that JSON can't write are `{ $tuple: […] }`, `{ $set: […] }`, `{ $linked: […] }`, `{ $record: 'Type', … }` and `{ $dict: [[key, value], …] }`. A Command runs in the Data Visualizer focused last that shows its `doc`, so one must be open. Planned: `dataviz.sortStepThrough` and the rest |
 | Undo | Each Operation is one Undo step in the app's history (Ctrl+Z is the app's). The **Undo History** editor lists them with every other step; the editor animates to wherever the user goes in it. A jump during a Step-through or Replay stops it first |
 | Selection | The Document's Selection, shared with Properties and any other editor. Item ids are the Items' stable ids. The selected Item's Fields come from the `dataviz.data` Document kind and are drawn by the host in Properties |
-| Workspace template | "Data" template: Data Visualizer, Outliner and Console. Until Workspaces and those editors exist, the host app's default layout is Data Visualizer, Properties and Shapes |
+| Workspace template | The host app's "Data" Workspace: Data Visualizer with the Undo History and Shapes below it, and the Outliner over Properties |
 
 ## 3. Value model
 
@@ -90,7 +90,7 @@ The same diff turns **gestures in other Representations** into Operations. The G
 
 | Source | v1? | Reads | Writes | Notes |
 |---|---|---|---|---|
-| **Scratch** | ✅ | ✅ | ✅ | In-memory. It is saved with the Workspace and is the learning and experimenting mode. This is what the prototype implements. |
+| **Data Document** | ✅ | ✅ | ✅ | A Document of kind `dataviz.data`: made with New (or from a template), kept in the session, and saved as a `.data.json` file in the Project. It is the learning and experimenting mode. (The prototype calls its in-memory version "Scratch".) |
 | **Document** (JSON / YAML / CSV / TOML) | Phase DV3 | ✅ | ✅ | Optional type hints such as `"$set": [...]` and `"$tuple": [...]` cover kinds that JSON lacks. Edits are written back as Document changes. |
 | **Live session** | Phase DV5 | ✅ | optional | Provided by Plugins, one per language runtime: JavaScript in a Web Worker, Python in a sidecar process. Writing back needs the `session:write` Permission. |
 
@@ -185,9 +185,9 @@ This work runs alongside the framework phases in [PLAN.md §11](PLAN.md#11-miles
 
 | Phase | Deliverable | Needs framework phase |
 |---|---|---|
-| **DV1 Prototype** ✅ | A standalone HTML prototype of Scratch mode with every animation in §5 | — |
+| **DV1 Prototype** ✅ | A standalone HTML prototype, with in-memory data, of every animation in §5 | — |
 | **DV2 Editor plugin** ✅ | Port to the editor contract, plus Commands, Undo, a shared Selection and the "Data" Workspace template; its Item panel becomes a Document kind description, so the Properties editor shows the selected Item ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 25) | 3 |
-| **DV3 Documents** | JSON, YAML and CSV Data sources, type hints, snapshot diffing and writing back | 4 |
+| **DV3 Documents** | `dataviz.data` Documents saved as Project files ✅; plain JSON, YAML and CSV files as Data sources, type hints, snapshot diffing and writing back | 4 |
 | **DV4 Nesting & References** | Nested Values ✅ prototyped, drill-in ✅, Records ✅, Graph Representation ✅ prototyped; Aliases and cycles still to do | DV3 |
 | **DV5 Live sessions** | The Data source plugin API, plus JavaScript (Worker) and Python (sidecar) adapters | 5 |
 | **DV6 Scale** | Virtualization, a summary Representation and the animation budget | DV4 |

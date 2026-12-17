@@ -158,6 +158,22 @@ describe('the Project', () => {
     expect(t.project.unsaved(hall!)).toBe(false);
   });
 
+  it('removes the file of a deleted Document at the next Save, unless Undo brought it back', async () => {
+    const t = setup({ 'Hall.scene.json': docFileText('scene', { n: 1 }), 'Yard.scene.json': docFileText('scene', { n: 2 }) });
+    await t.project.open();
+    const [hall, yard] = ['Hall.scene.json', 'Yard.scene.json'].map(p => t.project.docAt(p)!);
+    t.store.delete(hall!);
+    t.store.delete(yard!);
+    expect(t.project.removed().sort()).toEqual(['Hall.scene.json', 'Yard.scene.json']);
+    t.undo.undo(); // Yard is back, with its file
+    expect(t.project.removed()).toEqual(['Hall.scene.json']);
+    expect(t.project.snapshot().removed).toEqual(['Hall.scene.json']);
+    expect(await t.project.save()).toBe(true);
+    expect([...t.fs.disk.keys()]).toEqual(['Yard.scene.json']);
+    expect(t.notes.at(-1)).toMatch(/Removed the file of 1 deleted Document/);
+    expect(t.project.removed()).toEqual([]);
+  });
+
   it('saves nothing without permission, and says which Documents have no file type', async () => {
     const t = setup({});
     await t.project.open();

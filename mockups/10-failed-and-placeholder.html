@@ -23,21 +23,21 @@ window.MOCK = {
     { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
     { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
     { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .56] },
-    { id: 'text', editor: 'text', rect: [.18, .56, .5, .44] },
-    { id: 'console', editor: 'console', rect: [.68, .56, .32, .44], btnClass: 'warn', override: { title: 'Node Graph', icon: 'node', menus: [], right: '<span class="hchip">not installed</span>' } },
+    { id: 'text', editor: 'text', rect: [.18, .56, .5, .44], override: { doc: '', menus: [] } },
+    { id: 'history', editor: 'history', rect: [.68, .56, .32, .44], btnClass: 'warn', override: { title: 'Node Graph', icon: 'node', menus: [], left: '', right: '<span class="hchip">not installed</span>' } },
   ],
   status: `<span class="hk"><span class="kbd">LMB</span>Select</span><span class="hk"><span class="kbd">MMB</span>Pan</span>
-    <span class="status-right"><span class="status-err">● 1 editor failed</span><span>board.canvas — saved</span><span>5 plugins</span><span>v0.1.0</span></span>`,
+    <span class="status-right"><span class="status-err">● 1 editor failed</span><span>My project — 1 unsaved</span><span>5 plugins</span><span>v0.1.0</span></span>`,
   after(api) {
     const i = api.icon;
     api.area('text').querySelector('.region-main').innerHTML = `<div class="fail">
       <div class="fail-h">${i('warn', 18)}Text Editor stopped working</div>
-      <div class="fail-p">The <code>core.text-editor</code> plugin threw an error while drawing. Other Areas are unaffected, and your Documents have not changed.</div>
+      <div class="fail-p">The <code>demo.editors</code> plugin threw an error while drawing. Other Areas are unaffected, and your Documents have not changed.</div>
       <div class="trace" id="trace">TypeError: Cannot read properties of undefined (reading 'lines')
-    at render (core.text-editor/dist/index.js:812:19)
-    at mount  (core.text-editor/dist/index.js:77:5)</div>
+    at render (demo.editors/dist/index.js:812:19)
+    at mount  (demo.editors/dist/index.js:77:5)</div>
       <div class="btns"><span class="btn primary" id="reload">${i('reload', 13)}Reload editor</span><span class="btn">Show details</span><span class="btn">Change editor…</span></div></div>`;
-    api.area('console').querySelector('.region-main').innerHTML = `<div class="ph" id="ph">
+    api.area('history').querySelector('.region-main').innerHTML = `<div class="ph" id="ph">
       <div class="ph-icon">${i('plug', 24)}</div>
       <b>Node Graph isn't installed</b>
       <div class="ph-p" id="ph-p">This Area uses an editor from <code>acme.node-graph 1.2.0</code>.<br>Its saved state is kept until the Plugin is back.</div>
@@ -47,8 +47,8 @@ window.MOCK = {
     { sel: '#area-text', at: 'tr', dx: -30, dy: 50, box: true, boxPad: 1, label: 'Failed editor', desc: 'Only this Area is replaced by the error view; the rest of the app keeps running.' },
     { sel: '#trace', at: 'r', dx: 16, label: 'Error details', desc: 'The first lines of the error, with the Plugin\'s id, so it is clear which Plugin to report.' },
     { sel: '#reload', at: 'b', dy: 8, label: 'Reload editor', desc: 'Creates the Editor again from its last saved Editor state.' },
-    { sel: '.status-err', at: 'l', dx: -14, label: 'Status bar notice', desc: 'Counts failed editors. Click it to jump to them.' },
-    { sel: '#area-console .editor-type-btn', at: 'r', dx: 14, label: 'Missing Editor type', desc: 'The header still names the editor the Area expects, marked in the warning colour.' },
+    { sel: '.status-err', at: 'l', dx: -14, label: 'Status bar notice (planned)', desc: 'Counts failed editors. Click it to jump to them.' },
+    { sel: '#area-history .editor-type-btn', at: 'r', dx: 14, label: 'Missing Editor type', desc: 'The header still names the editor the Area expects, marked in the warning colour.' },
     { sel: '#ph', at: 'c', dy: -90, label: 'Placeholder', desc: 'Shown when a Workspace uses a Plugin that is not installed or is disabled, for example after importing someone else\'s Workspace.' },
     { sel: '#ph-p', at: 'r', dx: 14, label: 'State is kept', desc: 'The Area\'s saved state is never thrown away. Installing the Plugin restores the Area as it was.' },
   ],

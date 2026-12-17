@@ -16,7 +16,6 @@ export interface VizHost {
 export interface VizOptions {
   lang?: 'py' | 'js';
   speed?: number;
-  preset?: string;
   rep?: string;
   state?: Json;
   host?: VizHost;
@@ -24,7 +23,7 @@ export interface VizOptions {
 
 export interface Viz {
   readonly state: Json;
-  readonly options: { lang: 'py' | 'js'; speed: number; rep: string; preset: string };
+  readonly options: { lang: 'py' | 'js'; speed: number; rep: string };
   fromHost(state: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string): void;
   fromHostSel(id: string | null): void;
   op(target: string, op: string, args?: Record<string, unknown>): boolean;
@@ -32,7 +31,6 @@ export interface Viz {
   /** Where Commands arrive, with full arguments. */
   exec: {
     op(target: string, op: string, args?: Record<string, unknown>): unknown;
-    load(example: string): boolean;
     add(name: string, value: unknown): unknown;
     schema(graph: string, schema: unknown): unknown;
     graph(graph: string, label: string, change: unknown): boolean;
@@ -58,5 +56,4 @@ export declare const DataViz: {
   LANG: Record<'py' | 'js', { label: string; elType(v: unknown): string }>;
   typeName(c: Coll, lang: 'py' | 'js'): string;
   lit(v: unknown, lang: 'py' | 'js'): string;
-  EXAMPLES: Record<string, { label: string }>;
 };

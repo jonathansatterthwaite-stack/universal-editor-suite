@@ -127,6 +127,8 @@ export interface ProjectDeps {
 export interface SavedProject {
   folder?: string;
   docs: Record<string, { path?: string; unsaved?: boolean }>;
+  /** Files of deleted Documents, removed at the next Save. */
+  removed?: string[];
 }
 
 /** The files a folder walk skips: hidden ones and installed packages. */
@@ -134,10 +136,14 @@ const SKIP = (name: string) => name.startsWith('.') || name === 'node_modules';
 const MAX_DEPTH = 8;
 const MAX_ENTRIES = 5000;
 
-export function createProject(d: ProjectDeps): ProjectService & { snapshot(): SavedProject; restore(s: SavedProject): void; saveAs(): Promise<boolean> } {
+export function createProject(d: ProjectDeps): ProjectService & { snapshot(): SavedProject; restore(s: SavedProject): void; saveAs(): Promise<boolean>; removed(): string[] } {
   let folderId: string | undefined;
   const paths = new Map<string, string>();
   const saved = new Map<string, { path: string; text: string }>();
+  /** Files left by deleted Documents in an earlier session. */
+  let leftover: string[] = [];
+  /** Files whose Document was deleted (Undo can still bring it back, with its file). Save removes them. */
+  const removed = () => [...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id)).map(([, p]) => p)];
   const subs = new Set<() => void>();
   const emit = () => subs.forEach(f => f());
   d.store.onChange(e => (e.type === 'data' || e.type === 'documents') && emit());
@@ -209,6 +215,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     d.undo.clear();
     paths.clear();
     saved.clear();
+    leftover = [];
     folderId = f.id;
     for (const l of loaded) {
       const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
@@ -251,15 +258,29 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
         failed.push(`“${doc.name}”: ${message(e)}`);
       }
     }
-    for (const r of plan.removes) {
+    // Deleted Documents: their files go too. The app opened or wrote them, so they are its own to remove.
+    const gone = removed();
+    for (const [id] of [...paths]) {
+      if (d.store.info(id)) continue;
+      paths.delete(id);
+      saved.delete(id);
+    }
+    leftover = [];
+    for (const r of [...plan.removes, ...gone]) {
       // Only once the new file is written: a failed rename keeps the old file.
       if ([...paths.values()].includes(r)) continue;
-      await d.files.remove(f.id, r).catch(e => failed.push(`${r} could not be removed: ${message(e)}`));
+      await d.files.remove(f.id, r).catch(e => {
+        if (!/not ?found|could not be found/i.test(message(e))) failed.push(`${r} could not be removed: ${message(e)}`);
+      });
     }
     emit();
     for (const x of without) d.notify(`“${x.name}” was not saved: its kind of Document has no file type.`, { kind: 'error' });
     if (failed.length) d.notify(`Some Documents were not saved. ${failed.join(' ')}`, { kind: 'error' });
-    else d.notify(plan.writes.length ? `Saved ${plan.writes.length === 1 ? '1 Document' : `${plan.writes.length} Documents`} in <b>${f.name}</b>.` : 'Nothing has changed since the last save.');
+    else if (!plan.writes.length && !gone.length) d.notify('Nothing has changed since the last save.');
+    else {
+      const parts = [plan.writes.length && `saved ${plan.writes.length === 1 ? '1 Document' : `${plan.writes.length} Documents`}`, gone.length && `removed ${gone.length === 1 ? 'the file of 1 deleted Document' : `the files of ${gone.length} deleted Documents`}`].filter(Boolean).join(' and ');
+      d.notify(`${parts[0]!.toUpperCase()}${parts.slice(1)} in <b>${f.name}</b>.`);
+    }
     return !failed.length;
   }
 
@@ -284,7 +305,10 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     }
     if (!f) return false;
     // Everything is new to that folder: keep each Document's place inside it, but own no file there yet.
-    if (f.id !== folderId) saved.clear();
+    if (f.id !== folderId) {
+      saved.clear();
+      leftover = [];
+    }
     folderId = f.id;
     return writeAll(f);
   }
@@ -301,13 +325,16 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
       subs.add(f);
       return () => subs.delete(f);
     },
+    removed,
     snapshot: () => ({
       ...(folderId ? { folder: folderId } : {}),
+      ...(removed().length ? { removed: removed() } : {}),
       docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
       folderId = s.folder;
+      leftover = Array.isArray(s.removed) ? s.removed.filter(p => typeof p === 'string') : [];
       for (const [id, x] of Object.entries(s.docs)) {
         if (!d.store.info(id) || !x.path) continue;
         paths.set(id, x.path);

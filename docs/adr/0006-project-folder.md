@@ -21,8 +21,8 @@ document instead, which hides the structure inside a database.
   Project's top folder; a renamed one moves to its new name in the same folder. The app never writes over a file
   it did not open. Opening another Project closes the open Documents (asking first if any are unsaved) and clears
   Undo, as Blender does on loading a file.
-- Files are read and written through the files service (the File System Access API in Chrome, Edge and WebView2):
-  the browser writes a copy and swaps it in when it is complete.
+- Files are read and written through the files service (the File System Access API in Chrome and Edge; Rust in
+  the desktop app): each writes a copy and swaps it in when it is complete.
 - Unsaved changes survive a crash or restart in the session file (PLAN.md §8), which is the crash recovery
   SUITE.md planned.
 

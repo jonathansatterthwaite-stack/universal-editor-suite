@@ -1,25 +1,37 @@
 /**
  * The Outliner: a tree of what is in the app, like Blender's Outliner. Its Display mode says what the tree is
- * of. The first mode is **Files**: the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
+ * of. **Documents** (the default) lists every open Document and, under each, its Items as its kind lists them
+ * (`ctx.data.items`): click one to select it everywhere, double-click a Document to rename it, right-click for New,
+ * Duplicate and Delete. **Files** shows the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
  * Files that hold the app's Documents are marked, with a dot while they have unsaved changes, and clicking one
  * makes its Document the active one; Documents not saved yet are listed above the files. The listing is a Document
  * (kind `files.folder`) whose Items are the files, so the Selection is shared and Properties describes the
  * selected file. The Outliner keeps only its view: which mode, and which folders are expanded.
  */
-import type { DocumentKind, EditorType, FolderInfo, PluginContext } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorType, FolderInfo, MenuItemSpec, PluginContext } from '@chimerikal/plugin-api';
 import { asFolder, baseName, describe, emptyFolder, extOf, keyMove, loadedFolders, rangeBetween, rows, withListing, type FolderData, type Row } from './tree';
+import { docKey, docKeyMove, docRows, itemRange, type DocRow } from './docs';
 
 export const FOLDER_KIND = 'files.folder';
 
+type Mode = 'documents' | 'files';
 export interface OutlinerState {
-  mode?: 'files';
+  /** The Display mode the user picked. (`mode` was written before there was a choice, so it is not read.) */
+  display?: Mode;
   /** No longer used: the Outliner shows the Project's folder. Kept so old saved state still reads. */
   folder?: string;
+  /** Files mode: the open folders. */
   expanded?: string[];
+  /** Documents mode: the open Items, and the Documents closed by hand. */
+  open?: string[];
+  closed?: string[];
 }
 
-/** Display modes. Only Files so far; Documents, Workspaces and others can join without a new Editor type. */
-const MODES = [{ id: 'files' as const, label: 'Files', detail: 'The Project’s folder on disk' }];
+/** Display modes: one Editor type, several trees, as in Blender. Workspaces and others can join the same way. */
+const MODES: { id: Mode; label: string; detail: string }[] = [
+  { id: 'documents', label: 'Documents', detail: 'Every open Document and its Items' },
+  { id: 'files', label: 'Files', detail: 'The Project’s folder on disk' },
+];
 
 const svg = (d: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
@@ -30,6 +42,9 @@ const ICON = {
   file: '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/>',
   open: '<path d="M1.5 12.5V4.2H6l1.6 1.5h6.9v6.8z"/><path d="M8 7.6v3.6M6.2 9.4h3.6"/>',
   doc: '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/><path d="M6.2 8.5h4M6.2 11h4"/>',
+  item: '<path d="M8 3.5l4.5 4.5L8 12.5 3.5 8z"/>',
+  group: '<rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 6.5h4M6 9.5h4"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v2.6h-2.6"/>',
   collapse: '<path d="M3.5 3h9M3.5 13h9"/><path d="M5.5 6.5L8 8.7l2.5-2.2"/>',
 };
@@ -44,38 +59,43 @@ const CSS = `
 .ol-root { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .ol-tree { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 8px; outline: 0; position: relative; }
 .ol-row { position: relative; height: 22px; display: flex; align-items: center; gap: 4px; padding-right: 8px; white-space: nowrap; cursor: default; }
-.ol-row:hover { background: #2c3038; }
-.ol-row.sel { background: #2f4a77; }
+.ol-row:hover { background: var(--hover-bg); }
+.ol-row.sel { background: color-mix(in srgb, var(--accent) 38%, var(--area-bg)); }
 .ol-tree:focus-visible .ol-row.active { outline: 1px solid var(--accent); outline-offset: -1px; }
 .ol-tw { width: 16px; flex: none; display: grid; place-items: center; color: var(--text-dim); }
 .ol-ic { flex: none; display: grid; place-items: center; color: var(--text-dim); }
 .ol-ic.dir { color: #c9a26b; }
 .ol-name { overflow: hidden; text-overflow: ellipsis; }
-.ol-guide { position: absolute; top: 0; bottom: 0; width: 1px; background: #353a42; }
-.ol-tree:hover .ol-guide { background: #434953; }
+.ol-guide { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.ol-tree:hover .ol-guide { background: var(--text-faint); }
 .ol-empty { padding: 16px 14px; color: var(--text-dim); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .ol-empty p { margin: 0; line-height: 1.45; }
 .ol-recent { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
 .ol-recent-h { color: var(--text-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
 .ol-link { text-align: left; padding: 3px 6px; border-radius: 4px; color: var(--accent) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ol-link:hover { background: #2c3038 !important; }
-.ol-btn { height: 24px; padding: 0 12px; border-radius: 4px; background: var(--accent) !important; color: #fff !important; font-weight: 600; }
+.ol-link:hover { background: var(--hover-bg) !important; }
+.ol-btn { height: 24px; padding: 0 12px; border-radius: 4px; background: var(--accent) !important; color: var(--on-accent) !important; font-weight: 600; }
 .ol-btn:hover { filter: brightness(1.1); }
-.ol-mode { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 8px; border-radius: 4px; white-space: nowrap; background: #3b4049 !important; color: var(--text) !important; }
-.ol-mode:hover { background: #454b55 !important; }
+.ol-mode { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 8px; border-radius: 4px; white-space: nowrap; background: var(--button-bg) !important; color: var(--text) !important; }
+.ol-mode:hover { background: var(--button-hover) !important; }
 .ol-mode .chev { color: var(--text-dim); font-size: 10px; }
 .ol-hbtn { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 4px; color: var(--text-dim) !important; }
-.ol-hbtn:not(:disabled):hover { background: #3b4049 !important; color: var(--text) !important; }
+.ol-hbtn:not(:disabled):hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .ol-hbtn:disabled { opacity: .35; }
 .ol-gap { flex: 1; }
 .ol-ic.doc { color: var(--accent); }
 .ol-row.doc .ol-name { color: var(--text); }
 .ol-row.new .ol-name { font-style: italic; }
-.ol-row.current { background: #283548; }
-.ol-row.current.sel { background: #2f4a77; }
+.ol-row.current { background: color-mix(in srgb, var(--accent) 16%, var(--area-bg)); }
+.ol-row.current.sel { background: color-mix(in srgb, var(--accent) 38%, var(--area-bg)); }
 .ol-dot { color: var(--warn); font-size: 9px; margin-left: 4px; flex: none; }
 .ol-note { color: var(--text-faint); margin-left: 6px; flex: none; }
-.ol-sep { height: 1px; background: #353a42; margin: 3px 8px; }
+.ol-sep { height: 1px; background: var(--border); margin: 3px 8px; }
+.ol-row.dr .ol-name { font-weight: 600; color: var(--text); }
+.ol-ic.it { color: var(--text-dim); }
+.ol-ic.grp { color: #c9a26b; }
+.ol-rename { flex: 1; min-width: 40px; height: 18px; padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--field-bg); color: var(--text); font: inherit; outline: none; }
+.ol-hbtn[hidden] { display: none; }
 `;
 let styled = false;
 
@@ -91,9 +111,18 @@ export const folderKind: DocumentKind = {
 export const outlinerEditor: EditorType<OutlinerState> = {
   id: 'outliner',
   create(ctx, initial) {
+    let mode: Mode = initial?.display === 'files' ? 'files' : 'documents';
     let folder: string | undefined;
     let doc: string | undefined;
     const expanded = new Set(initial?.expanded ?? []);
+    // ---- Documents mode ----
+    const opened = new Set(initial?.open ?? []);
+    const closed = new Set(initial?.closed ?? []);
+    let docList: DocRow[] = [];
+    /** The row the keys move from. */
+    let cursor: string | undefined;
+    let itemAnchor: string | undefined;
+    let renaming: string | undefined;
     let list: Row[] = [];
     let anchor: string | undefined;
     let busy = false;
@@ -117,9 +146,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       b.addEventListener('click', () => void run());
       return b;
     };
-    const modeBtn = button('ol-mode', `<span>${MODES[0]!.label}</span><span class="chev">▾</span>`, 'Display mode: what the Outliner shows', () =>
-      ctx.menu.open(modeBtn, [{ header: 'Display mode' }, ...MODES.map(m => ({ label: m.label, detail: m.detail, checked: true, run: () => {} }))]),
+    const modeBtn = button('ol-mode', '', 'Display mode: what the Outliner shows', () =>
+      ctx.menu.open(modeBtn, [{ header: 'Display mode' }, ...MODES.map(m => ({ label: m.label, detail: m.detail, checked: m.id === mode, run: () => setMode(m.id) }))]),
     );
+    const newBtn = button('ol-hbtn', svg(ICON.plus), 'New Document', () => newMenu(newBtn));
     const openBtn = button('ol-hbtn', svg(ICON.open), 'Open Folder… (Ctrl+O): the folder the Documents are saved in', () => openFolder());
     const refreshBtn = button('ol-hbtn', svg(ICON.refresh), 'Refresh', () => refresh());
     const collapseBtn = button('ol-hbtn', svg(ICON.collapse), 'Collapse Folders', () => collapseAll());
@@ -127,6 +157,16 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     const info = (): FolderInfo | undefined => ctx.files.folders().find(f => f.id === folder);
     const data = (): FolderData | undefined => (doc ? asFolder(ctx.data.get(doc)) : undefined);
     const report = (e: unknown) => ctx.notify(e instanceof Error ? e.message : String(e), { kind: 'error', area: true });
+    /** Draw once after a burst of changes. */
+    let queued = false;
+    const later = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        draw();
+      });
+    };
 
     /** The Folder Document for `folder`: the one another Outliner made, or a new one. */
     function attach() {
@@ -166,7 +206,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       draw();
     }
     function collapseAll() {
-      expanded.clear();
+      if (mode === 'documents') {
+        opened.clear();
+        for (const d of docs()) closed.add(docKey(d.id));
+      } else expanded.clear();
       draw();
     }
     /** Opening a folder opens it as the Project; the Project's change brings the Outliner to it. */
@@ -175,6 +218,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** Where the Project's Documents are: when that changes (a save, a rename), the folder is read again. */
     let placed = '';
     function followProject() {
+      if (mode !== 'files') return draw();
       const f = ctx.project.folder();
       if (f?.id !== folder || (f && f.ready && !doc)) {
         if (f?.ready) show(f.id);
@@ -238,6 +282,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** The Documents that are saved nowhere yet. */
     const newRows = () => ctx.data.documents().filter(x => x.kind !== FOLDER_KIND && !ctx.project.pathOf(x.id) && ctx.project.unsaved(x.id));
     function draw() {
+      modeBtn.innerHTML = `<span>${MODES.find(m => m.id === mode)!.label}</span><span class="chev">▾</span>`;
+      newBtn.hidden = mode !== 'documents';
+      openBtn.hidden = refreshBtn.hidden = mode !== 'files';
+      if (mode === 'documents') return drawDocs();
       const f = info();
       refreshBtn.disabled = collapseBtn.disabled = !f?.ready;
       openBtn.disabled = !ctx.files.available;
@@ -315,7 +363,164 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       tree.querySelector('.ol-row.active')?.scrollIntoView({ block: 'nearest' });
     }
 
+    // ---- Documents mode ----
+    const docs = () => ctx.data.documents().filter(d => d.kind !== FOLDER_KIND);
+    const kindTitle = (k: string) => ctx.data.kinds().find(x => x.id === k)?.title ?? k;
+    function setMode(m: Mode) {
+      if (m === mode) return;
+      mode = m;
+      if (mode === 'files') {
+        folder = ctx.project.folder()?.id;
+        if (folder && info()?.ready) return show(folder);
+      } else {
+        ctx.area.setTitle('');
+        ctx.data.show(ctx.data.active());
+      }
+      draw();
+    }
+    /** New Document: an empty one of each kind, then the templates, with their kind beside them. */
+    const newItems = (): MenuItemSpec[] => {
+      const kinds = ctx.data.kinds().filter(k => !k.transient);
+      const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: () => void ctx.commands.run('data.new', { template: t.id }) })));
+      return [
+        { header: 'New Document' },
+        ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: () => void ctx.commands.run('data.new', { kind: k.id }) })),
+        ...(templates.length ? ['separator' as const, { header: 'New from template' }, ...templates] : []),
+      ];
+    };
+    const newMenu = (anchor: HTMLElement | { x: number; y: number }) => ctx.menu.open(anchor, newItems());
+    function toggleRow(key: string) {
+      const r = docList.find(x => x.key === key);
+      if (!r?.hasChildren) return;
+      // A Document is open unless closed by hand; an Item is closed unless opened.
+      const set = r.item === undefined ? closed : opened;
+      const add = r.item === undefined ? r.expanded : !r.expanded;
+      if (add) set.add(key);
+      else set.delete(key);
+      draw();
+    }
+    /** Click a Document or an Item: its Document becomes the active one, and the Item is selected everywhere. */
+    function pickRow(key: string, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
+      const r = docList.find(x => x.key === key);
+      if (!r) return;
+      cursor = key;
+      ctx.data.show(r.doc);
+      ctx.data.setActive(r.doc);
+      if (r.item === undefined) return draw();
+      const sel = ctx.data.selection(r.doc);
+      if (e?.shiftKey) ctx.data.select(r.doc, itemRange(docList, r.doc, itemAnchor ?? sel.active, r.item), r.item);
+      else if (e?.ctrlKey || e?.metaKey) {
+        itemAnchor = r.item;
+        ctx.data.select(r.doc, sel.items.includes(r.item) ? sel.items.filter(x => x !== r.item) : [...sel.items, r.item], r.item);
+      } else {
+        itemAnchor = r.item;
+        ctx.data.select(r.doc, [r.item]);
+      }
+    }
+    function docMenu(at: { x: number; y: number }, d?: string) {
+      const name = d && ctx.data.info(d)?.name;
+      ctx.menu.open(at, [
+        ...(d
+          ? [
+              { header: name ?? 'Document' },
+              { label: 'Rename', detail: 'F2', run: () => startRename(d) },
+              { label: 'Duplicate', run: () => void ctx.commands.run('data.duplicate', { doc: d }) },
+              { label: 'Delete', detail: 'Delete', run: () => void ctx.commands.run('data.delete', { doc: d }) },
+              'separator' as const,
+            ]
+          : []),
+        ...newItems(),
+      ]);
+    }
+    function startRename(d: string) {
+      renaming = d;
+      draw();
+    }
+    function drawDocs() {
+      ctx.area.setTitle('');
+      refreshBtn.disabled = true;
+      collapseBtn.disabled = !docs().length;
+      const list = docs();
+      if (!list.length) {
+        return empty('No Documents are open.', button('ol-btn', 'New Document…', 'New Document', () => newMenu(tree.querySelector('.ol-btn') as HTMLElement)));
+      }
+      docList = docRows(list, d => ctx.data.items(d), opened, closed, kindTitle);
+      const current = ctx.data.active();
+      const frag = document.createDocumentFragment();
+      for (const r of docList) {
+        const sel = r.item !== undefined && ctx.data.selection(r.doc);
+        const isSel = !!sel && sel.items.includes(r.item!);
+        const row = el('div', `ol-row${r.item === undefined ? ' dr doc' : ''}${isSel ? ' sel' : ''}${r.key === cursor ? ' active' : ''}${r.item === undefined && r.doc === current ? ' current' : ''}`);
+        row.dataset.key = r.key;
+        row.setAttribute('role', 'treeitem');
+        row.setAttribute('aria-level', String(r.depth + 1));
+        if (r.item !== undefined) row.setAttribute('aria-selected', String(isSel));
+        if (r.hasChildren) row.setAttribute('aria-expanded', String(r.expanded));
+        row.style.paddingLeft = `${4 + r.depth * 12}px`;
+        for (let g = 0; g < r.depth; g++) {
+          const guide = el('span', 'ol-guide');
+          guide.style.left = `${12 + g * 12}px`;
+          row.append(guide);
+        }
+        const tw = el('span', 'ol-tw', r.hasChildren ? svg(r.expanded ? ICON.chev : ICON.chevr, 12) : '');
+        tw.dataset.twisty = '1';
+        const ic = r.item === undefined ? el('span', 'ol-ic doc', svg(ICON.doc, 15)) : el('span', `ol-ic ${r.hasChildren ? 'grp' : 'it'}`, svg(r.hasChildren ? ICON.group : ICON.item, r.hasChildren ? 14 : 12));
+        row.append(tw, ic);
+        if (r.item === undefined && renaming === r.doc) {
+          const input = el('input', 'ol-rename') as HTMLInputElement;
+          input.value = r.name;
+          const done = (ok: boolean) => {
+            if (renaming !== r.doc) return;
+            renaming = undefined;
+            const v = input.value.trim();
+            if (ok && v && v !== r.name) ctx.commands.run('data.rename', { doc: r.doc, name: v });
+            draw();
+            tree.focus();
+          };
+          input.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') done(true);
+            if (e.key === 'Escape') done(false);
+          });
+          input.addEventListener('blur', () => done(true));
+          row.append(input);
+          queueMicrotask(() => (input.focus(), input.select()));
+        } else {
+          const name = el('span', 'ol-name');
+          name.textContent = r.name;
+          row.append(name);
+          if (r.note) row.append(el('span', 'ol-note', r.note));
+        }
+        if (r.item === undefined) {
+          const saved = ctx.project.pathOf(r.doc);
+          row.title = `${r.name}: a ${r.note} Document${saved ? `, saved as ${saved}` : ', not saved in a folder yet'}. Double-click to rename, right-click for more.`;
+          if (ctx.project.unsaved(r.doc)) row.append(el('span', 'ol-dot', '●'));
+        }
+        frag.append(row);
+      }
+      tree.replaceChildren(frag);
+      tree.querySelector('.ol-row.active')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    tree.addEventListener('contextmenu', e => {
+      if (mode !== 'documents') return;
+      e.preventDefault();
+      const key = (e.target as Element).closest<HTMLElement>('.ol-row')?.dataset.key;
+      const r = docList.find(x => x.key === key);
+      if (r) pickRow(r.key);
+      docMenu({ x: e.clientX, y: e.clientY }, r?.doc);
+    });
+
     tree.addEventListener('click', e => {
+      if (mode === 'documents') {
+        const row = (e.target as Element).closest<HTMLElement>('.ol-row');
+        if (!row?.dataset.key || renaming) return;
+        if ((e.target as Element).closest('[data-twisty]')) return toggleRow(row.dataset.key);
+        // A double-click on a Document renames it (the first click redrew the row, so no dblclick comes).
+        const r = docList.find(x => x.key === row.dataset.key);
+        if (e.detail === 2 && r && r.item === undefined) return startRename(r.doc);
+        return pickRow(row.dataset.key, e);
+      }
       const row = (e.target as Element).closest<HTMLElement>('.ol-row');
       if (!row) return;
       if (row.dataset.doc) return ctx.data.setActive(row.dataset.doc);
@@ -326,6 +531,23 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     });
     tree.addEventListener('keydown', e => {
       if (e.altKey) return;
+      if (mode === 'documents') {
+        const r = docList.find(x => x.key === cursor);
+        if ((e.key === 'Delete' || e.key === 'Backspace') && r?.item === undefined && r) {
+          e.preventDefault();
+          return void ctx.commands.run('data.delete', { doc: r.doc });
+        }
+        if (e.key === 'F2' && r) {
+          e.preventDefault();
+          return startRename(r.doc);
+        }
+        const m = docKeyMove(docList, cursor, e.key);
+        if (!m) return;
+        e.preventDefault();
+        if (m.select) pickRow(m.select, { shiftKey: e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') });
+        if (m.toggle) toggleRow(m.toggle);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
         e.preventDefault();
         if (doc) ctx.data.select(doc, list.map(r => r.path), selection().active);
@@ -351,13 +573,13 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         }
         root.append(tree);
         r.main.append(root);
-        r.header?.append(modeBtn, el('span', 'ol-gap'), openBtn, refreshBtn, collapseBtn);
+        r.header?.append(modeBtn, el('span', 'ol-gap'), newBtn, openBtn, refreshBtn, collapseBtn);
         live.push(self);
         const offs = [
           ctx.project.onChange(followProject),
-          ctx.data.onChange(e => e.type === 'active' && draw()),
+          ctx.data.onChange(e => (e.type === 'active' || (mode === 'documents' && (e.type === 'documents' || e.type === 'data' || e.type === 'selection'))) && later()),
           ctx.data.onChange(e => {
-            if ((e.type === 'data' || e.type === 'selection') && e.doc === doc) {
+            if (mode === 'files' && (e.type === 'data' || e.type === 'selection') && e.doc === doc) {
               draw();
               if (e.type === 'selection') void statActive();
             }
@@ -373,13 +595,13 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         };
         folder = ctx.project.folder()?.id;
         placed = ctx.data.documents().map(x => `${x.id}=${ctx.project.pathOf(x.id) ?? ''}`).join('|');
-        if (folder && info()?.ready) show(folder);
+        if (mode === 'files' && folder && info()?.ready) show(folder);
         else draw();
       },
       activate() {
         live.unshift(...live.splice(live.indexOf(self), 1));
       },
-      getState: () => ({ mode: 'files', expanded: [...expanded] }),
+      getState: () => ({ display: mode, expanded: [...expanded], open: [...opened], closed: [...closed] }),
       dispose: () => stop(),
     };
   },

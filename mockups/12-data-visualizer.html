@@ -1,67 +1,84 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>12 Data Visualizer</title>
+<html><head><meta charset="utf-8"><title>12 Data Visualizer</title><meta name="render-size" content="1752x830">
 <link rel="stylesheet" href="mockup.css">
 <link rel="stylesheet" href="../prototypes/shared/motion.css">
 <link rel="stylesheet" href="../prototypes/shared/steps.css">
 <link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
-<style>#area-viz .region-sidebar { width: 296px; } #area-viz .dv-kv { gap: 1px 8px; } #area-viz .panel { margin: 5px 6px; }</style>
+<style>
+  /* The prototype's example menu and Data source chip are not in the editor: the Document selector replaces them. */
+  #area-viz .dv-preset:not(.dv-tgt), #area-viz .dv-src { display: none !important; }
+  #area-props .kv { display: grid; grid-template-columns: 92px 1fr; column-gap: 10px; row-gap: 3px; padding: 2px 10px 6px; }
+  #area-props .kv span:nth-child(odd) { color: var(--text-dim); text-align: right; }
+  #area-props .kv span:nth-child(even) { font-family: var(--mono); font-size: 11.5px; }
+  #area-props .echo { margin: 2px 10px 8px; padding: 6px 8px; border-radius: 4px; background: var(--field-bg); font: 12px var(--mono); }
+</style>
 </head>
 <body>
 <script src="../prototypes/shared/motion.js"></script>
 <script src="../prototypes/shared/steps.js"></script>
 <script src="../prototypes/data-visualizer/dataviz.js"></script>
 <script>
+const HISTORY_12 = [['Start', '', ''], ["add 'teal'", 'Basics', "dataviz.op({ target: 'tags', op: 'add', args: { value: 'teal' } })"],
+  ["ages['dee'] = 19", 'Basics', "dataviz.op({ target: 'ages', op: 'put', args: { key: 'dee', value: 19 } })"],
+  ['insert 42 at 2', 'Basics', "dataviz.op({ target: 'scores', op: 'insert', args: { index: 2, value: 42 } })", true]];
 window.MOCK = {
   eyebrow: 'Mockup 12 · Plugin core.data-visualizer',
   title: 'Data Visualizer',
-  sub: 'Each <b>Binding</b> is a <b>Card</b> whose shape shows its rules, and every <b>Operation</b> animates. Caught mid-insert: 42 drops in as later items slide right.',
+  sub: 'Each <b>Binding</b> is a <b>Card</b> whose shape shows its rules, and every <b>Operation</b> animates. Caught mid-insert: 42 drops in as later items slide right. The data is a <b>Document</b>; details go to Properties and the steps to the Undo History.',
   areas: [
-    { id: 'viz', editor: 'dataviz', rect: [0, 0, .78, 1] },
-    { id: 'outliner', editor: 'outliner', rect: [.78, 0, .22, .58], override: { main: () => {
-      const i = window.mockIcon;
-      const rows = [[0, 'chev', 'dataviz', 'Scratch', ''], [1, '', 'props', 'scores', 'list · 7', true], [1, '', 'props', 'ages', 'dict · 4'], [1, '', 'props', 'tags', 'set · 4'], [1, '', 'props', 'point', 'tuple · 2'], [1, '', 'props', 'route', 'LinkedList · 3'], [0, 'chevr', 'file', 'data.json', 'Document']];
-      return `<div class="tree-filter">${i('search', 12)}Filter…</div><div class="tree">${rows.map(([d, tw, ic, name, sub, sel]) =>
-        `<div class="trow${sel ? ' sel' : ''}" style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? i(tw, 10) : ''}</span><span class="ti">${i(ic, 13)}</span>${name}<span style="margin-left:auto;color:var(--text-faint);font-size:11px">${sub}</span></div>`).join('')}</div>`;
-    } } },
-    { id: 'console', editor: 'console', rect: [.78, .58, .22, .42], override: { main: () => `<div class="console"><span class="p">&gt;&gt;&gt;</span> tags.add('teal')
-<span class="p">&gt;&gt;&gt;</span> ages['dee'] = 19
-<span class="p">&gt;&gt;&gt;</span> 'teal' in tags
-True
-<span class="p">&gt;&gt;&gt;</span> point[0] = 5
-<span style="color:#ff9a9a">TypeError: 'tuple' object
-does not support item
-assignment</span>
-<span class="p">&gt;&gt;&gt;</span> scores.insert(2, 42)
-<span class="p">&gt;&gt;&gt;</span> <span style="background:#d5d8de">&nbsp;</span></div>` } },
+    { id: 'viz', editor: 'dataviz', rect: [0, 0, .72, .7], override: { doc: 'Basics' } },
+    { id: 'history', editor: 'history', rect: [0, .7, .72, .3] },
+    { id: 'outliner', editor: 'outliner', rect: [.72, 0, .28, .36] },
+    { id: 'props', editor: 'properties', rect: [.72, .36, .28, .64] },
   ],
   after(api) {
+    const i = api.icon;
     const a = api.area('viz');
-    a.querySelector('.region-sidebar').classList.add('dv-sidebar');
     const hdr = document.createElement('div');
+    hdr.style.display = 'contents';
     a.querySelector('.hspacer').after(hdr);
-    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main'), sidebar: a.querySelector('.region-sidebar'), footer: a.querySelector('.region-footer') }, { reduced: false });
+    const viz = DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main') }, { reduced: false });
     viz.quiet(v => {
       v.op('tags', 'add', { value: 'teal' });
       v.op('ages', 'put', { key: 'dee', value: 19 });
     });
     viz.op('scores', 'insert', { index: 2, value: 42 });
     viz.freeze(0.26);
+
+    // The Outliner in Documents mode: the Data Document and its Bindings
+    const rows = [[0, 'chev', 'dataviz', 'Basics', 'Data', true], [1, '', 'props', 'scores', 'list', false, true], [1, '', 'props', 'ages', 'dict'], [1, '', 'props', 'tags', 'set'],
+      [1, '', 'props', 'point', 'tuple'], [1, '', 'props', 'route', 'LinkedList'], [0, 'chevr', 'canvas', 'Sample scene', 'Scene'], [0, 'chevr', 'doc', 'Notes', 'Text']];
+    api.area('outliner').querySelector('.region-main').innerHTML = `<div class="tree">${rows.map(([d, tw, ic, name, kind, dirty, sel]) =>
+      `<div class="trow${sel ? ' sel' : ''}" style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? i(tw, 10) : ''}</span><span class="ti">${i(ic, 13)}</span>${name}<span class="tkind">${kind}</span>${dirty ? '<span class="tdirty"></span>' : ''}</div>`).join('')}</div>`;
+
+    // Properties: the selected Item's Fields (from the dataviz.data kind), then this editor's Editor panels
+    api.area('props').querySelector('.region-main').innerHTML = `<div class="ptitle">scores[2]<span>Basics</span></div>
+      <div class="panel" id="p-item"><div class="panel-h">${i('chev', 11)}Item</div>
+        <div class="kv"><span>Path</span><span>scores[2]</span><span>Value</span><span>42</span><span>Type</span><span>int</span><span>Depth</span><span>1</span></div></div>
+      <div class="psec" id="p-sec">Data Visualizer</div>
+      <div class="panel" id="p-code"><div class="panel-h">${i('chev', 11)}Code <span style="color:var(--text-faint);font-weight:400">· Python</span></div>
+        <div class="echo">scores.insert(2, 42)</div></div>
+      <div class="panel" id="p-cost"><div class="panel-h">${i('chev', 11)}Cost <span style="color:var(--text-faint);font-weight:400">· list</span></div>
+        <div class="kv"><span>Read by index</span><span>O(1)</span><span>Append</span><span>O(1)*</span><span>Insert / remove</span><span>O(n)</span><span>Search</span><span>O(n)</span></div></div>
+      <div class="panel"><div class="panel-h">${i('chevr', 11)}Operations</div></div>
+      <div class="panel"><div class="panel-h">${i('chevr', 11)}Step through</div></div>`;
+
+    api.area('history').querySelector('.region-main').innerHTML = `<div class="hist">${HISTORY_12.map(([l, from, call, cur]) =>
+      `<div class="hrow${cur ? ' cur' : ''}"><span>${l}</span><span class="hfrom">${from}</span>${call ? `<code>${call}</code>` : ''}</div>`).join('')}</div>`;
   },
   callouts: [
     { sel: '#area-viz .editor-type-btn', at: 'b', dy: 8, label: 'Data Visualizer', desc: 'An Editor type from a built-in Plugin. It can go in any Area.' },
-    { sel: '#area-viz .dv-src', at: 'b', dy: 8, label: 'Data source', desc: 'Scratch in v1. Documents and Live sessions come later.' },
-    { sel: '#area-viz .dv-seg[title="Notation"]', at: 'b', dy: 8, label: 'Notation, speed, motion', desc: 'Python or JavaScript names; animation speed; reduced motion.' },
+    { sel: '#area-viz .docsel', at: 'b', dy: 8, label: 'Document selector', desc: 'Which Data Document it shows. New, Delete, rename, and templates (examples only in development builds).' },
+    { sel: '#area-viz .dv-seg[title="Notation"]', at: 'b', dy: 8, label: 'Notation, speed, motion', desc: 'Python or JavaScript names; the Area\'s Speed; Reduced motion.' },
     { sel: '#area-viz .k-list .dv-len', at: 'r', dx: 16, label: 'Card', desc: 'One Binding: its name, type in the Notation, and length.' },
     { sel: '#area-viz .k-list .dv-cell.sel', at: 'b', dy: 24, label: 'Operation in motion', desc: 'The new Item drops in while later Items slide right.' },
     { sel: '#area-viz .k-dict .dv-row:last-child .dv-v', at: 'r', dx: 16, label: 'Mapping', desc: 'Unique keys → values, kept in insertion order.' },
-    { sel: '#area-viz .k-set .dv-chips', at: 'b', dy: 2, label: 'Set', desc: 'Chips in a loose cluster: no order and no duplicates.' },
     { sel: '#area-viz .k-tuple .dv-lock', at: 'r', dx: 14, label: 'Tuple', desc: 'Hatched cells and a lock: changes are Rejected operations.' },
-    { sel: '#area-viz .k-linked .dv-null', at: 'r', dx: 16, label: 'Linked list', desc: 'Nodes joined by Reference arrows, from head to None.' },
     { sel: '#area-viz .region-toolbar [data-tool="insert"]', at: 'r', dx: 14, label: 'Tools', desc: 'Select (drag to reorder), Insert, Delete, New collection.' },
-    { sel: '#area-viz .dv-side .panel:nth-child(1) .dv-kv', at: 'tr', dx: -14, dy: 4, label: 'Item details', desc: 'Path in the Notation (scores[2]), value and type.' },
-    { sel: '#area-viz .dv-side .dv-sub', at: 'r', dx: -60, label: 'Facts and cost', desc: 'The Collection\'s rules and the big-O cost of its Operations.' },
-    { sel: '#area-viz .dv-code', at: 'tr', dx: -14, dy: 2, label: 'Code echo', desc: 'The code for the last Operation, including real error messages.' },
-    { sel: '#area-viz .dv-pos', at: 'l', dx: -18, label: 'Operation timeline', desc: 'Undo, redo, Replay, or jump to any step, all animated.' },
+    { sel: '#area-outliner .trow.sel', at: 'r', dx: -30, label: 'Outliner', desc: 'The Document and its Bindings; selecting one selects it everywhere.' },
+    { sel: '#p-item', at: 'tr', dx: -16, dy: 12, label: 'Item details', desc: 'In Properties, from the Document kind: Path in the Notation, value and type.' },
+    { sel: '#p-code .echo', at: 'r', dx: -18, label: 'Editor panels', desc: 'This editor\'s own panels in Properties: Code echo, Cost, Operations, Step through.' },
+    { sel: '#area-history .hrow.cur', at: 'r', dx: -40, label: 'Undo History', desc: 'Each Operation is one Undo step with its Command call; pick a step and the Cards animate there.' },
   ],
 };
 </script>

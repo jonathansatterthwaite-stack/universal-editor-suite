@@ -11,13 +11,13 @@ window.MOCK = {
     { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
     { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66] },
     { id: 'text', editor: 'text', rect: [.18, .66, .5, .34], hotCorner: 'tr' },
-    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+    { id: 'history', editor: 'history', rect: [.68, .66, .32, .34] },
   ],
   statusOp: true,
   status: `<span class="opname">Join Areas</span><span class="hk"><span class="kbd">LMB</span>Confirm</span><span class="hk"><span class="kbd">RMB</span><span class="kbd">Esc</span>Cancel</span>
     <span class="hk">Drag back to keep the other Area instead</span>`,
   after(api) {
-    const t = api.rect('text'), c = api.rect('console');
+    const t = api.rect('text'), c = api.rect('history');
     api.add(`<div class="ov" id="kept" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;border-radius:5px;box-shadow:inset 0 0 0 2px var(--accent)"></div>`);
     api.add(`<div class="ov" id="removed" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:5px;background:rgba(8,10,14,.66);display:grid;place-items:center">
       <svg width="150" height="90" viewBox="0 0 150 90"><path d="M10 30h80V8l50 37-50 37V60H10z" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>`);
@@ -27,7 +27,7 @@ window.MOCK = {
     api.add(`<svg class="ov" style="left:0;top:0;width:${api.LW}px;height:${api.LH}px;z-index:31">
       <path d="M${x0} ${y0} Q ${x0 + 60} ${y0 + 10} ${cx} ${cy}" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-dasharray="2 5" fill="none" stroke-linecap="round"/></svg>`);
     api.cursor(cx, cy);
-    api.add(`<div class="hint" id="hint" style="left:${cx + 22}px;top:${cy + 20}px"><b>Join</b><span class="dim">Console will be removed</span></div>`);
+    api.add(`<div class="hint" id="hint" style="left:${cx + 22}px;top:${cy + 20}px"><b>Join</b><span class="dim">Undo History will be removed</span></div>`);
   },
   callouts: [
     { sel: '#area-text .corner.tr', at: 'bl', dx: -16, dy: 18, label: 'Area corner (drag start)', desc: 'Starting from the same corner as a Split. Dragging across the Edge turns it into a Join.' },

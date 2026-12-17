@@ -1,72 +1,75 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>11 Plugin manager</title><link rel="stylesheet" href="mockup.css">
 <style>
-  .prefs { position: absolute; inset: 0; display: flex; }
-  .prefs nav { width: 176px; flex: none; padding: 10px 8px; background: var(--region-bg); border-right: 1px solid #1f2226; display: flex; flex-direction: column; gap: 2px; }
-  .prefs nav div { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 5px; color: var(--text-dim); }
-  .prefs nav div.on { background: var(--accent); color: #fff; }
-  .prefs nav .grp { height: auto; padding: 10px 10px 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-faint); }
-  .prefs section { flex: 1; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .ptop { display: flex; align-items: center; gap: 10px; }
-  .ptop .field { flex: none; width: 260px; height: 26px; color: var(--text-faint); gap: 6px; }
-  .dev { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--text-dim); }
-  .pcount { color: var(--text-faint); font-size: 11px; margin: 2px 0 0; }
-  .pcard { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-radius: 7px; background: #2b2e34; border: 1px solid #33373e; }
-  .pcard.off { opacity: .78; }
-  .picon { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c) 25%, #2b2e34); color: var(--c); }
-  .pmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .pt { display: flex; align-items: center; gap: 9px; }
-  .pt b { font-size: 13px; }
-  .pid { color: var(--text-faint); font-family: var(--mono); font-size: 11px; }
-  .pd { color: var(--text-dim); }
-  .pmeta { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pref { position: absolute; inset: 0; overflow: hidden; padding-bottom: 8px; }
+  .pref .panel { margin: 6px 8px; }
+  .pf { display: grid; grid-template-columns: 190px 18px 1fr auto; align-items: center; column-gap: 10px; min-height: 24px; padding: 1px 12px; }
+  .pf label { color: var(--text-dim); text-align: right; white-space: nowrap; }
+  .pf .note { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pf .note.bad { color: #ff9a9a; }
+  .pf .acts { display: flex; gap: 6px; }
+  .pf .field { width: 260px; }
+  .cb { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #555b65; background: var(--field-bg); display: grid; place-items: center; color: #fff; }
+  .cb.on { background: var(--accent); border-color: var(--accent); }
+  .pbtn { padding: 3px 10px; border-radius: 4px; background: #3b4049; color: var(--text); white-space: nowrap; }
+  .tip { position: absolute; z-index: 5; padding: 7px 10px; border-radius: 5px; background: #111317; border: 1px solid #3a3f47; color: var(--text); font-size: 11.5px; line-height: 17px; white-space: pre; box-shadow: 0 6px 16px rgba(0,0,0,.5); }
+  .tip .dim { color: var(--text-dim); }
 </style></head>
 <body>
 <script>
 window.MOCK = {
   eyebrow: 'Mockup 11 · Phase 5',
   title: 'Managing Plugins',
-  sub: 'Preferences is itself an <b>Editor type</b>, so it opens in any Area and follows the same Layout rules. The Plugins page shows each Plugin\'s <b>Manifest</b> without running the Plugin\'s code.',
+  sub: 'Preferences are a target of the <b>Properties</b> editor (Edit › Preferences… opens one in a window), so they follow the same Layout rules as any Area. The Plugins panel lists every Plugin from its <b>Manifest</b> without running its code.',
   areas: [
     { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, 1] },
-    { id: 'prefs', editor: 'properties', rect: [.18, 0, .82, 1], override: { title: 'Preferences', icon: 'gear', menus: [] } },
+    { id: 'prefs', editor: 'properties', rect: [.18, 0, .82, 1], override: { left: '<span class="hchip mode" id="target">Preferences</span>' } },
   ],
   after(api) {
     const i = api.icon;
-    const card = (o) => `<div class="pcard${o.on ? '' : ' off'}" ${o.id ? `id="${o.id}"` : ''}>
-      <div class="picon" style="--c:${o.c}">${i(o.ic, 18)}</div>
-      <div class="pmain"><div class="pt"><b>${o.name}</b><span class="pid">${o.pid}</span>${o.builtin ? '<span class="badge">Built-in</span>' : ''}</div>
-        <div class="pd">${o.d}</div>
-        <div class="pmeta">${o.api}<span class="chip contrib">${o.contrib}</span>${o.perms}</div></div>
-      <div class="toggle ${o.on ? 'on' : ''} ${o.disabled ? 'disabled' : ''}"></div></div>`;
-    const ok = '<span class="chip ok">' + i('check', 11) + 'Plugin API ^1.0</span>';
-    api.area('prefs').querySelector('.region-main').innerHTML = `<div class="prefs">
-      <nav><div class="grp">Preferences</div>
-        <div>${i('monitor')}Interface</div><div>${i('palette')}Themes</div><div>${i('key')}Keymap</div><div>${i('grid')}Workspaces</div>
-        <div class="on" id="nav-plugins">${i('plug')}Plugins</div><div>${i('gear')}System</div></nav>
-      <section>
-        <div class="ptop"><div class="field">${i('search', 12)}Filter plugins…</div>
-          <span class="btn" id="install">${i('folder', 13)}Install from Folder…</span>
-          <span class="dev" id="dev">${i('bug', 14)}Developer mode<span class="toggle on"></span></span></div>
-        <div class="pcount">6 installed · 4 enabled · Host app provides Plugin API 1.3</div>
-        ${card({ id: 'p-canvas', name: 'Canvas Demo', pid: 'core.canvas-demo · 1.0.0', builtin: true, on: true, c: '#6aa5ff', ic: 'canvas', d: 'Node canvas editor, also used as a drawing-performance check.', api: ok, contrib: '1 editor · 6 commands · 4 shortcuts', perms: '<span class="chip">No permissions</span>' })}
-        ${card({ name: 'Text Editor', pid: 'core.text-editor · 1.0.0', builtin: true, on: true, c: '#a5d687', ic: 'text', d: 'Edits plain-text and code Documents.', api: ok, contrib: '1 editor · 18 commands · 22 shortcuts', perms: `<span class="chip perm">${i('lock', 11)}Read your documents</span><span class="chip perm">${i('lock', 11)}Write your documents</span>` })}
-        ${card({ name: 'Outliner & Properties', pid: 'core.outliner · 1.0.0', builtin: true, on: true, c: '#c792ea', ic: 'outliner', d: 'Tree view and property sheets for any Document.', api: ok, contrib: '2 editors · 9 commands', perms: '<span class="chip">No permissions</span>' })}
-        ${card({ id: 'p-node', name: 'Node Graph', pid: 'acme.node-graph · 1.2.0', on: false, c: '#f0b43c', ic: 'node', d: 'Visual programming with typed sockets and sub-graphs.', api: ok, contrib: '1 editor · 22 commands · 1 template', perms: `<span class="chip perm" id="perm-node">${i('lock', 11)}Read your documents</span><span class="chip perm">${i('globe', 11)}Network: api.acme.dev</span>` })}
-        ${card({ id: 'p-git', name: 'Git Panel', pid: 'jdoe.git-panel · 0.4.0', on: false, disabled: true, c: '#ff8a65', ic: 'console', d: 'Commit, diff and branch from inside the app.', api: `<span class="chip bad" id="api-bad">${i('warn', 11)}Needs Plugin API ^2.0</span>`, contrib: '1 editor · 12 commands', perms: `<span class="chip perm">${i('lock', 11)}Run programs: git</span>` })}
-      </section></div>`;
+    document.getElementById('target').insertAdjacentHTML('beforeend', i('chev', 9));
+    const row = (o) => `<div class="pf"${o.id ? ` id="${o.id}"` : ''}><label>${o.name}</label>
+      ${o.box === false ? '<span></span>' : `<span class="cb${o.on ? ' on' : ''}">${o.on ? i('check', 10) : ''}</span>`}
+      <span class="note${o.bad ? ' bad' : ''}">${o.note}</span><span class="acts">${(o.acts || []).map(a => `<span class="pbtn">${a}</span>`).join('')}</span></div>`;
+    api.area('prefs').querySelector('.region-main').innerHTML = `<div class="pref">
+      <div class="ptitle">Preferences<span>The same in every Workspace and window</span></div>
+      <div class="panel"><div class="panel-h">${i('chev', 11)}App</div>
+        <div class="pf"><label>Reduced Motion</label><span></span><div class="field">Same as system ${i('chev', 10)}</div><span></span></div>
+        <div class="pf"><label>Undo Steps</label><span></span><div class="field num">200</div><span></span></div></div>
+      <div class="panel" id="plugins"><div class="panel-h">${i('chev', 11)}Plugins</div>
+        ${row({ name: 'Data Visualizer', on: true, note: '0.2.0 · comes with the app · loaded' })}
+        ${row({ name: 'Outliner', on: true, note: '0.1.0 · comes with the app · loaded' })}
+        ${row({ id: 'p-props', name: 'Properties', box: false, note: '0.1.0 · comes with the app · always on: Preferences need it' })}
+        ${row({ name: 'Undo History', on: true, note: '0.1.0 · comes with the app · loaded' })}
+        ${row({ id: 'p-demo', name: 'Demo Editors', on: false, note: '0.1.0 · comes with the app · off' })}
+        ${row({ id: 'p-sticky', name: 'Sticky Note', on: true, note: '1.0.0 · installed · loaded', acts: ['Remove'] })}
+        ${row({ id: 'p-node', name: 'Node Graph', on: true, note: '1.2.0 · linked from “node-graph” · loaded', acts: ['Reload', 'Unlink'] })}
+        ${row({ id: 'p-git', name: 'Git Panel', on: false, bad: true, note: '0.4.0 · installed · cannot be added', acts: ['Remove'] })}
+        <div class="pf" id="p-add"><label>Add</label><span></span><span class="note">Plugins folder: the app’s data folder</span>
+          <span class="acts"><span class="pbtn" id="install">Install Plugin…</span><span class="pbtn" id="link">Link Plugin Folder…</span></span></div></div>
+      <div class="panel" id="sticky-settings"><div class="panel-h">${i('chev', 11)}Sticky Note</div>
+        <div class="pf"><label>Note Color</label><span></span><div class="field">yellow ${i('chev', 10)}</div><span></span></div></div>
+      <div class="panel"><div class="panel-h">${i('chev', 11)}Outliner</div>
+        <div class="pf"><label>Hidden Files</label><span></span><div class="field" style="width:340px">.git, .svn, .hg, .DS_Store, Thumbs.db</div><span></span></div></div>
+    </div>`;
+    const L = api.layout.getBoundingClientRect(), n = document.querySelector('#p-node label').getBoundingClientRect();
+    api.add(`<div class="tip" id="tip" style="left:${n.left - L.left + 520}px;top:${n.top - L.top - 96}px">Visual programming with typed sockets and sub-graphs.
+<span class="dim">acme.node-graph 1.2.0</span>
+Permissions: files</div>`);
+    const g = document.querySelector('#p-git label').getBoundingClientRect();
+    api.add(`<div class="tip" id="tip-git" style="left:${g.left - L.left + 520}px;top:${g.top - L.top - 10}px"><span class="dim">jdoe.git-panel 0.4.0</span>
+<span style="color:#ff9a9a">It needs Plugin API ^2.0, and this app has 0.10.1.</span></div>`);
   },
   callouts: [
-    { sel: '#area-prefs .editor-type-btn', at: 'r', dx: 14, label: 'Preferences in an Area', desc: 'Preferences is a normal Editor type: it can be split, maximized or kept in a Workspace of its own.' },
-    { sel: '#nav-plugins', at: 'r', dx: -16, label: 'Plugins page', desc: 'Next to Themes and Keymap, which arrive in Phase 6.' },
-    { sel: '#p-canvas .pid', at: 't', dy: -12, label: 'Plugin id and version', desc: 'From the Manifest. The id is what Workspaces and Placeholders refer to.' },
-    { sel: '#p-canvas .badge', at: 'r', dx: 14, label: 'Built-in plugin', desc: 'Ships with the Host app and uses the same Plugin API as third-party Plugins.' },
-    { sel: '#p-node .toggle', at: 'l', dx: -16, label: 'Enable / disable', desc: 'Disabling a Plugin turns its Areas into Placeholders. Nothing is deleted.' },
-    { sel: '#perm-node', at: 'b', dy: 6, label: 'Permissions', desc: 'Declared in the Manifest and shown before the Plugin is enabled. The Plugin cannot reach anything else.' },
-    { sel: '#p-node .contrib', at: 'b', dy: 6, label: 'Contributions', desc: 'What the Plugin adds: Editor types, Commands, Shortcuts and Workspace templates.' },
-    { sel: '#api-bad', at: 'b', dy: 6, label: 'Incompatible Plugin API', desc: 'This Plugin needs a newer Plugin API than the Host app provides, so it cannot be enabled.' },
-    { sel: '#install', at: 'b', dy: 6, label: 'Install from folder', desc: 'The v1 way to install. A Plugin registry may come later (open question in PLAN.md).' },
-    { sel: '#dev', at: 'l', dx: -16, label: 'Developer mode', desc: 'Reloads a Plugin whenever its files change, for Plugin authors.' },
+    { sel: '#target', at: 'r', dx: 14, label: 'Preferences in an Area', desc: 'A target of the Properties editor, beside Selected item and Document. It can be split, maximized or kept in a Workspace.' },
+    { sel: '#plugins .panel-h', at: 'l', dx: 110, label: 'Plugins panel', desc: 'Every Plugin: its switch, version, where it comes from and its state. Themes and Keymap arrive in Phase 6.' },
+    { sel: '#p-props .note', at: 'l', dx: -20, label: 'Comes with the app', desc: 'Built-in Plugins use the same Plugin API as any other. Properties is always on, since Preferences need it.' },
+    { sel: '#p-demo .cb', at: 'r', dx: 16, label: 'Turn on or off', desc: 'Works while the app runs. Areas of a Plugin that is off become Placeholders; nothing is deleted.' },
+    { sel: '#tip', at: 'r', dx: 16, label: 'Id and permissions', desc: 'Hover a Plugin for its description, id, version and Permissions from its Manifest. The id is what Workspaces and Placeholders refer to.' },
+    { sel: '#p-node .acts', at: 'r', dx: 14, label: 'Linked plugin', desc: 'Runs from its own folder and reloads within a second of saving, keeping Editor state. For Plugin authors.' },
+    { sel: '#tip-git', at: 'r', dx: 14, label: 'Incompatible Plugin API', desc: 'Checked against the Manifest\'s apiVersion before any code runs, so the Plugin cannot be added.' },
+    { sel: '#install', at: 'b', dy: 8, label: 'Install Plugin…', desc: 'Copies a Plugin folder (plugin.json and one module) into the Plugins folder. A registry may come later.' },
+    { sel: '#sticky-settings .panel-h', at: 'l', dx: 140, label: 'Plugin settings', desc: 'Settings a Manifest declares get a panel of their own here.' },
   ],
 };
 </script>

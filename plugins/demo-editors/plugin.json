@@ -2,22 +2,101 @@
   "id": "demo.editors",
   "name": "Demo Editors",
   "version": "0.1.0",
-  "apiVersion": "^0.9.0",
+  "apiVersion": "^0.10.4",
   "description": "Small editors that show what the framework does: Shapes, a text editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
-      { "id": "shapes", "title": "Shapes", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 90 } },
-      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 120, "h": 60 } },
-      { "id": "canvas-demo", "title": "Canvas Demo", "regions": [{ "id": "toolbar" }, { "id": "header" }], "minSize": { "w": 140, "h": 80 } },
-      { "id": "info", "title": "Info", "minSize": { "w": 180, "h": 80 } },
-      { "id": "crash-test", "title": "Crash Test" }
+      {
+        "id": "shapes",
+        "title": "Shapes",
+        "regions": [
+          {
+            "id": "header"
+          }
+        ],
+        "minSize": {
+          "w": 160,
+          "h": 90
+        }
+      },
+      {
+        "id": "text",
+        "title": "Text Editor",
+        "regions": [
+          {
+            "id": "header"
+          }
+        ],
+        "minSize": {
+          "w": 120,
+          "h": 60
+        }
+      },
+      {
+        "id": "canvas-demo",
+        "title": "Canvas Demo",
+        "regions": [
+          {
+            "id": "toolbar"
+          },
+          {
+            "id": "header"
+          }
+        ],
+        "minSize": {
+          "w": 140,
+          "h": 80
+        }
+      },
+      {
+        "id": "info",
+        "title": "Info",
+        "minSize": {
+          "w": 180,
+          "h": 80
+        }
+      },
+      {
+        "id": "crash-test",
+        "title": "Crash Test"
+      }
     ],
-    "documentKinds": [{ "id": "scene", "title": "Scene", "extension": ".scene.json" }],
+    "documentKinds": [
+      {
+        "id": "scene",
+        "title": "Scene",
+        "extension": ".scene.json"
+      },
+      {
+        "id": "text",
+        "title": "Text",
+        "extension": ".text.json"
+      }
+    ],
     "commands": [
-      { "id": "shapes.move", "title": "Move Shapes" },
-      { "id": "shapes.add", "title": "Add Shape" },
-      { "id": "shapes.delete", "title": "Delete Shapes" }
+      {
+        "id": "shapes.move",
+        "title": "Move Shapes"
+      },
+      {
+        "id": "shapes.add",
+        "title": "Add Shape"
+      },
+      {
+        "id": "shapes.delete",
+        "title": "Delete Shapes"
+      }
+    ],
+    "menus": [
+      {
+        "menu": "search",
+        "command": "shapes.add"
+      },
+      {
+        "menu": "search",
+        "command": "shapes.delete"
+      }
     ]
   }
 }

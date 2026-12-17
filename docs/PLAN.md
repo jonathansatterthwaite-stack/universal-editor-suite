@@ -16,10 +16,10 @@ Status: draft v0.1 (2026-12-05). Implementation: milestones 1 and 2 built, and t
 - **The user controls the layout.** The v1 priorities:
   1. Split, join and resize areas, and switch the editor shown in any area.
   2. Saved **workspaces**: named layouts shown as tabs, restored on launch.
-- Later: themes, rebindable keymaps, UI scale, multiple windows.
+- Later: themes, rebindable keymaps, UI scale, multiple windows (all built since: §7.4, §7.1, §9).
 
 ### Non-goals for v1
-- A theme editor and a keymap editor. Design tokens and the command system go in from day one so both can be added later without rewrites.
+- A theme editor and a keymap editor. Design tokens and the command system went in from day one, so both were added in milestone 6 (§7.1, §7.4) without rewrites.
 - Sandboxing untrusted plugins. The API is shaped so a sandbox can be added later (see §6.4).
 - Floating or overlapping panels. Areas always tile the window, as in Blender.
 
@@ -35,7 +35,7 @@ Prefer one general feature to several special ones. Whenever a feature is design
 
 Precedent: the creature-evolution graph became the universal **Graph schema** ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)). Creatures, skills, courses and orders are now presets of it.
 
-Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied. A ninth (2026-12-15) adds the Top bar menus and more windows: items 44–46 are applied. A tenth (2026-12-15) adds manifests, the Plugin registry and Preferences: items 47–50 are applied, and items 28 and 33 are settled. An eleventh (2026-12-15) adds Workspaces and the saved session: items 51–55 are applied, and editors announcing their state changes is left open. A twelfth (2026-12-15) adds the Project folder: items 56–59 are applied).
+Reviews so far: [GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) (2026-12-06: a first review of every existing feature, and a second after its merges were applied; items 14–17, 19 and 20 of the second are applied, 18 and 21 wait for larger nested data. A third covers the framework code of milestones 1–2; items 22–24 are applied. A fourth covers the Properties editor and shared data; items 25–27 are applied, 28 waits for a third target. A fifth covers the Data Visualizer port; items 29–32 are applied, 33 waits for Preferences. A sixth (2026-12-07) removes the Sidebar Region: item 34 is applied, 35 is kept, 36 is applied: the footer Region is gone and the **Undo History** is an Editor type. A seventh (2026-12-12) puts the Command call in every Undo step: items 37–39 are applied, 40 is kept. An eighth (2026-12-15) adds the Outliner: items 41–43 are applied. A ninth (2026-12-15) adds the Top bar menus and more windows: items 44–46 are applied. A tenth (2026-12-15) adds manifests, the Plugin registry and Preferences: items 47–50 are applied, and items 28 and 33 are settled. An eleventh (2026-12-15) adds Workspaces and the saved session: items 51–55 are applied, and editors announcing their state changes is left open. A twelfth (2026-12-15) adds the Project folder: items 56–59 are applied. A thirteenth (2026-12-15) adds installed and linked Plugins: items 60–64 are applied. A fourteenth (2026-12-15) adds New, Duplicate and Delete for Documents, the Document selector and the Outliner's Documents mode: items 65–69 are applied. A fifteenth (2026-12-15) moves example data out of the editors into templates: items 70–72 are applied. A sixteenth (2026-12-16) adds the Area shape and folding headers: items 73–75 are applied. A seventeenth (2026-12-16) adds tooltips: items 76–77 are applied. An eighteenth (2026-12-17) covers milestone 6: items 78–81 are applied. A nineteenth (2026-12-17) covers milestone 7: items 82–85 are applied).
 
 ---
 
@@ -159,7 +159,7 @@ The shell draws the layout and turns mouse gestures into layout-core operations.
 | Editor-type dropdown in the area header | Switches the editor. The previous editor's state goes into `editorHistory`. |
 | `Ctrl+Space` | Maximize or restore the area. |
 | Top bar menus (File, Edit, View, Window, Help) | Each item runs a Command; Plugins add items in their manifest (`contributes.menus`) and the host app with `menus.add`. Edit › Preferences… opens Preferences in a window of its own. Click or press to open; while one is open, hovering or Left/Right moves to the next. |
-| Window › New Window / New Main Window | A child window with the biggest Area's editor, or a main window copying this one's layout (§9). |
+| Window › New Window / New Main Window | A child window with the biggest Area's editor, or a main window copying this one's layout (§9). View › Duplicate Area into New Window copies one Area. |
 | Workspace tabs in the top bar | Switch, add, duplicate, rename, reorder and delete workspaces. |
 
 All of these go through the **command system** (§7.1), so shortcuts and menus are added as data, not as hard-coded handlers.
@@ -167,6 +167,8 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
 ### 5.2 Rendering
 - Each area is an absolutely positioned container. Edges and corner zones are thin hit-target overlays.
 - During a drag, only the affected areas' CSS rects change. Editors receive a `resize` notification **once per animation frame**, debounced.
+- **Area shape** (built, API 0.10.2): `resize` also gives the Area's shape, `wide` (at least 3 times as wide as high and under 240 px high), `tall` (the same on its side) or `regular`, and the shell puts it on each region element as `data-shape`. One rule for every editor, so they all switch layouts at the same moment, as Blender's Timeline is a strip of the same data. The Undo History is the first to use it: in a wide Area its steps run left to right, and each call moves into the step's tooltip.
+- **Folding headers** (built): when an editor's header buttons do not fit, the shell shows » at the header's end. It opens the header over the Area's top with the buttons on their own rows (Esc or a click elsewhere folds it), and the mouse wheel scrolls a folded header sideways. The buttons are the editor's own elements, only laid out again, so no editor needs code for it.
 - Each editor mounts into its own container element. Moving or swapping an area moves that element; it is not re-created.
 
 ---
@@ -175,17 +177,18 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
 
 ### 6.1 Plugin manifest
 ```jsonc
-// plugins/text-editor/plugin.json
+// an illustrative manifest; the real ones are plugins/*/plugin.json
 {
   "id": "core.text-editor",
   "name": "Text Editor",
   "version": "1.0.0",
-  "apiVersion": "^0.9.0",               // the Plugin API versions it works with (caret, tilde, >=, <, *)
-  "main": "src/index.ts",               // its code; the host app says how it is loaded
-  "permissions": ["fs:read-user-docs"], // read, not yet enforced (§6.4)
+  "apiVersion": "^0.10.1",              // the Plugin API versions it works with (caret, tilde, >=, <, *)
+  "main": "main.js",                    // its code: one ES module with no imports for an installed Plugin (§6.3)
+  "permissions": ["files"],             // shown before installing, checked by the host's services (§6.4)
   "contributes": {
     "editors":       [{ "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 120, "h": 60 } }],
     "documentKinds": [{ "id": "text.file", "title": "Text File", "extension": ".text.json" }],   // extension: its files in a Project (§8.1); "transient": true = not saved with the session
+    "templates":     [{ "id": "text.letter", "kind": "text.file", "title": "Letter" }],              // Documents to start from, under New (§6.2); "open": true = made at a fresh start
     "commands":      [{ "id": "text.save", "title": "Save", "when": "open.text" }],
     "keymap":        [{ "command": "text.save", "key": "Ctrl+S", "when": "editor == text" }],
     "menus":         [{ "menu": "file", "command": "text.save", "order": 20, "group": "save" }],
@@ -195,7 +198,7 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
 ```
 Plugins declare their contributions statically in the manifest. The host can then show menus and editor lists **without running plugin code**, and loads each plugin's code only when it is first needed.
 
-**Built** (API 0.9.0, `PluginRegistry` in packages/core): every Plugin in `plugins/` has a `plugin.json`, and the host app lists each one as `{ manifest, load: () => import('…') }` (apps/desktop/src/main.ts), so the bundler gives each Plugin's code a file of its own. The manifest is the one place for an Editor type's title, Regions and minimum size and a Document kind's title; the code (`editors`, `documentKinds` and `activate` exported from the main module) adds only behaviour. A Command declared in the manifest exists from the start, with its title and `when`, so menus and keys show it. A `backend` (a Rust plugin or a sidecar) comes later.
+**Built** (API 0.10.0, `PluginRegistry` in packages/core): every Plugin in `plugins/` has a `plugin.json`, and the host app lists each one as `{ manifest, load: () => import('…') }` (apps/desktop/src/main.ts), so the bundler gives each Plugin's code a file of its own. The manifest is the one place for an Editor type's title, Regions and minimum size and a Document kind's title; the code (`editors`, `documentKinds` and `activate` exported from the main module) adds only behaviour. A Command declared in the manifest exists from the start, with its title and `when`, so menus and keys show it. A `backend` (a Rust plugin or a sidecar) comes later.
 
 ### 6.2 Editor contract (framework-agnostic)
 ```ts
@@ -206,7 +209,7 @@ export interface EditorType<S = unknown> {
 
 export interface EditorInstance<S = unknown> {
   mount(regions: Record<RegionId, HTMLElement>): void;  // render with React, Solid, Svelte, vanilla, canvas…
-  resize?(size: { w: number; h: number }): void;
+  resize?(size: { w: number; h: number; shape: AreaShape }): void;   // AreaShape: 'wide' | 'tall' | 'regular' (§5.2)
   activate?(): void; deactivate?(): void;               // area focus changes
   getState(): S;                                         // serializable; saved with the workspace
   dispose(): void;
@@ -222,30 +225,40 @@ export interface EditorContext {
   project: ProjectService;  // the open Project: where each Document is saved, what is unsaved, open and save (§8.1)
 }
 ```
-Built so far (packages/plugin-api, API 0.9.0): `commands`, `notify`, `area`, `data`, `project`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
+Built so far (packages/plugin-api, API 0.10.4): `commands`, `notify`, `tooltips` (§7.8), `area`, `data`, `project`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
 
 - `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. `set` runs the Command `data.set`, as a Field in Properties does; call `change` from inside a Command, so its step has a call (§7.1). An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
-- A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data.
+- The Commands `data.new { kind, name? }`, `data.duplicate { doc }`, `data.delete { doc }` and `data.rename { doc, name }` make, copy, delete and rename Documents, each one Undo step; Undo of a Delete brings the Document back with its id, data and Selection. A new Document gets its kind's title (a name already used gets `.001`), its kind's `create()` data (else `{}`), and becomes the active Document. `data.add` stays for Documents that are not the user's doing (an editor's first one, a Project being opened), so it is not an Undo step.
+- `data.selector(el, { kind, pick })` draws the **Document selector** in an editor's header, like Blender's data-block selector: a menu of the Documents of `kind`, the shown one's name (type to rename), New, Duplicate and Delete. When the Document an editor shows is deleted, `pick` gets the next one of its kind, or undefined, and the selector says so in the editor's main element (`empty`), with New and the kind's templates; when one appears again (New elsewhere, Undo), `pick` gets it. The Data Visualizer, Shapes and the Text Editor use it, so their Area title stays empty.
+- **Templates** are Documents to start from, contributed by any Plugin for any kind (manifest `templates`, data from the code's `templates`). New offers them beside an empty one: the selector's menu and empty state, and the Outliner's New menus; `data.new { template }` makes one, and the Undo History shows only the template's id. A template with `open: true` is made when the app starts with no saved session (a first run, or `?fresh`), as Blender's startup file opens a scene. Example data is such a Plugin, `plugins/example-documents`, whose templates are Document files in its `project/` folder; `apps/desktop/src/main.ts` adds it only to development builds (`import.meta.env.DEV`) or with `VITE_EXAMPLES=1` (the Pages demo), so a release has no example data in it.
+- `data.kinds()` lists the Document kinds with their templates; `data.items(doc)` gives a Document's Items as a tree, from its kind's `items(data)`, or for a kind with no code to describe Items, the fields of its data by JSON Pointer (the same ids Properties derives Fields for).
+- A Plugin contributes **Document kinds** next to its Editor types. A kind may `describe` an Item (or the Document) as Panels of Fields, each addressed by a JSON Pointer; otherwise the host derives Fields from the data. It may also say what a new one holds (`create`) and list its Items (`items`).
 - `properties.mount(el, target)` draws those Panels; the Properties editor uses it. The target is `'selection'` (the active Item), `'document'`, or a fixed `{ doc, item }` (a pinned view). A Field without a `path` shows a computed `value`, read-only.
 - `properties.contribute({ doc, mount })` adds **Editor panels**: what an Editor has to say about its own view of a Document that is not a Field of the data (the Data Visualizer's Code, Cost, Operations and Step through; the Graph's Connects to). Properties shows them below the Fields while it follows the Selection, from the Editor focused last among those showing that Document, under that Editor's name.
 - `history` is the app's one Undo history (§7.2): `steps()` (label, the Document it changed, or none for a layout change, and the Command call that made it), `position()`, `goTo(n)` and `onChange`. The **Undo History** editor is only a view of it.
-- `files` opens folders on disk, read-only for now: `pick()` (from a click), `folders()` (opened ones, remembered between sessions), `reopen(id)` (asks for access again after a restart), `list(folder, path)` and `stat(folder, path)`. The browser and the desktop app's webview use the File System Access API (Chromium: Chrome, Edge, and WebView2 on Windows); macOS and Linux webviews need a Tauri-side version later. A Document that mirrors such a source is updated with `data.reload(doc, data)`, which is not an Undo step.
+- `files` opens folders on disk, for a Plugin with the `files` permission (§6.4): `pick()` (from a click), `folders()` (opened ones, remembered between sessions), `reopen(id)` (asks for access again after a restart), `list(folder, path)`, `stat(folder, path)`, and `allowWrite`, `read`, `write` and `remove` (used by the Project, §8.1). The browser uses the File System Access API (Chromium: Chrome and Edge). The desktop app uses the system's folder dialog and Rust commands instead (`ShellOptions.files`, `src-tauri/src/folders.rs`), the same on all three systems: the page gets an id for each folder the user picked, never a path, and every path is checked to stay inside its folder. Picked folders are remembered in `folders.json` in the app-data folder, so they open again after a restart without asking. A Document that mirrors such a source is updated with `data.reload(doc, data)`, which is not an Undo step.
 - `settings` reads and changes the Preferences (§7.3): `get(key)`, `set(key, value)`, `reset(key)` and `onChange`. A setting is declared in the manifest, so it reads as its default before the user changes it, and Preferences list it before the Plugin's code is loaded.
 - A Plugin's `activate(ctx)` gets the same app-wide services without the Area ones (`area`, `menu`, `data.show`). It registers the manifest's Commands, which then exist once, not once per Area. A Command about an open editor of the Plugin's says `when: "open.<editor type>"`, which is true while any window shows one.
-- `menus.add({ menu, command, args?, label?, order?, group?, checked? })` puts a Command in a Top bar menu (`file`, `edit`, `view`, `window`, `help`). The item shows the Command's title and key, is disabled when the Command cannot run, and appears once however many editors add it. It returns a function that removes it.
+- `menus.add({ menu, command, args?, label?, order?, group?, checked? })` puts a Command in a Top bar menu (`file`, `edit`, `view`, `window`, `help`), or in `search` (since 0.10.4), which has no button and only adds it to Command search (§7.1): for a Command that runs as it is but belongs in no top bar menu. The item shows the Command's title and key, is disabled when the Command cannot run, and appears once however many editors add it. It returns a function that removes it.
 - `menu.open(anchor, items)` opens the host's standard popup menu. `area.id` follows the editor when its Area is swapped. The host reads `getState()` before every layout change, so editors never push their state.
 Because the contract is only "here is a DOM element", plugin authors are free to use any UI library.
 
 ### 6.3 Lifecycle
 discover (read manifests) → validate (schema and `apiVersion`) → register contributions → **lazy activate** on first use → `create`/`mount` per area → `dispose` → deactivate on unload.
 
-**Built:** the host app's list is the discovery step until Plugins can be installed from a folder (milestone 5). A manifest with a problem, or one that takes an id another Plugin has, is refused with a message, and the rest of the app starts. A Plugin is activated the first time one of these happens: an Area shows one of its Editor types (the Area says "Loading…" meanwhile), one of its Commands runs (a stand-in loads the Plugin, then runs the real Command with the same arguments, so the Undo step has the right call), or a Document of one of its kinds is open. If its code fails to load or `activate` throws, the Plugin is marked failed, the user is told, and its Areas become failed editors whose **Reload editor** tries again. Code that does not match the manifest (an undeclared Editor type, a declared Command never registered) is reported.
+**Built:** discovery reads the host app's own list (`ShellOptions.plugins`), the **Plugins folder** and the **linked** folders (below). A Plugin can also be taken out while the app runs (`PluginRegistry.remove`): it is deactivated and its Commands, keys, menu items and settings go with it, including those it added in `activate`. A manifest with a problem, or one that takes an id another Plugin has, is refused with a message, and the rest of the app starts. A Plugin is activated the first time one of these happens: an Area shows one of its Editor types (the Area says "Loading…" meanwhile), one of its Commands runs (a stand-in loads the Plugin, then runs the real Command with the same arguments, so the Undo step has the right call), or a Document of one of its kinds is open. If its code fails to load or `activate` throws, the Plugin is marked failed, the user is told, and its Areas become failed editors whose **Reload editor** tries again. Code that does not match the manifest (an undeclared Editor type, a declared Command never registered) is reported.
+
+**Installed and linked Plugins** (milestone 5, [ADR-0007](adr/0007-installed-plugins.md), `packages/shell/src/plugins.ts`):
+- A Plugin from outside the app is a folder with `plugin.json` and its code, **one ES module with no imports** (bundle a larger one into a file). Its text is imported from a `blob:` URL. See `examples/sticky-note`.
+- **Edit › Preferences › Plugins** lists every Plugin with a switch, its version, where it comes from and whether it is loaded. **Install Plugin…** copies a picked folder into the **Plugins folder** (`plugins` in the app-data folder in the desktop app, where a folder can also be dropped by hand; the site's private storage in the browser). **Link Plugin Folder…** runs one from where it is and loads it again whenever its files change, keeping each editor's state; the browser asks for access to a linked folder again after a restart (**Allow Access**). Installed Plugins can be removed and linked ones unlinked; the host app's own can only be turned off, and the one that shows Preferences (Properties) not even that.
+- Turning a Plugin off closes its editors with their state kept, and their Areas show the Placeholder ("…which is turned off"); its Documents stay open, and Save leaves them out until it is back. Which Plugins are off and the linked folders are kept in `plugins.json`. Commands: `plugins.install`, `plugins.link`, `plugins.enable` (`id`, `on`), `plugins.remove`, `plugins.reload`, `plugins.reconnect`. None is an Undo step.
+- The host app gives the Plugins folder as `ShellOptions.pluginStore` (`PluginStore`: `list`, `read`, `write`, `remove`); `null` means none.
 
 **Error isolation:** each editor mounts inside an error boundary. If an editor throws, it becomes a *failed editor*: its area shows the error with "Reload editor" and "Show details", and the app keeps running.
 
 ### 6.4 Trust & sandboxing
 - **v1:** plugins run in the main webview, with no separate sandbox, so they must be trusted (the same model as Blender add-ons or Obsidian plugins).
-  Native access is still limited to the host API, which uses Tauri capabilities and checks each plugin's declared `permissions`.
+  Native access is still limited to the host API, which uses Tauri capabilities and checks each plugin's declared `permissions`. **Built:** `files` is the one permission; without it `ctx.files` says it is unavailable and refuses every call, and an unknown permission makes the manifest invalid. Installing or linking a Plugin shows what it asks for and says it runs with the app's access. The desktop CSP allows `blob:` scripts for installed Plugins' code and nothing more.
 - **Later:** the host API is **async and message-shaped from day one**, with serializable arguments.
   Untrusted plugins can then move into iframes or Web Workers without changing the API.
 
@@ -259,12 +272,14 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 ### 7.1 Command system
 - A registry of `{ id, title, module, run(ctx, args), when?: ContextExpr }`. The host fills in `module`: the Editor type that registered the Command, "Shell" or "App". Several Commands can share an id (two Areas with the same Editor); the newest one runs, and removing it brings the earlier one back.
 - **A Command that changes something takes everything in its arguments** (which Document, which Items), as plain data. One that works on the Selection or the focused Area looks that up, then runs itself or another Command with full arguments. The step keeps the inner call, so it says everything and can run again.
-- Menus, buttons, keymaps and a **command search** (like Blender's F3) all invoke commands by id.
+- Menus, buttons, keymaps and **Command search** all invoke commands by id.
+- **Command search** (built): F3 or Edit › Command Search… opens a box at the top of the window, like Blender's F3 Menu Search. Its items are every menu's items, so it never offers a Command that needs arguments it cannot give: the Top bar menus (shown as `Edit › Undo`) and the `search` menu, where Plugins put Commands that find their own Document or Selection (Data: Sort, Add Shape, Outliner: Refresh) and the shell puts Theme: Dark and Theme: Light. Every word typed must appear in the name, the menu or the Command's id; names that start with it come first, then the ones run recently. What cannot run now is dim and last. Up, Down and Enter, or a click, run one; Esc closes.
+- **Keymap** (built): bindings come from the app, the host app's options and Plugin manifests (`contributes.keymap`) or code. The user's changes are a layer on top (`Keymap.setUser`, saved in `keymap.json`): one names a binding by its Command, arguments and the chord it came with, and moves it to another chord or turns it off; one without a chord it came with adds a binding of the user's own. So a change outlives the Plugin being turned off and on, and each can be reset alone. Preferences › Keymap lists every binding and every Command search item without a key; click one and press the new chord (Backspace takes it off, Esc keeps it). A row says what it was and what else uses the same chord. Commands `keymap.set`, `keymap.reset` and `keymap.resetAll`; not Undo steps. Menus, Command search and tooltips show the chord in effect.
 - `when` clauses such as `editor == text && area.focused` drive context-aware enabling and keymaps.
 
 ### 7.2 Undo
 - A global undo stack of **Undo steps** (`{ label, doc?, call?, undo, redo }`). Layout changes and data changes both push steps. The last 200 are kept (the **Undo Steps** Preference).
-- The **Undo History** editor (`plugins/undo-history`) lists every step with where it came from. Picking one goes there (`goTo`), undoing or redoing everything in between, in every Document and the layout.
+- The **Undo History** editor (`plugins/undo-history`) lists every step with where it came from; in a wide Area (§5.2) the steps run in one row, with each call in its tooltip. Picking one goes there (`goTo`), undoing or redoing everything in between, in every Document and the layout.
 - Like Blender's Info editor, it shows under each step the **Command call** that made it: `dataviz.op({ doc: 'doc1', target: 'scores', op: 'append', args: { value: 42 } })`, and the module it is from. A call can be selected, copied as Plugin code (`ctx.commands.run('…', { … });`) and run again. The header's **Calls** button hides them. Unlike Blender's, it lists only changes, not reports and messages. A change made with `ctx.data.change` outside a Command has no call, and the list says so.
 - The registry knows the running call and the Undo stack asks for it when a step is pushed, so no editor does anything extra.
 - Layout undo is cheap because layouts are immutable snapshots. Editors push their own data transactions through `DataService`.
@@ -272,14 +287,17 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 ### 7.3 Settings & persistence
 - A layered settings store with two layers: defaults from manifests, then the user's **Preferences**. Preferences are the same in every Workspace.
 - There is **no per-workspace settings layer**. Anything that varies by Workspace or by Area is **Editor state** (saved with each Area) or Workspace data (its name and Layout). If a real per-workspace preference turns up later, it becomes an explicit, named Workspace property, not a general override layer. This keeps one rule per kind of setting ([GENERALITY-REVIEW.md](GENERALITY-REVIEW.md) item 9).
-- **Built:** `Settings` in packages/core, `ctx.settings`, and **Edit › Preferences…**, which opens the Properties editor in a window of its own with its target set to Preferences: one Panel per Plugin, a Field per setting, drawn by the same renderer as every other Field. The app's own settings are **Reduced Motion** (Same as system, On, Off) and **Undo Steps**; the Outliner adds **Hidden Files**. Changing a Preference is not an Undo step. Only values that differ from the default are saved, and values for settings no installed Plugin declares are kept.
+- **Built:** `Settings` in packages/core, `ctx.settings`, and **Edit › Preferences…**, which opens the Properties editor in a window of its own with its target set to Preferences: one Panel per Plugin, a Field per setting, drawn by the same renderer as every other Field. The app's own settings are **Reduced Motion** (Same as system, On, Off), **Undo Steps**, **Tooltips**, **Tooltip Delay**, **Command Tooltips** and, in the desktop app, **Resolution Scale** (§7.4); the Outliner adds **Hidden Files**. The host adds its own Panels after the App one: **Theme**, **Theme Colours** and **Keymap** (folded at first), then **Plugins**. Changing a Preference is not an Undo step. Only values that differ from the default are saved, and values for settings no installed Plugin declares are kept.
 - Storage is JSON files behind a two-method adapter, `ShellStorage { read(name), write(name, text) }` (`ShellOptions.storage`), so the shell knows nothing of Tauri. **Built:** the browser keeps each file under a `chimerikal/<name>` key in local storage; the desktop app keeps them in its app-data folder (`%APPDATA%\dev.chimerikal.desktop` on Windows) through two Rust commands, `store_read` and `store_write` (`apps/desktop/src-tauri/src/lib.rs`). They accept only the app's own file names and write to a temporary file that is then renamed over the old one, so a crash never leaves half a file.
-- Files: `userprefs.json` (Preferences), `session.json` (the last session, §8), `startup.json` (the Default workspaces, §8). Later: `plugins.json` (which plugins are enabled). The user's Documents are not here: they are files in the Project folder (§8.1).
+- Files: `userprefs.json` (Preferences), `theme.json` (the theme and the user's colours, §7.4), `keymap.json` (the user's key changes, §7.1), `session.json` (the last session, §8), `startup.json` (the Default workspaces, §8), `plugins.json` (Plugins turned off and linked folders, §6.3). Theme and keys are files of their own because their values are sets, not the flat values a setting holds. Load Factory Settings resets all three, as one Undo step. The user's Documents are not here: they are files in the Project folder (§8.1).
 - Every persisted file has a **schema version** and a **migration** chain from day one (Preferences: `{ version: 1, values }`, read by `migratePrefs`).
 
-### 7.4 Theming (groundwork only in v1)
-- All shell styling uses **CSS custom properties** (design tokens), for example `--area-bg`, `--header-height` and `--edge-hover`.
-- Plugins are told to use the tokens. A theme is then just a JSON file of token values, and a later theme editor only has to edit those values.
+### 7.4 Theming (built, milestone 6)
+- Everything the shell and the built-in editors draw takes its colours from **Theme tokens**, CSS custom properties: surfaces (`--app-bg`, `--area-bg`, `--header-bg`, `--region-bg`, `--panel-bg`, `--menu-bg`, `--tip-bg`), controls (`--field-bg`, `--field-border`, `--button-bg`, `--button-hover`, `--hover-bg`, `--chip-bg`), lines (`--border`, `--line`, `--tip-border`), text (`--text`, `--text-dim`, `--text-faint`, `--on-accent`), `--accent`, `--danger`, `--warn`, `--ok` and `--shadow`. `--accent-soft` is made from `--accent`. The list is `TOKENS` in `packages/shell/src/theme.ts`; Plugins use the same names.
+- **A theme is token values**: the app has **Dark** (the values in shell.css, so the app looks right before it starts) and **Light**, and each says whether native controls are dark or light (`color-scheme`). Preferences › Theme picks one; Theme Colours shows a field for every token, and a changed colour is kept on top of the theme, with Reset beside it. Picking a theme puts back all its colours. The state is `{ base, tokens }`, saved in `theme.json`.
+- **Theme files** (`.theme.json`, `{ format: "chimerikal.theme", version, name, base, tokens }`): Export writes every colour, so a file looks the same wherever it goes; Import keeps only the colours that differ from its base. Only known tokens with colour values are read, so a file cannot reach anything else. Commands `theme.set`, `theme.color`, `theme.reset`, `theme.import`, `theme.export`; not Undo steps. The theme goes on every window's document, including ones opened later.
+- **Colours that mean something** (the Data Visualizer's colour for each kind of collection, the Outliner's file types) are the editor's own, not tokens. Their text uses CSS `light-dark()`, so a light theme gets a darker shade of the same hue with no second palette. The Shapes canvas shows the Scene Document's own background colour, which is data, not theme.
+- **Resolution Scale** (the UI scale): a Preference in the desktop app, 0.5× to 2×, which zooms every window's webview (`set_zoom` in `lib.rs`, given to the shell as `ShellOptions.zoom`), as the browser's own zoom does. Scaling with CSS instead would leave pointer positions and element sizes in different units, and every editor that measures the pointer (dividers, menus, drags in Shapes and the Data Visualizer) would be wrong. In a browser, its own zoom (Ctrl + plus or minus) does the same, so the Preference is not shown there.
 
 ### 7.5 Notify
 - `notify(message, { kind: 'info' | 'error', areaId? })` shows a **Notification**: a short message that fades out after about 3 s. Editors never draw their own.
@@ -305,6 +323,14 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - An editor hosted inside another uses its host's player, so only one Step-through runs per Area.
 - Prototype: [`prototypes/shared/steps.js`](../prototypes/shared/steps.js) (insertion, selection and bubble sort; linear and binary search; breadth-first and depth-first traversal; Replay), used by the Data Visualizer's one **Step through** panel, which lists what the Representation on screen offers for the Selection (sorts and searches in Cards, traversals in the Graph).
 
+### 7.8 Tooltips (built, API 0.10.3)
+- The shell draws **every** tooltip, in the theme's tokens (`--tip-bg`, `--tip-border`, `--text`, `--field-bg` …), in the window the pointer is in. A plain `title` attribute is one too: it is taken off its element while hovered, so the browser's own tooltip never shows, and put back after, so the element keeps its accessible name. Editors need no code for plain tooltips.
+- **Rich tooltips:** `ctx.tooltips.set(el, tip)`, where `tip` is text, a `Tooltip`, or a function called each time it is about to show. A `Tooltip` has a bold `title`, `text`, a `shortcut` (or a `command`, whose shortcut comes from the keymap), `code`, and `media`: an `image` URL (PNG, WebP, SVG, or an animated GIF), inline `svg` markup (a diagram that uses the tokens, so it follows the theme; scripts and event attributes are removed) or `draw(el, { still })` for anything an editor draws itself.
+- **Behaviour, as in Blender:** it shows after the Tooltip Delay (Preferences, 500 ms); moving on to the next control within 0.4 s shows its tooltip at once. Pressing a key or button, or the wheel, closes it until the pointer leaves. It sits centred under its element, above it when there is no room, and near the pointer for large elements (a list, a canvas).
+- **Preferences:** Tooltips (on/off), Tooltip Delay, and Command Tooltips, which adds the Command's id (Blender's Python Tooltips).
+- **Reduced Motion:** an animated image or SVG shows its first frame, so its first frame should be the one that explains; `draw` gets `still: true`.
+- Uses so far: the Area corner (an animated diagram of a split), Shapes' Add (a GIF) and Delete, and the Undo History's steps (where each came from, and the call in a wide Area).
+
 ---
 
 ## 8. Workspaces (v1 feature)
@@ -321,10 +347,11 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - The **Project** is the folder the app has open: **File › Open Folder…** (Ctrl+O). Every file in it whose name ends with a Document kind's `extension` (declared in the manifest, §6.1) opens as a Document named after the file; hidden folders and `node_modules` are skipped. The other files are left alone. Opening another folder closes the open Documents, asking first if any are unsaved, and clears Undo.
 - **File › Save** (Ctrl+S) writes each Document changed since it was opened or saved, as `{ format: "chimerikal.document", version, kind, data }` JSON. A new Document goes in the top folder; a renamed one moves to its new name in the same folder; a name already taken gets `.001`. The app never writes over a file it did not open. With no Project open, Save asks for a folder (**Save As…**, Ctrl+Shift+S, which writes every Document there).
 - Undoing back to the saved state counts as saved. The Top bar shows the Project's name with a dot while anything is unsaved, and so does the window title.
-- The **Outliner** shows the Project's folder (one per app, as in VS Code): Document files are marked, with a dot while unsaved, clicking one makes its Document active, and Documents not saved yet are listed above the files.
+- The **Outliner** has two Display modes. **Documents** (the default) lists every open Document, with a dot while unsaved, and its Items under it: clicking one selects it everywhere, double-click or F2 renames a Document, Delete deletes it, and the right-click menu and the header's + make new ones. **Files** shows the Project's folder (one per app, as in VS Code): Document files are marked, clicking one makes its Document active, and Documents not saved yet are listed above the files.
+- Deleting a Document whose file is in the Project removes that file at the next Save (until then Undo brings both back). The session remembers files still to remove.
 - The session keeps which folder is open, where each Document is saved and which are unsaved, so a restart brings back unsaved changes (the crash recovery of SUITE.md §3.3).
 - `ctx.project` (`ProjectService`) gives Plugins the same: `folder`, `pathOf`, `docAt`, `unsaved`, `open`, `save`, `onChange`. Code: `packages/shell/src/project.ts`.
-- Not yet: Close Folder; deleting a Document's file; reading files changed outside the app again while it runs; images as files of their own.
+- Not yet: Close Folder; making, renaming and deleting files and folders in Files mode; reading files changed outside the app again while it runs; images as files of their own.
 
 ### 8.2 Workspaces as built
 
@@ -333,18 +360,19 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - **Undo:** adding, renaming, deleting and moving a Workspace are Undo steps; switching is not (as in Blender). A layout change belongs to its Workspace: undoing it changes that Workspace even while another one is shown.
 - **The session** (`session.json`, version 1) holds the Workspaces, the windows (which Workspace each main window shows, each child window's Layout, its status bar and screen position), the Documents with their Selections and the active one, and which Plugin each saved Editor type came from, so a Placeholder can name a missing Plugin. It is saved shortly after each change, every 3 seconds when editor state has changed, when the page is hidden, and before the desktop window closes. Undo history is not saved. A Document kind marked `"transient": true` in its manifest (the Outliner's Folder) mirrors something outside the app and is read again from there, so it is not saved.
 - **Restoring:** each file is checked and migrated as it is read. A Workspace whose Layout does not validate is left out with a message, and the rest is restored. The other windows reopen at their old place; a browser blocks pop-ups nobody clicked for, so there the Workspaces stay in the tabs and a message says so.
-- **File menu:** Import Workspace…, Export Workspace… (`*.workspace.json`, `{ format: "chimerikal.workspace", version, workspace: { name, layout } }`, through the system's file dialogs), Save as Default Workspaces (`startup.json`), Load Default Workspaces, and Load Factory Settings, which brings back the host app's Workspaces and the default Preferences. Both loads are one Undo step and close the other windows.
+- **File menu:** Import Workspace…, Export Workspace… (`*.workspace.json`, `{ format: "chimerikal.workspace", version, workspace: { name, layout } }`, through the system's file dialogs: the browser's, or in the desktop app its own through Rust, `ShellOptions.textFiles`), Save as Default Workspaces (`startup.json`), Load Default Workspaces, and Load Factory Settings, which brings back the host app's Workspaces and the default Preferences. Both loads are one Undo step and close the other windows.
 - **The host app** gives its factory Workspaces (`ShellOptions.workspaces`, also the + button's templates) and may name one to start on (`start`; the reference app's `?layout=shapes`). A first session starts from the user's Default workspaces, else the factory ones. `?fresh` starts from them without reading the last session.
 
 ---
 
 ## 9. Cross-platform notes
 
-- **Windows first:** WebView2, with installers built by `tauri build` (MSI or NSIS). Check behaviour at high DPI and with display scaling above 100%.
-- **macOS:** WKWebView. Expect differences in cmd/ctrl keys, the menu bar and trackpad gestures. The keymap layer maps `Mod` to Ctrl or Cmd.
+- **Windows first:** WebView2, with an NSIS installer built by `tauri build`. Check behaviour at high DPI and with display scaling above 100%.
+- **macOS:** WKWebView. The keymap maps `Mod` to Cmd, and menus, tooltips and the Keymap show chords the Mac's way (`⇧⌘Z`, `chordLabel`). Not yet looked at: the Mac's own menu bar and trackpad gestures.
 - **Linux:** WebKitGTK is the slowest and most inconsistent of the three. Test canvas and WebGL performance early.
-- CI runs on all three operating systems from Phase 5 onward, using GitHub Actions with Tauri's action.
-- **Multiple windows** (built): the first window holds the app. Every other window is a pop-up it opens and draws into, so all windows share one JS context: one DataStore, Undo history, Command registry, Properties and menu list, with no syncing. Each window has its own Layout, editors, keys and menus. A layout Command names its window (`window: 'w2'`) once more than one is open. Styles are copied into each new window, including those Plugins add later. In the desktop app, `tauri.conf.json` lets the first window open `about:blank` windows (`onNewWindow`); the first window opens all of them. Limits: closing the first window closes the rest; a browser may block a pop-up asked for from a pop-up unless pop-ups are allowed for the site; an editor must take frames, resize observers and `devicePixelRatio` from the window its element is in (`el.ownerDocument.defaultView`), not the global `window`: a covered or minimized window gets no frames, so the global ones stall in every other window (the shell and the Canvas Demo do this).
+- **Nothing depends on Chromium in the desktop app:** folders and file dialogs go through Rust (§7.3 `files`), Resolution Scale through the host's zoom, and child windows are closed from Rust (`window_destroy`), since a pop-up closed from the page only goes out of sight in WebView2.
+- **Builds:** `.github/workflows/desktop.yml` builds Windows (NSIS), macOS (app and dmg) and Linux (deb and AppImage) on GitHub Actions, run by hand or by pushing a `v*` tag, and keeps each as a download. The builds are not signed.
+- **Multiple windows** (built): the first window holds the app. Every other window is a pop-up it opens and draws into, so all windows share one JS context: one DataStore, Undo history, Command registry, Properties and menu list, with no syncing. Each window has its own Layout, editors, keys and menus. A layout Command names its window (`window: 'w2'`) once more than one is open. Styles are copied into each new window, including those Plugins add later. In the desktop app, `tauri.conf.json` lets the first window open `about:blank` windows (`onNewWindow`); the first window opens all of them. **Duplicate Area into New Window** (View menu, or Shift+drag from an Area's corner, as in Blender) opens a child window with a copy of that Area, over where the Area is. Limits: closing the first window closes the rest; a browser may block a pop-up asked for from a pop-up unless pop-ups are allowed for the site; an editor must take frames, resize observers and `devicePixelRatio` from the window its element is in (`el.ownerDocument.defaultView`), not the global `window`: a covered or minimized window gets no frames, so the global ones stall in every other window (the shell and the Canvas Demo do this).
 
 ---
 
@@ -357,17 +385,17 @@ universal-editor-suite/
 │   ├── core/            # commands, settings, undo, persistence, data, notify, motion kit
 │   ├── plugin-api/      # public, versioned TS types (published to npm for plugin authors)
 │   ├── shell/           # SolidJS rendering of areas, gestures, top bar, menus
-│   └── platform-tauri/  # PlatformAdapter implementation for Tauri
+│   └── platform-tauri/  # planned: PlatformAdapter implementation for Tauri
 ├── apps/
 │   └── desktop/         # reference host app (Vite + Tauri; src-tauri/ Rust)
 ├── plugins/             # built-in editors, written against plugin-api only
 │   ├── data-visualizer/ # built (DV2): animated collections editor (docs/DATA-VISUALIZER.md)
-│   ├── text-editor/
 │   ├── properties/      # built: the Properties editor (target menu, pin)
 │   ├── undo-history/    # built: every Undo step in the app and the call that made it; pick one to go there
-│   ├── outliner/        # built: Display modes; Files shows a Folder like VS Code's explorer
-│   ├── canvas-demo/     # WebGL/canvas performance canary
-│   └── demo-editors/    # built now: Text, Canvas Demo, Info and Crash Test, for exercising the shell
+│   ├── outliner/        # built: Display modes; Documents lists Documents and Items, Files shows a Folder like VS Code's explorer
+│   ├── demo-editors/    # built now: Shapes, Text, Canvas Demo, Info and Crash Test, for exercising the shell
+│   └── example-documents/ # example Documents as templates (project/ holds them as Document files); development builds only
+├── examples/            # Plugins written outside the workspaces: sticky-note (one JS file, no build step)
 ├── prototypes/          # throwaway prototypes that answer design questions (shared/ = motion kit, Notify, Step-through engine)
 └── docs/
 ```
@@ -379,13 +407,13 @@ Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and su
 
 | Phase | Deliverable | Done when |
 |---|---|---|
-| **0. Scaffold** | pnpm monorepo, Vite, Tauri 2 window on Windows, lint, typecheck, Vitest, CI | An empty window opens from `pnpm dev`, and CI is green. |
+| **0. Scaffold** | npm-workspaces monorepo, Vite, Tauri 2 window on Windows, lint, typecheck, Vitest, CI | An empty window opens from `npm run dev`, and CI is green. |
 | **1. Layout core** | Data model, split, join, moveEdge, swap, maximize, resize resolver, validate, serialize | Property tests pass over thousands of random operation sequences. |
 | **2. Shell** | Areas drawn on screen, edge drag, corner split and join gestures with previews, edge context menu, editor-type dropdown with placeholder editors | Every layout operation can be done with the mouse, and the result matches Blender's feel. |
 | **3. Editor API v0** | Plugin manifest, registry, editor lifecycle, per-area state and `editorHistory`, command registry, error boundaries, 2–3 built-in editors as plugins | Built-in editors use only `plugin-api`. One crashing editor does not take down the app. |
 | **4. Workspaces** ✓ | Workspace tabs, persistence with migrations, startup and default files, import/export, missing-plugin placeholders | Closing and reopening the app restores everything exactly. |
-| **5. External plugins** | Plugin folder discovery, enable/disable UI, permissions, dev-mode hot reload, `plugin-api` published | A plugin written outside the repo installs and runs. |
-| **6. Customization II** | Theme tokens and theme files, keymap editor, UI scale, command search | Users can restyle the app and rebind keys without editing code. |
+| **5. External plugins** ✓ | Plugin folder discovery, enable/disable UI, permissions, dev-mode hot reload, `plugin-api` published | A plugin written outside the repo installs and runs. |
+| **6. Customization II** ✓ | Theme tokens and theme files, keymap editor, UI scale, command search | Users can restyle the app and rebind keys without editing code. |
 | **7. Platforms & windows** | macOS and Linux builds, drag an area into a new window | The app runs on all three operating systems, and multiple windows share state. |
 
 **Progress (2026-12-15):**
@@ -394,6 +422,9 @@ Embedding apps depend on `layout-core`, `core`, `shell` and `plugin-api`, and su
 - **2. Shell:** done in the browser. Edge drag with live preview (Ctrl snaps to 5%), corner split and join with overlays, the edge context menu (interactive Vertical/Horizontal Split, Join keeping either side, Swap), the Editor-type menu with Remembered state, Maximize (button and Ctrl+Space), layout Undo/Redo, Notifications in the Area or Status bar, failed editors with Reload, Placeholders for missing editor types. Everything runs through Commands and the Keymap in `packages/core`.
 - **3. Editor API v0:** done. Documents with a shared Selection (`ctx.data`), Document kinds, the property renderer (`ctx.properties`), editor menus (`ctx.menu`), and the **Properties** editor (`plugins/properties`). The demo **Shapes** editor shows a Scene Document whose shapes can be selected, dragged, added and deleted. The **Data Visualizer** is a plugin (DV2): its data is a Document, its Operations are Undo steps, and its selected Item shows in Properties. The **Undo History** editor (`plugins/undo-history`, over `ctx.history`) lists every Undo step with its Command call. The **Outliner** (`plugins/outliner`) shows an opened Folder, in its Files Display mode, over Properties as in Blender. The **Top bar menus** and **New Window / New Main Window** are built (§5.1, §9). **Plugin manifests**, the **Plugin registry** with activation on first use, and **Preferences** are built (§6.1, §6.3, §7.3): every built-in editor is a Plugin with a `plugin.json`, and the Shapes layout loads only the two Plugins it shows. Moved on: the Motion kit as a shared service waits for a second animating editor (§7.6).
 - **Projects** (§8.1, ADR-0006): File › Open Folder… opens a folder as the Project, Save writes each changed Document as a JSON file in it, and the Outliner shows and marks them. Checked in the browser and the desktop app.
+- **5. External plugins:** done ([ADR-0007](adr/0007-installed-plugins.md), §6.3, §6.4). The Sticky Note example (`examples/sticky-note`) installs and runs in the browser and in the desktop app, from Install Plugin… or dropped into the desktop app's Plugins folder by hand; linked, it reloads within a second of saving its code, keeping the note's text. Plugins can be turned off and on while the app runs, and `files` is a real permission. `@chimerikal/plugin-api` 0.10.3 builds a types package (`npm pack -w @chimerikal/plugin-api`); it stays `private` until a licence is chosen (§12, question 4), so it is not on npm yet.
+- **6. Customization II:** done (§7.1, §7.4). Command search (F3), Dark and Light themes with every colour editable in Preferences, theme files, the Keymap editor, and Resolution Scale in the desktop app. Checked in the browser. Resolution Scale's Rust side compiles but has not yet been tried in the desktop app.
+- **7. Platforms & windows:** built, not yet run on macOS or Linux. Duplicate Area into New Window (View menu and Shift+drag from a corner); folders, file dialogs and closing windows through Rust, so the desktop app no longer needs Chromium's File System Access API; Mac-style chords; and the Desktop workflow that builds all three. Checked in the desktop app on Windows: the system folder dialog opened a Project, the new window opened over its Area and closed for good, and Resolution Scale zoomed every window with menus in place. Still to do: run the workflow, and try the builds on a Mac and on Linux (window opening, `light-dark()` and `color-mix()` need WebKitGTK 2.44 or later).
 - **4. Workspaces:** done (§8). Closing and reopening restores the Workspaces, each Area's editor and state, the Documents and Selections, the windows and the status bar; checked in the browser and in the desktop app, where the session lives in the app-data folder. Not restored: Undo history, opened Folders (the browser gives no lasting access to them without asking again), and in the browser, other windows.
 
 The **Data Visualizer** editor runs as a separate track (DV1–DV6) alongside phases 3–5. See [DATA-VISUALIZER.md](DATA-VISUALIZER.md).
@@ -409,4 +440,5 @@ Phases 1 and 2 carry the most risk, so a throwaway prototype of the corner split
 2. **Plugin backends:** will plugins need native code, such as file processing or hardware access?
    If yes, choose between Rust plugins loaded as dynamic libraries, which are fast but fragile across ABI versions, and **sidecar processes** that talk over IPC, which are safer and can be written in any language.
 3. **Distribution of third-party plugins:** a manual folder drop for v1, or a plugin registry later?
+   v1 (built): Install Plugin… from a folder, or a folder dropped into the Plugins folder (ADR-0007). A registry later.
 4. **Licensing** of the core library if others will embed it, for example MIT or Apache-2.0.

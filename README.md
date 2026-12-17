@@ -18,19 +18,31 @@ published from `main` by GitHub Pages.
 Built:
 
 - The layout engine and shell: Areas, splitting, joining, resizing, Maximize,
-  the Editor-type menu, Command search, the Keymap and Notifications.
+  the Editor-type menu, the Keymap and Notifications.
+- **Customization**: Command search (F3), Dark and Light themes with every colour
+  editable in Preferences and theme files, a Keymap editor, and Resolution Scale
+  in the desktop app.
 - Documents with a shared Selection, and one Undo history for every Document and
   the layout.
 - **Projects**: File › Open Folder… opens a folder on disk as the project, and
   Save (Ctrl+S) writes each Document as a JSON file in it, keeping your folders.
   The **Outliner** shows the folder like VS Code's explorer and marks unsaved
-  Documents (in Chrome, Edge, or the desktop app on Windows).
+  Documents (in Chrome, Edge, or the desktop app on any system).
 - The **Properties** editor and the **Undo History** editor.
-- File, Edit, View, Window and Help menus, and Blender's **New Window** and
-  **New Main Window**: every window shows the same data and shares one Undo history. The Undo History
+- File, Edit, View, Window and Help menus, and Blender's **New Window**,
+  **New Main Window** and **Duplicate Area into New Window** (or Shift+drag an Area's corner): every window shows the same data and shares one Undo history. The Undo History
   shows the Command call behind each step, like Blender's Info editor.
 - Plugins with a `plugin.json` manifest: each one's code is loaded only when it
   is first needed. **Edit › Preferences…** shows every Plugin's settings.
+- **Plugins** from outside the app: a folder with `plugin.json` and one JavaScript
+  module. Edit › Preferences › Plugins installs one, links one you are writing (it
+  reloads when you save), turns any plugin on or off, and shows what each asks to
+  access. Try `examples/sticky-note`.
+- **Documents** made, duplicated, renamed and deleted from each editor's header
+  (like Blender's data-block selector) or the **Outliner**, which lists every
+  Document and what is in it. Development builds (`npm run dev`) start with
+  example Documents and offer more under New; a release build (`npm run build`)
+  has none.
 - **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,
   delete, import and export them. The app reopens exactly as you left it, and
   you can save your own Default Workspaces or Load Factory Settings.

@@ -89,4 +89,25 @@ describe('DataStore', () => {
     expect(b).not.toBe(id);
     expect(store.documents().map(d => d.id)).toEqual([id, b]);
   });
+
+  it('creates and deletes Documents as Undo steps, bringing back id, data and Selection', () => {
+    const { undo, store, id } = setup();
+    const n = store.create({ kind: 'scene', name: 'Two' }, { shapes: [] });
+    expect(undo.labels.done).toEqual(['New Document']);
+    undo.undo();
+    expect(store.info(n)).toBeUndefined();
+    undo.redo();
+    expect(store.info(n)?.name).toBe('Two');
+    store.select(id, ['s1']);
+    store.setActive(id);
+    store.delete(id);
+    expect(store.info(id)).toBeUndefined();
+    expect(store.active()).toBeUndefined();
+    undo.undo();
+    expect(store.get(id)).toEqual({ shapes: [{ id: 's1', x: 1 }] });
+    expect(store.selection(id).items).toEqual(['s1']);
+    expect(store.active()).toBe(id);
+    undo.redo();
+    expect(store.info(id)).toBeUndefined();
+  });
 });

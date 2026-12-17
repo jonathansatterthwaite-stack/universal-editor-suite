@@ -316,7 +316,7 @@ Properties writes Paths and types in Python, because a Document kind has no Area
 
 | Pair | Why they stay separate |
 |---|---|
-| `plugins/data-visualizer` vs `prototypes/` | The prototypes stay frozen: mockups 12–20 are rendered from them. The plugin is the live code. Fixes go to the plugin only. |
+| `plugins/data-visualizer` vs `prototypes/` | The prototypes stay frozen: mockups 12–21 are rendered from them. The plugin is the live code. Fixes go to the plugin only. |
 | The plugin's motion kit and Step-through engine vs the framework's | They are still files inside the plugin because `ctx.motion` and the Step-through service (PLAN §7.6–7.7) don't exist yet. When they do, these files move there and the Shapes editor can use them too. |
 | `dataviz.*` Commands vs the Toolbar and panel buttons | Not separate: the Commands run the same Operations on the Selection. They are registered while a Data Visualizer Area is focused, because two Areas can be open and the focused one is meant. (Changed by item 38: registered while one is open; they run in the one focused last.) |
 
@@ -358,7 +358,7 @@ Fields describe the data: any Editor can show them, a pin can hold them, and an 
 |---|---|
 | Area header | Area chrome (Editor-type menu, Maximize, the Editor's menus), not a second view. |
 | Toolbar | Its Tools are modes of the Main region (Select, Insert, Delete), so it is part of the one view, not details about it. |
-| Mockups 01 and 12–20 | They draw Sidebars. They are design records from before this rule and are not redrawn; the docs and the code are the reference. |
+| Mockups 01 and 12–20 | They draw Sidebars. They are design records from before this rule and are not redrawn; the docs and the code are the reference. (2026-12-16: 01 and 12 are now redrawn without one; 14, 15, 17, 19 and 20 are marked in DESIGN.md as drawn in the prototype's layout.) |
 
 **Also fixed:** the shell's button reset (`.ck-app button`) outranked editors' own button classes, so the Data Visualizer's Operation buttons drew as plain text. It is now `:where(.ck-app) button`, which any editor class beats.
 
@@ -561,3 +561,237 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 | Save As… vs Export Workspace… | One writes the Documents to a folder, the other one Layout to a file. Different data, different readers. |
 | The Project name in the Top bar vs the Outliner's title | The Top bar's is in every main window and saves on click; the Outliner's names the tree it shows. |
 
+---
+
+# Thirteenth review: installed and linked Plugins (2026-12-15)
+
+## 60. Off, remove, replace and reload are one swap — Merge (applied)
+**Found:** turning a Plugin off, uninstalling it, installing a newer version and hot-reloading a linked one each needed to close its editors, take it out of the app and maybe put something back.
+
+**Applied:** one step does all four: close the editors of its types with their state kept, `PluginRegistry.remove` (deactivate it and remove everything it added, including what it registered in `activate`), add the new Plugin if there is one, and open the editors again. Hot reload is this step run when a linked folder's files change.
+
+## 61. One list of Plugins, wherever they come from — Merge (applied)
+**Found:** the host app's own Plugins, installed ones and linked ones could have been three lists with three sets of controls.
+
+**Applied:** one Plugins Panel in Preferences, one row per Plugin with the same switch; where it comes from is a note on the row, and only the actions differ (Remove for installed, Reload and Unlink for linked, none for the app's own).
+
+## 62. A permission is the manifest's list, checked where a service is handed out — Generalize (applied)
+**Found:** `permissions` was in the manifest but read by nothing. A separate permission system (prompts per call, a grants store) would have been a second way to say the same thing.
+
+**Applied:** the manifest's list is the whole system. The user sees it before installing or linking; the host checks it when it builds a Plugin's or an editor's context, so a Plugin without `files` gets a files service that refuses. One name exists now; an unknown one makes the manifest invalid, so a typo cannot silently grant nothing.
+
+## 63. The Plugins list is drawn by the Properties renderer — Merge (applied)
+**Found:** Blender has an Add-ons screen of its own. Here Preferences are already Panels of Fields drawn by the one renderer.
+
+**Applied:** the Plugins Panel is another Panel there. The host's Fields gained a dim `note` and `actions` (buttons), host-only for now: a Plugin's own Panels say what an Editor has to add through Editor panels, which already take any DOM.
+
+## 64. One Placeholder for a missing or turned-off Plugin — Merge (applied)
+**Found:** an Area whose Plugin is turned off needed a message, and the Placeholder for a Plugin that is not installed already keeps the Area's state.
+
+**Applied:** the same Placeholder, which says which of the two it is and, when off, where to turn it on.
+
+## Open (thirteenth review)
+- **One file per Plugin:** a Plugin cannot ship images, fonts, WebAssembly or code-split chunks as files yet. Serving its folder (a custom protocol in the desktop app, a service worker in the browser) would allow them; it waits for a Plugin that needs one.
+- **Host-only Field actions:** if a Plugin's Document kind wants a button among its Fields, `actions` moves into the Plugin API's `Field`.
+
+## Checked and kept (thirteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| Install vs Link | Install copies a finished Plugin into the app's own folder, where it stays as it is; Link runs a folder that is being written, and follows its changes. Different moments in a Plugin's life, and the user chooses which. |
+| `plugins.json` vs Preferences | Preferences are values of the settings Plugins declare. Which Plugins are on decides which settings exist, so it is read before any is declared, and it holds a list, which settings have no type for. |
+| The Plugins folder (`PluginStore`) vs the app's files (`ShellStorage`) | The app's files are a few named JSON files; the Plugins folder is folders of files the user can drop in by hand. Both have a browser and a desktop version. |
+| Linked folders vs the Project folder | Both are folders read through the files service, but a linked folder holds code that runs, and is never written; the Project holds Documents. |
+
+# Fourteenth review: making and deleting Documents, and seeing them (2026-12-15)
+
+## 65. One Document selector for every editor — Merge (applied)
+**Found:** the Data Visualizer had no way to make or delete its Documents, Shapes picked the first Scene it found, and the Text Editor kept its text as editor state. Each would have grown its own picker and its own New and Delete.
+
+**Applied:** one host control, `ctx.data.selector`, as Blender's data-block selector is one template for every editor: menu, name, New, Duplicate, Delete. It also does what every editor needed when its Document is deleted (show the next one of the kind, or an empty state) and when one comes back. The DV header's "Source: Scratch" placeholder is gone.
+
+## 66. New, Duplicate and Delete are Commands, wherever they are run from — Merge (applied)
+**Found:** the selector, the Outliner's menu and keys, and a Plugin's own code all make and delete Documents.
+
+**Applied:** three Commands (`data.new`, `data.duplicate`, `data.delete`, beside `data.rename`), each one Undo step with its call in the Undo History. `DataStore.create` and `delete` are the undoable forms of `add` and `remove`, which stay for what the user did not do.
+
+## 67. A kind lists its Items the way it describes them — Generalize (applied)
+**Found:** the Outliner needed each Document's Items. Properties already reads Items through the kind (`describe`, `itemName`) with a fallback derived from the JSON.
+
+**Applied:** `DocumentKind.items(data)` with the same fallback: a kind without code to name Items gets its data's fields by JSON Pointer, the ids Properties derives Fields for, so a click in the Outliner and Properties agree. A kind that names Items but does not list them shows none rather than wrong ones.
+
+## 68. The Text Editor edits Documents — Generalize (applied)
+**Found:** its text lived in editor state, so it was not in the Outliner, not saved with the Project, and not undoable.
+
+**Applied:** a Text Document kind (`.text.json`); the editor keeps only Wrap. Typing is one Undo step per pause. Old sessions' text becomes a Document the first time.
+
+## 69. Deleting a Document's file is part of Save — Merge (applied)
+**Found:** deleting a Document left its file in the Project, so the next Open brought it back. A separate "delete file now" would bypass Undo.
+
+**Applied:** Save removes the files of Documents deleted since the last Save; until then Undo brings back both. The session keeps that list, and the unsaved dot shows while it is not empty.
+
+## Open (fourteenth review)
+- **Typing in the Text Editor has no Command call:** its steps say "the data was changed directly". A `text.type` Command would only wrap `change`; it waits until running typing again from the Undo History is wanted.
+- **Unlink:** Blender's × leaves the data-block and shows none; here × deletes, which Undo reverts. An editor that shows no Document on purpose waits for a use.
+- **Files mode editing:** making, renaming and deleting files and folders in the Outliner's Files mode.
+
+## Checked and kept (fourteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| Documents mode vs Files mode | Documents shows the data that is open, Items included; Files shows what is on disk, including files that are not Documents. A Document not saved yet is in both. |
+| Document selector vs Outliner | Both make and delete Documents, through the same Commands; the selector is about the one Document an editor shows, the Outliner about all of them. |
+| `data.add` vs `data.new` | `add` is for Documents the user did not make (an editor's first, a Project opening) and is not an Undo step; `new` is the user's, with a unique name and its kind's `create()` data. |
+
+# Fifteenth review: example data as templates (2026-12-15)
+
+## 70. Examples are Documents, not editor code — Generalize (applied)
+**Found:** the Data Visualizer carried its examples in its code with a dropdown that replaced the current Document; Shapes added a sample Scene when it started; the Text Editor started with a paragraph of notes. A release shipped all of it, and each editor had its own way.
+
+**Applied:** **templates**: Documents to start from, which any Plugin contributes for any kind (manifest `templates`, data from code). The examples are one such Plugin, `plugins/example-documents`, whose templates are Document files in `project/` (the same files the Project opens and saves, so they are edited in the app). The host app adds it only to development builds and the Pages demo. The dropdown and `dataviz.load` are gone: picking an example makes a new Document, so it never overwrites one.
+
+## 71. What opens at a fresh start is a template flag — Merge (applied)
+**Found:** each editor made its own first Document when it found none (the DV's example, the sample Scene, Notes), so a fresh start's Documents were decided in three places, all in code a release ships.
+
+**Applied:** `open: true` on a template: the host makes those Documents when there is no saved session, as Blender's startup file opens a scene. Without the Example Documents Plugin (a release), the app starts with none, and each editor shows the selector's empty state.
+
+## 72. One empty state for every editor that shows a Document — Merge (applied)
+**Found:** with no Document of its kind, the Data Visualizer drew its own "New Data" screen; Shapes and Text would have needed the same, plus the templates.
+
+**Applied:** the Document selector draws it into the editor's main element (`empty`): the message, New, and "Or start from" with the kind's templates.
+
+## Open (fifteenth review)
+- **Templates of the user's own:** a user could save a Document as a template (Blender's "Save as Startup File", or an Asset Library). It waits until someone asks; the mechanism takes one more source.
+
+## Checked and kept (fifteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| A template vs a Document kind's `create()` | `create()` is the kind's empty Document, which every kind has; a template is a named starting point that any Plugin may add, and a release may leave out. |
+| `open` templates vs the factory Workspaces | Both are what a fresh start shows, but Workspaces are Layouts the host app passes in, and Documents are data that Plugins own. |
+| `plugins/example-documents` vs `examples/` | `examples/` holds example Plugins written outside the workspaces, to install; `example-documents` is a built-in Plugin holding example data. |
+
+
+# Sixteenth review: layouts that follow an Area's shape (2026-12-16)
+
+## 73. The shape is decided once, by the shell — Generalize (applied)
+**Found:** the request was for the Undo History to become a row when its Area is a low strip. Done inside that editor, each editor would pick its own threshold, so two editors in the same strip would switch at different moments, and each would need its own ResizeObserver in the right window (§9).
+
+**Applied:** the **Area shape** (`wide`, `tall` or `regular`), worked out by the shell with one rule (3:1, under 240 px) and handed to every editor through the `resize` it already had (API 0.10.2), and as `data-shape` on each region element for CSS. The Undo History is the first user: in a wide Area the steps are a row, the call is in each step's tooltip, the Calls button hides, and the arrow keys and the mouse wheel go along the row.
+
+## 74. No new service: the shape rides on `resize` — Merge (applied)
+**Found:** a separate `ctx.area.onShape` would be a second size notification next to `resize`, with its own timing.
+
+**Applied:** `resize` gets `shape`; an editor that only cares about the shape compares it with the last one.
+
+## 75. A narrow Area's header folds, for every editor — Generalize (applied)
+**Found:** in a narrow Area the header's buttons were cut off with no way to reach them: the Outliner's + and filter, Properties' pin, the end of Shapes' header. Blender folds its header menus into one and lets the wheel scroll the header.
+
+**Applied:** the shell watches each header (its size and its contents) and, when the editor's buttons overflow, shows **»**. It opens the header over the Area's top with the editor's buttons on their own full-width rows; Esc or a click elsewhere folds it. The mouse wheel scrolls a folded header sideways. It works for every editor with no API: the buttons are the editor's own elements, laid out again, never moved or copied, so their listeners and state stay. The fold follows the header's own overflow rather than the Area shape, since how much fits depends on the editor's buttons, not on the Area's proportions.
+
+**Not done:** Blender's folding of named menus into one ☰ menu. Editors here put buttons, not menu lists, in the header; that would need a way to declare header menus, which waits for an editor with several.
+
+## Checked and kept (sixteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| Area shape vs the manifest's `minSize` | `minSize` stops an Area getting too small to use; the shape picks among layouts that all work. |
+| Area shape vs CSS container queries | Container queries would let each editor choose its own thresholds, the inconsistency item 73 avoids. An editor can still use them for finer details inside one shape. |
+| Fixed thresholds vs a Preference | One rule keeps editors in step; nobody has asked to change it. It can become a Preference without changing the API. |
+| Header folding vs Area shape | Both change a layout as space runs out, but the shape is the Area's proportions, for the editor's main region; folding is the header running out of room, which depends on each editor's buttons. A tall Area's header may fit; a regular one's may not. |
+
+# Seventeenth review: tooltips (2026-12-16)
+
+## 76. One tooltip for the whole app, plain titles included — Merge (applied)
+**Found:** every control's tooltip was the browser's own `title` popup: not in the theme, no pictures, a fixed delay, and different on each platform. A rich tooltip only for Plugins that ask for one would leave two kinds side by side.
+
+**Applied:** the shell draws all of them (§7.8). A `title` becomes a themed tooltip with no change to any editor; `ctx.tooltips.set` adds the rich parts to the same box. One delay, one placement and one set of Preferences for both.
+
+## 77. Media is three kinds, not one per format — Generalize (applied)
+**Found:** the request named images, diagrams and GIFs. A field for each format (png, gif, video, chart …) would grow without end.
+
+**Applied:** `image` takes any URL the browser shows (a GIF is an image that moves); `svg` is inline markup, which is what lets a diagram use the theme's tokens; `draw` covers everything else (a live canvas, a small chart), so no format waits on the API. Reduced Motion is handled once, for all three.
+
+## Not done (seventeenth review)
+- **Video** (`<video>` loops, smaller than GIFs): `draw` can add one; a `video` kind waits for someone to need it often.
+- **Tooltips in menus:** the shell's own menus show labels and shortcuts only. Menu items with a Command could show its tooltip; it waits until Commands carry a description.
+
+## Checked and kept (seventeenth review)
+
+| Pair | Why they stay |
+|---|---|
+| Tooltip vs Notification | A tooltip says what a control does before it is used; a Notification reports what just happened. |
+| Tooltip vs Status bar hint | The hint is the Area's interaction keys while the pointer is over it; a tooltip is about one control. |
+| `command` in a tooltip vs `shortcut` | `command` looks the shortcut up in the keymap, so it stays right when the user rebinds it; `shortcut` is for keys that are not a Command (a gesture). |
+
+# Eighteenth review: milestone 6, Customization II (2026-12-17)
+
+## 78. Command search is every menu, not a list of its own — Merge (applied)
+**Found:** a Command search over every registered Command would offer Commands that need arguments it cannot give (`data.set`, `shapes.move`), and a flag on each Command saying "searchable" would be a second way to say what menus already say.
+
+**Applied:** Command search lists the items of every menu. Menu items already carry a label and the arguments to run with, and they run as they are. A Command that belongs in no top bar menu goes in the `search` menu, which has no button (`menus.add({ menu: 'search', … })`, manifest `contributes.menus`); the shell puts Theme: Dark and Theme: Light there, as one Command with two sets of arguments.
+
+## 79. The Keymap editor lists what Command search lists — Merge (applied)
+**Found:** a key editor needs to know what can be given a key. A list of its own would drift from Command search.
+
+**Applied:** Preferences › Keymap shows every binding there is, plus every Command search item with no key, under the same names (`Edit › Undo`). Anything the user can find can get a key, and a key always runs something that works without more input.
+
+## 80. A theme, the user's colours and a theme file are one shape — Generalize (applied)
+**Found:** built-in themes, the user's edits and imported files could each have their own format, and every editor had hard-coded greys.
+
+**Applied:** all three are `{ base, tokens }` over one token list (§7.4); a file is the same with every token filled in. The shell and every built-in editor draw with the tokens (the Data Visualizer's 90 greys, the Outliner, Properties, the Undo History, Shapes and the Canvas Demo). Colours that carry meaning (the Data Visualizer's kinds) keep their hues, and `light-dark()` gives each a darker shade on light themes, so there is no second palette per theme.
+
+## 81. Resolution Scale is page zoom — Keep specialized (applied)
+**Found:** scaling with CSS `zoom` on the page draws everything larger but leaves pointer positions in other units, so menus opened in the wrong place and every editor's own pointer maths would need to know the scale.
+
+**Applied:** the host zooms its windows (`ShellOptions.zoom`; the desktop app's webviews), exactly as a browser's own zoom does, so no editor and no API changes. In a browser the Preference is not shown, since its own zoom does the job.
+
+## Not done (eighteenth review)
+- **Themes from Plugins** (`contributes.themes`): a theme file covers sharing for now; a Plugin could carry themes when someone wants to install several at once.
+- **Keymap files** (export and import of key changes) and editing a binding's `when`.
+- **Fonts and sizes** in themes: only colours are tokens a theme sets.
+- A **Field type for a key** that Plugins can use: the key field is the host's own until a Plugin needs one.
+
+## Checked and kept (eighteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| `theme.json` and `keymap.json` vs `userprefs.json` | A Preference is one flat value a Field can show; a theme and key changes are sets. Separate files keep `Settings` simple, and Load Factory Settings resets all three as one step. |
+| Command search vs Top bar menus | The same items: menus are for browsing, search for finding by name. |
+| Command search's `search` menu vs Editor header buttons | Header buttons are an editor's own controls for its Area; the `search` menu makes the same Commands findable from anywhere. |
+| Theme vs Reduced Motion | Both change how everything is drawn, but Reduced Motion is one choice every editor reads; a theme is values the CSS reads, with no code in editors. |
+
+# Nineteenth review: milestone 7, Platforms and windows (2026-12-17)
+
+## 82. The desktop app's folders are the same files service — Generalize (applied)
+**Found:** macOS and Linux webviews have no File System Access API, so the desktop app needed folders of its own. A desktop-only API for Plugins would split every Plugin that opens files in two.
+
+**Applied:** `ShellOptions.files` lets the host app give its own `HostFiles`. The desktop app's (`apps/desktop/src/native.ts`) asks Rust, which opens the system's folder dialog and reads and writes inside the folders picked; the browser keeps the File System Access API. Plugins, the Project and the Outliner see the same `ctx.files` either way. Saving and opening one text file (Workspace and theme files) works the same way, through `ShellOptions.textFiles`.
+
+## 83. Duplicate Area into New Window is New Window with an Area — Merge (applied)
+**Found:** Blender has both New Window and Duplicate Area into New Window (with Shift+drag from a corner). Two ways of opening a child window would be two Commands that drift apart.
+
+**Applied:** `window.new` takes an optional `area`; without one it copies the biggest Area as before. View › Duplicate Area into New Window (`screen.area.window`) and Shift+drag from a corner both run it with the Area, and the window opens over where the Area is.
+
+## 84. One function shows a chord — Generalize (applied)
+**Found:** menus, Command search, tooltips, the Keymap's notes and the key Field each drew chords themselves, so a Mac would have seen `Shift+Meta+Z` in all of them.
+
+**Applied:** `chordLabel(chord, mac)` in core turns a stored chord into what people read on their system (`⇧⌘Z` on a Mac, unchanged elsewhere). Chords are still stored and matched one way.
+
+## 85. Closing a window from Rust is a host hook — Keep specialized (applied)
+**Found:** in WebView2, a pop-up closed from the page only goes out of sight and stays in the taskbar.
+
+**Applied:** `ShellOptions.windows` (`list`, `destroy`) lets a host app close its own windows; the shell finds which window a new pop-up became by what `list` adds. Only the desktop app gives it; a browser closes pop-ups itself. It is not in the Plugin API, since Plugins never open windows.
+
+## Not done (nineteenth review)
+- **Dropping a folder** on the desktop app's window (`adopt`): the browser can, the desktop app says to use Open Folder….
+- **The Mac's own menu bar**, trackpad gestures, signed builds and updates.
+- A **way for a Plugin to open a window** of its own: Plugins ask for Commands, and the shell opens windows.
+
+## Checked and kept (nineteenth review)
+
+| Pair | Why they stay |
+|---|---|
+| `HostFiles` vs `ShellStorage` vs `PluginStore` | Three ways to reach disk, for three owners: the user's folders, by id and with their permission; the app's own files, by name; installed Plugins' folders. Each host app gives all three. |
+| New Window vs New Main Window | A child window shows one Area's copy and closes with its main window; a main window has a Top bar and a Workspace (as in Blender). |
+| `textFiles` vs `files` | One file the user names for each save, against folders that stay open; a theme file needs no lasting access. |

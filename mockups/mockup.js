@@ -59,12 +59,20 @@
     monitor: '<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 13.5h4M8 11v2.5"/>',
     bug: '<rect x="5" y="5" width="6" height="8" rx="3"/><path d="M8 5V3M3 7h2M11 7h2M3 11h2M11 11h2M5.5 3.5L7 5M10.5 3.5L9 5"/>',
     resize: '<path d="M8 1.5v13M5.5 4L8 1.5 10.5 4M5.5 12L8 14.5 10.5 12"/>',
+    history: '<path d="M2.5 8a5.5 5.5 0 105.5-5.5A5.6 5.6 0 004 4.3M3.5 2v2.5H6"/><path d="M8 5v3l2 1.5"/>',
+    undo: '<path d="M5.5 4L2.5 7l3 3"/><path d="M2.5 7h7a4 4 0 010 8H7"/>',
+    redo: '<path d="M10.5 4l3 3-3 3"/><path d="M13.5 7h-7a4 4 0 000 8H9"/>',
+    doc: '<path d="M4 2h5l3 3v9H4z"/><path d="M6 8h4M6 10.5h4"/>',
+    pin: '<path d="M6 2.5h4M7 2.5v4L4.5 9h7L9 6.5v-4M8 9v4.5"/>',
     dataviz: '<rect x="2" y="3" width="4" height="4" rx="1"/><rect x="10" y="3" width="4" height="4" rx="1"/><rect x="6" y="10" width="4" height="4" rx="1"/><path d="M6 5h4M4.5 7.5l2.5 2.5M11.5 7.5L9 10"/>',
   };
   const icon = (n, s = 14, extra = '') => `<svg class="ic ${extra}" viewBox="0 0 16 16" width="${s}" height="${s}">${P[n] || ''}</svg>`;
   window.mockIcon = icon; // lets page-level editor overrides use the same icons
 
   // ---------- Editor types ----------
+  /** The Document selector an editor puts in its header (Blender's data-block selector): browse, name, New, Delete. */
+  const docsel = (name, id = '') => `<span class="docsel"${id ? ` id="${id}"` : ''}><span class="ds-browse">${icon('doc', 12)}${icon('chev', 9)}</span><span class="ds-name">${name}</span><span class="ds-btn">${icon('plus', 11)}</span><span class="ds-btn">${icon('close', 10)}</span></span>`;
+  window.mockDocsel = docsel;
   const NODES = [
     { id: 'src', x: 30, y: 46, w: 160, t: 'Image Source', c: '#e0a050', rows: [['File', 'photo.png'], ['Image', '', 'out']] },
     { id: 'lev', x: 250, y: 20, w: 150, t: 'Levels', c: '#5bc0be', rows: [['Image', '', 'in'], ['Gamma', '1.10'], ['Result', '', 'out']] },
@@ -85,86 +93,80 @@
       <div class="nh">${n.t}</div>${n.rows.map(([l, v, p]) => `<div class="nr"><span>${l}</span><span class="nv">${v}</span>${p ? `<i class="port ${p}"></i>` : ''}</div>`).join('')}</div>`).join('');
     return `<div class="canvas-grid"></div><svg class="wires">${wires}</svg>${nodes}
       <div class="canvas-nav"><div>${icon('plus', 12)}</div><div>${icon('min', 12)}</div><div>${icon('max', 12)}</div></div>
-      <div class="canvas-foot">100% · board.canvas · 5 nodes</div>`;
+      <div class="canvas-foot">100% · board · 5 nodes</div>`;
   }
   const canvasToolbar = () => ['select', 'move', 'sep', 'rect', 'pen', 'textT', 'sep', 'zoom']
     .map((t, i) => t === 'sep' ? '<div class="tool-sep"></div>' : `<div class="tool${i === 0 ? ' active' : ''}">${icon(t, 16)}</div>`).join('');
-  const canvasSidebar = () => `<div class="sb-content">
-      <div class="panel"><div class="panel-h">${icon('chev', 11)}Node</div>
-        <div class="row"><label>Name</label><div class="field">Blur</div></div>
-        <div class="row"><label>Type</label><div class="field">Filter › Blur</div></div></div>
-      <div class="panel"><div class="panel-h">${icon('chev', 11)}Transform</div>
-        <div class="row"><label>X</label><div class="field num">290 px</div></div>
-        <div class="row"><label>Y</label><div class="field num">160 px</div></div>
-        <div class="row"><label>Width</label><div class="field num">150 px</div></div></div>
-      <div class="panel"><div class="panel-h">${icon('chev', 11)}Blur</div>
-        <div class="row"><label>Radius</label><div class="field slider"><i style="width:32%"></i><span>8 px</span></div></div>
-        <div class="row"><label>Quality</label><div class="field">High ${icon('chev', 10)}</div></div></div>
-    </div><div class="sb-tabs"><div class="sbt active">Item</div><div class="sbt">Style</div><div class="sbt">View</div></div>`;
-
   const CODE = [
-    '<span class="c">// plugins/canvas-demo/src/index.ts</span>',
-    '<span class="k">import</span> { defineEditor } <span class="k">from</span> <span class="s">\'@app/plugin-api\'</span>;',
+    '<span class="c">// plugins/node-canvas/src/index.ts</span>',
+    '<span class="k">import type</span> { EditorType } <span class="k">from</span> <span class="s">\'@chimerikal/plugin-api\'</span>;',
     '',
-    '<span class="k">export default</span> <span class="f">defineEditor</span>({',
-    '  id: <span class="s">\'canvas-demo\'</span>,',
-    '  regions: [<span class="s">\'header\'</span>, <span class="s">\'toolbar\'</span>, <span class="s">\'sidebar\'</span>],',
-    '  minSize: { w: <span class="n">240</span>, h: <span class="n">160</span> },',
+    '<span class="k">const</span> canvas: EditorType&lt;{ zoom: <span class="k">number</span> }&gt; = {',
+    '  id: <span class="s">\'canvas\'</span>,',
     '  <span class="f">create</span>(ctx, state) {',
     '    <span class="k">return</span> {',
-    '      <span class="f">mount</span>({ main }) { <span class="f">draw</span>(main, ctx.data); },',
-    '      <span class="f">getState</span>: () => ({ zoom: <span class="n">1</span> }),',
+    '      <span class="f">mount</span>({ header, main }) {',
+    '        ctx.data.<span class="f">selector</span>(header, { kind: <span class="s">\'canvas.board\'</span>, pick: show });',
+    '        <span class="f">draw</span>(main, ctx.data);',
+    '      },',
+    '      <span class="f">getState</span>: () => ({ zoom: state?.zoom ?? <span class="n">1</span> }),',
     '      <span class="f">dispose</span>() {},',
     '    };',
     '  },',
-    '});',
-  ];
-  const textMain = () => `<div class="code"><div class="gutter">${CODE.map((_, i) => i + 1).join('<br>')}</div>
-    <div class="lines">${CODE.map((l, i) => `<div${i === 9 ? ' class="cur"' : ''}>${l || ' '}</div>`).join('')}</div></div>`;
+    '};',
+    '<span class="k">export const</span> editors = [canvas];',
+  ];  const textMain = () => `<div class="code"><div class="gutter">${CODE.map((_, i) => i + 1).join('<br>')}</div>
+    <div class="lines">${CODE.map((l, i) => `<div${i === 8 ? ' class="cur"' : ''}>${l || ' '}</div>`).join('')}</div></div>`;
 
+  // The Outliner's Documents Display mode: every open Document (kind, unsaved dot) and its Items.
   const TREE = [
-    [0, 'chev', 'layers', 'Documents'],
-    [1, 'chev', 'canvas', 'board.canvas'],
-    [2, '', 'node', 'Image Source'],
-    [2, '', 'node', 'Levels'],
-    [2, '', 'node', 'Blur', true],
-    [2, '', 'node', 'Mix'],
-    [2, '', 'node', 'Output'],
-    [1, 'chevr', 'file', 'notes.md'],
-    [1, 'chevr', 'file', 'plugin.json'],
-    [0, 'chevr', 'folder', 'Assets'],
+    [0, 'chev', 'canvas', 'board', 'Canvas', true],
+    [1, '', 'node', 'Image Source'],
+    [1, '', 'node', 'Levels'],
+    [1, '', 'node', 'Blur', '', false, true],
+    [1, '', 'node', 'Mix'],
+    [1, '', 'node', 'Output'],
+    [0, 'chevr', 'doc', 'Plugin sketch', 'Text'],
+    [0, 'chevr', 'dataviz', 'Palette', 'Data'],
   ];
-  const outlinerMain = () => `<div class="tree-filter">${icon('search', 12)}Filter…</div><div class="tree">${TREE.map(([d, tw, ic, name, sel]) =>
-    `<div class="trow${sel ? ' sel' : ''}" style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? icon(tw, 10) : ''}</span><span class="ti">${icon(ic, 13)}</span>${name}<span class="eye">${icon('eye', 13)}</span></div>`).join('')}</div>`;
+  const outlinerMain = () => `<div class="tree">${TREE.map(([d, tw, ic, name, kind, dirty, sel]) =>
+    `<div class="trow${sel ? ' sel' : ''}" style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? icon(tw, 10) : ''}</span><span class="ti">${icon(ic, 13)}</span>${name}${kind ? `<span class="tkind">${kind}</span>` : ''}${dirty ? '<span class="tdirty"></span>' : ''}</div>`).join('')}</div>`;
+  const outlinerLeft = '<span class="hchip mode">Documents' + icon('chev', 9) + '</span>', outlinerRight = '<span class="hbtn">' + icon('plus', 13) + '</span>';
 
-  const propsMain = () => `
-    <div class="panel"><div class="panel-h">${icon('chev', 11)}Document</div>
-      <div class="row"><label>Name</label><div class="field">board.canvas</div></div>
-      <div class="row"><label>Size</label><div class="field">1920 × 1080</div></div></div>
-    <div class="panel"><div class="panel-h">${icon('chev', 11)}Selection</div>
-      <div class="row"><label>Node</label><div class="field">Blur</div></div>
-      <div class="row"><label>Inputs</label><div class="field">1 connected</div></div></div>
-    <div class="panel"><div class="panel-h">${icon('chev', 11)}Appearance</div>
-      <div class="row"><label>Fill</label><div class="field"><span class="swatch" style="background:#6aa5ff"></span>#6AA5FF</div></div>
-      <div class="row"><label>Opacity</label><div class="field slider"><i style="width:100%;border-radius:3px"></i><span>100%</span></div></div></div>`;
+  // Properties: the selected Item's Fields (from its Document kind), then the focused Editor's own panels.
+  const propsMain = () => `<div class="ptitle">Blur<span>board</span></div>
+    <div class="panel"><div class="panel-h">${icon('chev', 11)}Node</div>
+      <div class="row"><label>Name</label><div class="field">Blur</div></div>
+      <div class="row"><label>Type</label><div class="field">Filter › Blur</div></div></div>
+    <div class="panel"><div class="panel-h">${icon('chev', 11)}Transform</div>
+      <div class="row"><label>X</label><div class="field num">290 px</div></div>
+      <div class="row"><label>Y</label><div class="field num">160 px</div></div></div>
+    <div class="panel"><div class="panel-h">${icon('chev', 11)}Blur</div>
+      <div class="row"><label>Radius</label><div class="field slider"><i style="width:32%"></i><span>8 px</span></div></div>
+      <div class="row"><label>Quality</label><div class="field">High ${icon('chev', 10)}</div></div></div>
+    <div class="psec">Canvas</div>
+    <div class="panel"><div class="panel-h">${icon('chev', 11)}View</div>
+      <div class="row"><label>Zoom</label><div class="field num">100%</div></div>
+      <div class="row"><label>Grid</label><div class="field">On ${icon('chev', 10)}</div></div></div>`;
+  const propsLeft = '<span class="hchip mode">Selected item' + icon('chev', 9) + '</span>', propsRight = '';
 
-  const consoleMain = () => `<div class="console"><span class="t">12:04:01</span> host      ready in 412 ms
-<span class="t">12:04:01</span> plugins   5 found, <span class="g">5 valid</span>
-<span class="t">12:04:02</span> activate  core.canvas-demo
-<span class="t">12:04:02</span> activate  core.text-editor
-<span class="t">12:04:05</span> layout    split a3 → a3, a6 (0.50)
-<span class="p">›</span> workspaces.list()
-  ['Layout', 'Editing', 'Debug']
-<span class="p">›</span> <span style="background:#d5d8de">&nbsp;</span></div>`;
+  // The Undo History editor: every step in the app, the Document it changed, and the Command call behind it.
+  const HISTORY = [['Start', ''], ['Add Node', 'board', "canvas.add({ type: 'blur' })"], ['Connect', 'board', "canvas.connect({ from: 'src', to: 'blur' })"],
+    ['Split Area', 'Layout', "screen.area.split({ dir: 'vertical' })"], ['Set Radius', 'board', "canvas.set({ field: 'radius', value: 8 })", true], ['Move Node', 'board', 'canvas.move({ dx: 40 })', false, true]];
+  const historyMain = () => `<div class="hist">${HISTORY.map(([l, from, call, cur, undone]) =>
+    `<div class="hrow${cur ? ' cur' : ''}${undone ? ' undone' : ''}"><span>${l}</span><span class="hfrom">${from}</span>${call ? `<code>${call}</code>` : ''}</div>`).join('')}</div>`;
 
   const EDITORS = {
-    canvas: { title: 'Canvas', icon: 'canvas', menus: ['View', 'Select', 'Add', 'Node'], toolbar: canvasToolbar, sidebar: canvasSidebar, main: canvasMain },
-    text: { title: 'Text Editor', icon: 'text', menus: ['View', 'Text', 'Edit', 'Format'], right: '<span class="hchip">index.ts</span>', main: textMain },
-    outliner: { title: 'Outliner', icon: 'outliner', menus: ['View'], main: outlinerMain },
-    properties: { title: 'Properties', icon: 'props', menus: [], main: propsMain },
-    console: { title: 'Console', icon: 'console', menus: ['View', 'Console'], main: consoleMain },
-    // Regions are filled at runtime by prototypes/data-visualizer/dataviz.js
-    dataviz: { title: 'Data Visualizer', icon: 'dataviz', menus: ['View', 'Data', 'Operation'], toolbar: () => '', sidebar: () => '', footer: () => '', main: () => '' },
+    canvas: { title: 'Canvas', icon: 'canvas', doc: 'board', menus: ['View', 'Select', 'Add', 'Node'], toolbar: canvasToolbar, main: canvasMain },
+    text: { title: 'Text Editor', icon: 'text', doc: 'Plugin sketch', menus: ['View', 'Edit'], main: textMain },
+    outliner: { title: 'Outliner', icon: 'outliner', menus: [], left: outlinerLeft, right: outlinerRight, main: outlinerMain },
+    properties: { title: 'Properties', icon: 'props', menus: [], left: propsLeft, right: propsRight, main: propsMain },
+    history: { title: 'Undo History', icon: 'history', menus: [], left: '<span class="hchip on">Calls</span><span class="hchip">Copy</span>', main: historyMain },
+    // Regions are filled at runtime by prototypes/data-visualizer/dataviz.js; its panels go to Properties
+    dataviz: { title: 'Data Visualizer', icon: 'dataviz', menus: [], toolbar: () => '', main: () => '' },
+    // Mockups 13–20 record the DV prototype, which kept its panels and timeline inside the Area (the app moved them
+    // to Properties and the Undo History); only this editor type has those regions.
+    dvproto: { title: 'Data Visualizer', icon: 'dataviz', menus: ['View', 'Data', 'Operation'], toolbar: () => '', sidebar: () => '', footer: () => '', main: () => '' },
   };
 
   const BASE = [
@@ -172,7 +174,7 @@
     { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
     { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66] },
     { id: 'text', editor: 'text', rect: [.18, .66, .5, .34] },
-    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+    { id: 'history', editor: 'history', rect: [.68, .66, .32, .34] },
   ];
 
   function pxRect([x, y, w, h]) {
@@ -184,6 +186,7 @@
     const E = Object.assign({}, EDITORS[a.editor] || {}, a.override || {});
     const r = pxRect(a.rect);
     const btn = `<div class="editor-type-btn ${a.btnClass || ''}">${icon(E.icon, 14)}${E.title}${icon('chev', 10, 'chev')}</div>`;
+    const doc = (E.doc ? docsel(E.doc) : '') + (E.left || '');
     const menus = (E.menus || []).map(m => `<span class="hmenu">${m}</span>`).join('');
     const right = (E.right || '') + (a.headerRight !== undefined ? a.headerRight : `<span class="hbtn max">${icon('max', 13)}</span>`);
     const body = `${E.toolbar && a.toolbar !== false ? `<div class="region-toolbar">${E.toolbar()}</div>` : ''}
@@ -192,23 +195,24 @@
     const hot = a.hotCorner || '';
     const corners = ['tl', 'tr', 'bl', 'br'].map(c => `<i class="corner ${c}${hot === c ? ' hot' : ''}"></i>`).join('');
     return `<div class="area" id="area-${a.id}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">
-      <div class="area-header">${btn}${menus}<span class="hspacer"></span>${right}</div>
+      <div class="area-header">${btn}${doc}${menus}<span class="hspacer"></span>${right}</div>
       <div class="area-body">${body}</div>${E.footer ? `<div class="region-footer">${E.footer()}</div>` : ''}${corners}</div>`;
   }
 
   const M = window.MOCK || {};
   const WS = M.workspaces || [{ name: 'Layout', active: true }, { name: 'Editing' }, { name: 'Debug' }];
   const topbar = `<div class="topbar">
-      <div class="logo">${icon('grid', 16)}</div>
+      <div class="logo">${icon('grid', 16)}</div><div class="project">${M.project || 'My project'}<i></i></div>
       <div class="menus">${['File', 'Edit', 'View', 'Window', 'Help'].map(m => `<span class="menu-item${M.topMenuOpen === m ? ' open' : ''}" data-menu="${m}">${m}</span>`).join('')}</div>
       <div class="tabs">${WS.map(w => `<span class="tab${w.active ? ' active' : ''}${w.dragging ? ' dragging' : ''}">${w.name}</span>`).join('')}
         <span class="tab-add${M.addOpen ? ' open' : ''}">${icon('plus', 13)}</span></div>
+      <div class="undo"><span>${icon('undo', 13)}Undo</span><span class="dim">${icon('redo', 13)}Redo</span></div>
       <div class="search">${icon('search', 12)}Search commands…<span class="kbd">F3</span></div>
       <div class="winctl"><div>${icon('min', 12)}</div><div>${icon('square', 11)}</div><div>${icon('close', 12)}</div></div>
     </div>`;
   const status = M.status || `<span class="hk"><span class="kbd">LMB</span>Select</span><span class="hk"><span class="kbd">MMB</span>Pan</span>
       <span class="hk"><span class="kbd">Ctrl Space</span>Maximize area</span><span class="hk"><span class="kbd">F3</span>Search commands</span>
-      <span class="status-right"><span>board.canvas — saved</span><span>5 plugins</span><span>v0.1.0</span></span>`;
+      <span class="status-right"><span>My project — 1 unsaved</span><span>5 plugins</span><span>v0.1.0</span></span>`;
 
   const areas = M.areas || BASE;
   const page = document.createElement('div');

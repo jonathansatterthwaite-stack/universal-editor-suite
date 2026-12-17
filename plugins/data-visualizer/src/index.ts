@@ -13,7 +13,7 @@
  *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
-import type { DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
+import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
 import { DataViz, type Coll, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -32,7 +32,6 @@ type Args = Record<string, any>;
  */
 const COMMANDS: { id: string; run(viz: Viz, a: Args): unknown }[] = [
   { id: 'dataviz.op', run: (v, a) => (a.target ? v.exec.op(a.target, a.op, a.args) : v.opOnSelection(String(a.op ?? ''), a.args ?? {})) },
-  { id: 'dataviz.load', run: (v, a) => v.exec.load(a.example) },
   { id: 'dataviz.new', run: (v, a) => v.exec.add(a.name, a.value) },
   { id: 'dataviz.schema', run: (v, a) => v.exec.schema(a.graph, a.schema) },
   { id: 'dataviz.graph', run: (v, a) => v.exec.graph(a.graph, a.label ?? 'Edit graph', a.change ?? {}) },
@@ -53,7 +52,6 @@ export interface DataVizState {
   lang?: 'py' | 'js';
   speed?: number;
   rep?: string;
-  preset?: string;
 }
 
 /** Notifications are plain text plus <b> (PLAN §7.5); the prototype wrote small HTML. */
@@ -72,81 +70,118 @@ export const dataVisualizer: EditorType<DataVizState> = {
     const docs = () => ctx.data.documents().filter(d => d.kind === DATA_KIND);
     let doc = docs().find(d => d.id === initial?.doc)?.id ?? docs()[0]?.id;
     let viz: Viz | undefined;
+    let options: Pick<DataVizState, 'lang' | 'speed' | 'rep'> = { lang: initial?.lang, speed: initial?.speed, rep: initial?.rep };
     let focused = false;
-    let stop = () => {};
-    let toFront = (): unknown => undefined;
+    let regions: Record<string, HTMLElement | undefined> = {};
+    let stopDoc = () => {};
+    let stopSelector = () => {};
+    let entry: { viz: Viz; doc: string } | undefined;
+
+    /** Show one Document: a fresh viz in fresh elements, so nothing of the last one's listeners stays behind. */
+    function showDoc(next: string | undefined) {
+      stopDoc();
+      doc = next;
+      ctx.data.show(doc);
+      // The selector in the header names the Document; without a header the Area's title does.
+      ctx.area.setTitle(doc && !regions.header ? (ctx.data.info(doc)?.name ?? '') : '');
+      const part = (region: HTMLElement | undefined, cls: string) => {
+        if (!region) return undefined;
+        const el = document.createElement('div');
+        el.className = cls;
+        region.append(el);
+        return el;
+      };
+      // Nothing to show: the selector says so in the main Region, with New and the templates.
+      if (!doc) return void (stopDoc = () => {});
+      const main = part(regions.main, 'dv-part-main')!;
+      const header = part(regions.header, 'dv-part');
+      const toolbar = part(regions.toolbar, 'dv-part');
+      // This editor's own panels: drawn here, shown in Properties (Editor panels), wherever that Area is.
+      const own = document.createElement('div');
+      own.className = 'dv-scope dv-panels';
+      const d: string = doc;
+      const v = DataViz.create(
+        { main, ...(header ? { header } : {}), ...(toolbar ? { toolbar } : {}), sidebar: own },
+        {
+          // Only what was saved: the prototype's defaults fill in the rest.
+          ...Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined)),
+          state: ctx.data.get(d),
+          host: {
+            notify: (html, kind) => ctx.notify(toNotification(html), { kind: kind === 'err' ? 'error' : 'info', area: true }),
+            commit: (label, state) => ctx.data.change(d, label, () => state),
+            select: id => ctx.data.select(d, id ? [id] : []),
+            undo: () => ctx.commands.run('screen.undo'),
+            redo: () => ctx.commands.run('screen.redo'),
+            focused: () => focused,
+            menu: (anchor, items) => ctx.menu.open(anchor, items),
+            run(id, args) {
+              const was = acting;
+              const now: typeof acting = (acting = { viz: v });
+              try {
+                ctx.commands.run(id, { doc: d, ...args });
+                return now.result ?? false;
+              } finally {
+                acting = was;
+              }
+            },
+          },
+        },
+      );
+      viz = v;
+      // One live element: if two Properties views follow this Document, the one that drew last has it.
+      const offPanels = ctx.properties.contribute({
+        doc: d,
+        mount(el) {
+          el.append(own);
+          return () => {
+            if (own.parentElement === el) own.remove();
+          };
+        },
+      });
+      const offData = ctx.data.onChange(e => {
+        if (e.type === 'data' && e.doc === d) v.fromHost(ctx.data.get(d)!, e.cause, e.label);
+        else if (e.type === 'selection' && e.doc === d) v.fromHostSel(ctx.data.selection(d).active ?? null);
+        else if (e.type === 'documents' && ctx.data.info(d) && !regions.header) ctx.area.setTitle(ctx.data.info(d)!.name);
+      });
+      v.fromHostSel(ctx.data.selection(d).active ?? null);
+      entry = { viz: v, doc: d };
+      const mine = entry;
+      // A new viz in the Area the user is in goes first, as the old one was.
+      if (focused) live.unshift(mine);
+      else live.push(mine);
+      stopDoc = () => {
+        options = { lang: v.options.lang, speed: v.options.speed, rep: v.options.rep };
+        live.splice(live.indexOf(mine), 1);
+        offData();
+        offPanels();
+        v.dispose();
+        own.remove();
+        for (const el of [main, header, toolbar]) el?.remove();
+        if (viz === v) viz = undefined;
+      };
+    }
+
     return {
       mount(r) {
         for (const el of Object.values(r)) el.classList.add('dv-scope');
-        // This editor's own panels: drawn here, shown in Properties (Editor panels), wherever that Area is.
-        const own = document.createElement('div');
-        own.className = 'dv-scope dv-panels';
-        viz = DataViz.create(
-          { main: r.main, header: r.header, toolbar: r.toolbar, sidebar: own },
-          {
-            // Only what was saved: the prototype's defaults fill in the rest.
-            ...Object.fromEntries(Object.entries({ lang: initial?.lang, speed: initial?.speed, preset: initial?.preset, rep: initial?.rep }).filter(([, v]) => v !== undefined)),
-            ...(doc ? { state: ctx.data.get(doc) } : {}),
-            host: {
-              notify: (html, kind) => ctx.notify(toNotification(html), { kind: kind === 'err' ? 'error' : 'info', area: true }),
-              commit: (label, state) => doc && ctx.data.change(doc, label, () => state),
-              select: id => doc && ctx.data.select(doc, id ? [id] : []),
-              undo: () => ctx.commands.run('screen.undo'),
-              redo: () => ctx.commands.run('screen.redo'),
-              focused: () => focused,
-              menu: (anchor, items) => ctx.menu.open(anchor, items),
-              run(id, args) {
-                const was = acting;
-                const now: typeof acting = (acting = { viz: viz! });
-                try {
-                  ctx.commands.run(id, { doc, ...args });
-                  return now.result ?? false;
-                } finally {
-                  acting = was;
-                }
-              },
-            },
-          },
-        );
-        doc ??= ctx.data.add({ kind: DATA_KIND, name: 'Scratch' }, viz.state);
-        ctx.data.show(doc);
-        const d = doc;
-        // One live element: if two Properties views follow this Document, the one that drew last has it.
-        const offPanels = ctx.properties.contribute({
-          doc: d,
-          mount(el) {
-            el.append(own);
-            return () => {
-              if (own.parentElement === el) own.remove();
-            };
-          },
-        });
-        const offData = ctx.data.onChange(e => {
-          if (e.type === 'data' && e.doc === d) viz!.fromHost(ctx.data.get(d)!, e.cause, e.label);
-          else if (e.type === 'selection' && e.doc === d) viz!.fromHostSel(ctx.data.selection(d).active ?? null);
-        });
-        viz.fromHostSel(ctx.data.selection(d).active ?? null);
-        ctx.area.setTitle(ctx.data.info(d)?.name ?? '');
-        const entry = { viz, doc: d };
-        live.push(entry);
-        toFront = () => live.unshift(...live.splice(live.indexOf(entry), 1));
-        stop = () => {
-          live.splice(live.indexOf(entry), 1);
-          offData();
-          offPanels();
-        };
+        regions = r;
+        const sel = document.createElement('div');
+        sel.className = 'dv-docsel';
+        r.header?.append(sel);
+        showDoc(doc);
+        stopSelector = r.header ? ctx.data.selector(sel, { kind: DATA_KIND, pick: showDoc, empty: r.main }) : () => {};
       },
       activate() {
         focused = true;
-        toFront();
+        if (entry && live.includes(entry)) live.unshift(...live.splice(live.indexOf(entry), 1));
       },
       deactivate() {
         focused = false;
       },
-      getState: () => ({ doc, ...(viz ? { lang: viz.options.lang, speed: viz.options.speed, rep: viz.options.rep, preset: viz.options.preset } : {}) }),
+      getState: () => ({ doc, ...(viz ? { lang: viz.options.lang, speed: viz.options.speed, rep: viz.options.rep } : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
       dispose() {
-        stop();
-        viz?.dispose();
+        stopDoc();
+        stopSelector();
       },
     };
   },
@@ -195,8 +230,26 @@ function scalarField(v: unknown, ptr: string, label: string): Field {
   return { path: ptr, label, type: typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'boolean' : 'number' };
 }
 
+/** The Bindings and what they hold, for the Outliner: each Item by the Path it has in Python Notation. */
+function outline(data: Json): OutlineItem[] {
+  const vars = ((data as { vars?: Coll[] } | null)?.vars ?? []) as Coll[];
+  const walk = (c: Coll, path: string, depth: number): OutlineItem[] =>
+    c.items.slice(0, 200).map((it, i) => {
+      const sub = c.kind === 'dict' ? `[${pyLit(it.k)}]` : c.kind === 'record' ? `.${String(it.k)}` : c.kind === 'set' ? pyLit(it.v) : `[${i}]`;
+      const kids = isColl(it.v) && depth < 6 ? walk(it.v, path + sub, depth + 1) : [];
+      const name = isColl(it.v) || c.kind === 'set' ? sub : `${sub} = ${pyLit(it.v)}`;
+      return { id: it.id, name: name.length > 48 ? `${name.slice(0, 47)}…` : name, type: typeOf(it.v), ...(kids.length ? { children: kids } : {}) };
+    });
+  return vars.map(v => {
+    const kids = walk(v, v.name ?? '?', 0);
+    return { id: v.id, name: v.name ?? '?', type: typeOf(v), ...(kids.length ? { children: kids } : {}) };
+  });
+}
+
 export const dataKind: DocumentKind = {
   id: DATA_KIND,
+  create: () => ({ vars: [], pins: [], schemas: {} }),
+  items: outline,
   itemName(data, item) {
     const f = find(data, item);
     return f?.path;

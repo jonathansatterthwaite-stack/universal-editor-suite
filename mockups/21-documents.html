@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>21 Documents</title><meta name="render-size" content="1752x830">
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="../prototypes/shared/motion.css">
+<link rel="stylesheet" href="../prototypes/shared/steps.css">
+<link rel="stylesheet" href="../prototypes/data-visualizer/dataviz.css">
+<style>
+  #area-viz .dv-preset:not(.dv-tgt), #area-viz .dv-src { display: none !important; }
+  #area-viz .docsel { box-shadow: 0 0 0 1px var(--accent); }
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-dim); }
+  .empty .row2 { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+  .empty .row2 span.l { width: 100%; text-align: center; font-size: 11.5px; }
+  .empty .tb { padding: 3px 9px; border-radius: 4px; background: var(--field-bg); color: var(--text-dim); }
+  .newbtn { padding: 3px 9px; border-radius: 0 4px 4px 0; background: #3b4049; color: var(--text); white-space: nowrap; }
+  .trow.ren { background: #2b2e34; }
+  .trow .rename { padding: 1px 6px; border: 1px solid var(--accent); border-radius: 3px; background: var(--field-bg); color: #fff; }
+</style>
+</head>
+<body>
+<script src="../prototypes/shared/motion.js"></script>
+<script src="../prototypes/shared/steps.js"></script>
+<script src="../prototypes/data-visualizer/dataviz.js"></script>
+<script>
+window.MOCK = {
+  eyebrow: 'Mockup 21 · Documents',
+  title: 'Making, finding and deleting Documents',
+  sub: 'Data lives in <b>Documents</b>, outside the editors. An editor that shows one has a <b>Document selector</b> in its header, the <b>Outliner</b> lists them all, and every New, Duplicate, Rename and Delete is a Command and one Undo step.',
+  areas: [
+    { id: 'viz', editor: 'dataviz', rect: [0, 0, .64, .62], override: { doc: 'Basics' } },
+    { id: 'shapes', editor: 'canvas', rect: [0, .62, .64, .38], override: { title: 'Shapes', icon: 'rect', doc: '', menus: [], toolbar: undefined, main: () => '' } },
+    { id: 'outliner', editor: 'outliner', rect: [.64, 0, .36, .62] },
+    { id: 'history', editor: 'history', rect: [.64, .62, .36, .38] },
+  ],
+  after(api) {
+    const i = api.icon, L = api.layout.getBoundingClientRect();
+    const a = api.area('viz');
+    const hdr = document.createElement('div');
+    hdr.style.display = 'contents';
+    a.querySelector('.hspacer').after(hdr);
+    DataViz.create({ header: hdr, toolbar: a.querySelector('.region-toolbar'), main: a.querySelector('.region-main') }, { reduced: true });
+
+    // The selector's browse menu
+    const b = a.querySelector('.ds-browse').getBoundingClientRect();
+    api.add(`<div class="menu" id="browse" style="left:${b.left - L.left}px;top:${b.bottom - L.top + 4}px;width:270px">
+      <div class="mh">Data Documents</div>
+      <div class="mi" id="mi-cur">Basics<span class="r">${i('check', 13)}</span></div>
+      <div class="mi">Basics.001</div>
+      <div class="mi">Nested data</div>
+      <div class="sep"></div>
+      <div class="mi" id="mi-new">${i('plus')}New Data</div>
+      <div class="mi">${i('dup')}Duplicate</div>
+      <div class="mi">${i('trash')}Delete</div>
+      <div class="sep"></div>
+      <div class="mh" id="mh-tmpl">New from template</div>
+      <div class="mi">Basics</div><div class="mi">Nested data</div>
+      <div class="mi hl" id="mi-tmpl">Creature evolutions</div>
+      <div class="mi">RPG skill tree</div><div class="mi">Course prerequisites</div><div class="mi">Order states</div>
+    </div>`);
+
+    // Shapes, after its Scene was deleted: the empty state
+    const s = api.area('shapes');
+    s.querySelector('.area-header .editor-type-btn').insertAdjacentHTML('afterend', `<span class="docsel" id="ds-empty"><span class="ds-browse">${i('doc', 12)}${i('chev', 9)}</span><span class="newbtn">+ New Scene</span></span>`);
+    s.querySelector('.region-main').innerHTML = `<div class="empty" id="empty"><span>No Scene Document is open.</span><span class="btn">New Scene</span>
+      <div class="row2" id="tmpls"><span class="l">Or start from</span><span class="tb">Sample scene</span></div></div>`;
+
+    // The Outliner, Documents mode, with a Document being renamed and the right-click menu on another
+    const rows = [[0, 'chev', 'dataviz', 'Basics', 'Data', true, true], [1, '', 'props', 'scores', 'list'], [1, '', 'props', 'ages', 'dict'], [1, '', 'props', 'tags', 'set'],
+      [0, 'chevr', 'dataviz', 'Basics.001', 'Data', true], [0, 'chevr', 'dataviz', 'Nested data', 'Data', true, false, 'ctx'], [0, 'chevr', 'doc', 'Notes', 'Text'], [0, 'chevr', 'doc', '', 'Text', true, false, 'ren']];
+    api.area('outliner').querySelector('.region-main').innerHTML = `<div class="tree">${rows.map(([d, tw, ic, name, kind, dirty, sel, x]) =>
+      `<div class="trow${sel ? ' sel' : ''}${x === 'ren' ? ' ren' : ''}"${x ? ` id="row-${x}"` : ''} style="padding-left:${6 + d * 14}px"><span class="tw">${tw ? i(tw, 10) : ''}</span><span class="ti">${i(ic, 13)}</span>${x === 'ren' ? '<span class="rename">Meeting notes</span>' : name}<span class="tkind">${kind}</span>${dirty ? '<span class="tdirty"></span>' : ''}</div>`).join('')}</div>`;
+    const r = document.getElementById('row-ctx').getBoundingClientRect();
+    api.add(`<div class="menu" id="ctx" style="left:${r.left - L.left + 250}px;top:${r.top - L.top + 16}px;width:186px">
+      <div class="mh">Nested data</div>
+      <div class="mi">Rename<span class="r"><span class="sub">F2</span></span></div>
+      <div class="mi">${i('dup')}Duplicate</div>
+      <div class="mi hl" id="ctx-del">${i('trash')}Delete<span class="r"><span class="sub">Delete</span></span></div>
+      <div class="sep"></div>
+      <div class="mi">${i('plus')}New Document…</div>
+    </div>`);
+
+    api.area('history').querySelector('.region-main').innerHTML = `<div class="hist">${[
+      ['Start', '', ''], ['New Nested data', 'Nested data', "data.new({ template: 'examples.nested' })"],
+      ['Duplicate “Basics”', 'Basics.001', "data.duplicate({ doc: 'd1' })"],
+      ['Delete “Sample scene”', 'Sample scene', "data.delete({ doc: 'd2' })", false, false, 'del'],
+      ['New Text', 'Meeting notes', "data.new({ kind: 'text' })", true]].map(([l, from, call, cur, undone, id]) =>
+      `<div class="hrow${cur ? ' cur' : ''}${undone ? ' undone' : ''}"${id ? ` id="h-${id}"` : ''}><span>${l}</span><span class="hfrom">${from}</span>${call ? `<code>${call}</code>` : ''}</div>`).join('')}</div>`;
+  },
+  callouts: [
+    { sel: '#area-viz .docsel', at: 'r', dx: 16, label: 'Document selector', desc: 'In the header of every editor that shows one Document. Type in the name to rename it; + makes a new one, × deletes it.' },
+    { sel: '#mi-cur', at: 'r', dx: 14, label: 'Documents of this kind', desc: 'Pick which one this Area shows. Other Areas keep theirs.' },
+    { sel: '#mi-new', at: 'r', dx: 14, label: 'New, Duplicate, Delete', desc: 'The data.new, data.duplicate and data.delete Commands. New names are made unique, Blender-style (.001).' },
+    { sel: '#mi-tmpl', at: 'r', dx: 14, label: 'Templates', desc: 'Documents to start from, contributed by any Plugin. These examples come from a Plugin only development builds include.' },
+    { sel: '#empty', at: 'c', dy: -78, label: 'Empty state', desc: 'When the shown Document is deleted, the editor says so and offers New and the kind\'s templates. Undo brings the Document back here.' },
+    { sel: '#area-outliner .hchip.mode', at: 'r', dx: 14, label: 'Outliner, Documents mode', desc: 'Every open Document with its kind, a dot while unsaved, and its Items. Files mode shows the Project folder instead.' },
+    { sel: '#ctx-del', at: 'r', dx: 14, label: 'Right-click menu', desc: 'Rename (double-click or F2), Duplicate, Delete (the Delete key). A deleted Document\'s file goes at the next Save.' },
+    { sel: '#row-ren .rename', at: 'b', dy: 16, label: 'Rename in place', desc: 'A new Document opens for renaming. The name is also its file name in the Project.' },
+    { sel: '#h-del', at: 'r', dx: -40, label: 'One Undo step each', desc: 'Undoing a Delete restores the Document with its id, data and Selection.' },
+  ],
+};
+</script>
+<script src="mockup.js"></script>
+</body></html>

@@ -218,199 +218,6 @@ import { GraphView } from './graph.js';
     return Object.assign(c, { name, area: area || null });
   }
 
-  // One list of examples for every Representation. Graph examples carry their Graph schema with the data
-  // (a schema is data: whoever opens the data should see it drawn the same way). The course example
-  // deliberately has none, so detection can propose one.
-  const cr = (name, stage, elements, hp, atk, moves) => ({ $record: 'Creature', name, stage, elements, stats: { hp, atk }, moves });
-  const EXAMPLES = {
-    basics: {
-      label: 'Basics',
-      vars: () => [
-        mk('scores', 'list', 'a', [12, 7, 31, 7, 18, 25]),
-        mk('ages', 'dict', 'b', [['ana', 31], ['bo', 27], ['cy', 45]]),
-        mk('tags', 'set', 'c', ['red', 'green', 'blue']),
-        mk('point', 'tuple', 'd', [3, 4]),
-        mk('route', 'linked', 'e', ['A', 'B', 'D']),
-      ],
-    },
-    nested: {
-      label: 'Nested data',
-      vars: () => [
-        mk('party', 'list', 'a', [
-          { $record: 'Creature', name: 'Sprig', level: 12, moves: ['Tackle', 'Leafage'], stats: { hp: 45, atk: 49 } },
-          { $record: 'Creature', name: 'Emberkit', level: 9, moves: ['Scratch', 'Ember', 'Growl'], stats: { hp: 39, atk: 52 } },
-        ]),
-        mk('bag', 'dict', 'b', [['potion', 3], ['moon-dew', 1], ['badges', { $set: ['leaf', 'stone'] }]]),
-        mk('grid', 'list', 'c', [[1, 0, 1], [0, 1, 0], [1, 1, 0]]),
-        mk('spawn', 'tuple', 'd', ['meadow', { $tuple: [12, 40] }]),
-      ],
-    },
-    creatures: {
-      label: 'Graph: creature evolutions',
-      vars: () => [
-        mk('creatures', 'dict', 'a', Object.entries({
-          sprig: cr('Sprig', 1, ['leaf'], 45, 49, ['Tackle', 'Leafage']), emberkit: cr('Emberkit', 1, ['fire'], 39, 52, ['Scratch', 'Ember']), driplet: cr('Driplet', 1, ['water'], 44, 48, ['Bubble', 'Splash']),
-          bramblet: cr('Bramblet', 2, ['leaf'], 60, 62, ['Vine Whip', 'Bind']), mossling: cr('Mossling', 2, ['leaf'], 66, 50, ['Spore', 'Absorb']), cindermaw: cr('Cindermaw', 2, ['fire'], 58, 70, ['Fire Fang', 'Bite']),
-          ashwing: cr('Ashwing', 2, ['fire'], 52, 61, ['Gust', 'Ember']), brookfin: cr('Brookfin', 2, ['water'], 62, 58, ['Water Gun', 'Dive']), thornback: cr('Thornback', 3, ['leaf'], 80, 86, ['Thorn Wall', 'Razor Leaf']),
-          glimmerroot: cr('Glimmerroot', 3, ['leaf', 'light'], 74, 72, ['Glow', 'Mega Drain']), pyrelord: cr('Pyrelord', 3, ['fire'], 78, 94, ['Flamethrower', 'Roar']), steamtail: cr('Steamtail', 3, ['water', 'fire'], 76, 80, ['Scald', 'Mist']),
-          tidecaller: cr('Tidecaller', 3, ['water'], 86, 78, ['Surf', 'Rain Dance']), elderbloom: cr('Elderbloom', 4, ['leaf', 'light'], 100, 96, ['Solar Beam', 'Synthesis']), solarch: cr('Solarch', 4, ['fire', 'light'], 92, 112, ['Sunfire', 'Overheat']),
-          leviathorn: cr('Leviathorn', 4, ['water'], 108, 98, ['Tidal Crash', 'Whirlpool']),
-        })),
-        mk('evolutions', 'list', 'e', [
-          { id: 'e1', from: 'sprig', to: 'bramblet', when: { level: 12 } },
-          { id: 'e2', from: 'sprig', to: 'mossling', when: { item: 'Moon Dew' }, consumes: true },
-          { id: 'e3', from: 'bramblet', to: 'mossling', direction: 'two-way', when: { item: 'Moon Dew' }, whenBack: { item: 'Sun Shard' }, consumes: true },
-          { id: 'e5', from: 'emberkit', to: 'cindermaw', when: { level: 14 } },
-          { id: 'e6', from: 'emberkit', to: 'ashwing', when: { level: 14, time: 'day' } },
-          { id: 'e7', from: 'cindermaw', to: 'ashwing', when: { item: 'Sky Feather' }, consumes: true },
-          { id: 'e8', from: 'driplet', to: 'brookfin', when: { level: 13 } },
-          { id: 'e9', from: 'bramblet', to: 'thornback', when: { level: 30 }, xp_cost: 400 },
-          { id: 'e10', from: 'mossling', to: 'glimmerroot', when: { level: 30 }, requires: ['ashwing'] },
-          { id: 'e11', from: 'cindermaw', to: 'pyrelord', when: { level: 32 } },
-          { id: 'e12', from: 'ashwing', to: 'pyrelord', when: { level: 34 } },
-          { id: 'e13', from: 'brookfin', to: 'tidecaller', when: { level: 30 } },
-          { id: 'e14', from: 'brookfin', to: 'steamtail', when: { level: 30 }, requires: ['cindermaw'] },
-          { id: 'e15', from: 'tidecaller', to: 'steamtail', when: { item: 'Heat Stone' }, consumes: true },
-          { id: 'e16', from: 'thornback', to: 'glimmerroot', when: { item: 'Prism' }, lasts: 'battle' },
-          { id: 'e17', from: 'thornback', to: 'elderbloom', when: { level: 45 }, requires: ['glimmerroot'] },
-          { id: 'e18', from: 'glimmerroot', to: 'elderbloom', when: { level: 45 } },
-          { id: 'e19', from: 'pyrelord', to: 'solarch', when: { level: 50 }, requires: ['glimmerroot'], xp_cost: 900 },
-          { id: 'e20', from: 'tidecaller', to: 'leviathorn', when: { level: 50 } },
-          { id: 'e21', from: 'steamtail', to: 'leviathorn', when: { item: 'Deep Pearl' }, requires: ['tidecaller'] },
-          { id: 'e22', from: 'driplet', to: 'tidecaller', when: { item: 'Tide Charm' }, chance: 0.05, secret: true },
-          { id: 'e23', from: 'elderbloom', to: 'sprig', when: { item: 'Seed of Return' }, consumes: true, once: true },
-          { id: 'e24', from: 'solarch', to: 'ashwing', when: { time: 'night' }, lasts: 'day' },
-        ]),
-        mk('owned', 'set', 'c', ['sprig', 'emberkit', 'driplet', 'bramblet', 'cindermaw']),
-      ],
-      schemas: [{
-        bind: { nodes: 'creatures', connections: 'evolutions', from: 'from', to: 'to' },
-        node: { noun: 'creature', label: 'name', tier: 'stage', tierLabel: 'Stage', tierNames: { 1: 'Stage 1 · Base', 4: 'Stage 4 · Final' }, group: 'elements', colors: { leaf: '#5ccf8a', fire: '#ff8a65', water: '#6aa5ff', light: '#f0d060' } },
-        relations: { forward: 'evolve', backward: 'revert', lateral: 'shift' },
-        progress: { bind: 'owned', label: 'Owned', view: 'Player view' },
-        qualities: [
-          { perWay: true, key: 'level', label: 'Level', type: 'number', prefix: 'Lv ' }, { perWay: true, key: 'item', label: 'Item', type: 'text' }, { perWay: true, key: 'time', label: 'Time', type: 'choice', options: ['day', 'night'] },
-          { key: 'chance', label: 'Chance', type: 'percent', default: 1, encode: 'opacity' },
-          { key: 'lasts', label: 'Lasts', type: 'choice', options: ['permanent', 'battle', 'day'], default: 'permanent', encode: 'dash' },
-          { key: 'consumes', label: 'Uses up item', type: 'bool', default: false, encode: 'badge', badge: '✦' },
-          { key: 'secret', label: 'Secret', type: 'bool', default: false, encode: 'dots', hideInProgressView: true },
-          { key: 'once', label: 'Once per game', type: 'bool', default: false, encode: 'badge', badge: '1×' },
-          { key: 'xp_cost', label: 'XP cost', type: 'number', default: 0, encode: 'none' },
-        ],
-      }],
-    },
-    skills: {
-      label: 'Graph: RPG skill tree',
-      vars: () => [
-        mk('skills', 'dict', 'a', Object.entries({
-          strike: { name: 'Strike', tier: 1, branch: 'warrior', cost: 1 }, spark: { name: 'Spark', tier: 1, branch: 'mage', cost: 1 }, stealth: { name: 'Stealth', tier: 1, branch: 'rogue', cost: 1 },
-          cleave: { name: 'Cleave', tier: 2, branch: 'warrior', cost: 2 }, shieldwall: { name: 'Shield Wall', tier: 2, branch: 'warrior', cost: 2 }, fireball: { name: 'Fireball', tier: 2, branch: 'mage', cost: 2 },
-          frostbolt: { name: 'Frost Bolt', tier: 2, branch: 'mage', cost: 2 }, backstab: { name: 'Backstab', tier: 2, branch: 'rogue', cost: 2 },
-          whirlwind: { name: 'Whirlwind', tier: 3, branch: 'warrior', cost: 3 }, spellblade: { name: 'Spellblade', tier: 3, branch: 'hybrid', cost: 3 }, meteor: { name: 'Meteor', tier: 3, branch: 'mage', cost: 3 },
-          shadowstep: { name: 'Shadow Step', tier: 3, branch: 'rogue', cost: 3 }, avatar: { name: 'Avatar of War', tier: 4, branch: 'warrior', cost: 5 }, archmage: { name: 'Archmage', tier: 4, branch: 'mage', cost: 5 },
-        })),
-        mk('links', 'list', 'e', [
-          { id: 's1', from: 'strike', to: 'cleave', when: { level: 5 } },
-          { id: 's2', from: 'strike', to: 'shieldwall', when: { level: 5 }, exclusive: true },
-          { id: 's3', from: 'cleave', to: 'shieldwall', direction: 'two-way', gold: 100 },
-          { id: 's4', from: 'cleave', to: 'whirlwind', when: { level: 12, points: 6 } },
-          { id: 's5', from: 'whirlwind', to: 'avatar', when: { level: 25 } },
-          { id: 's6', from: 'shieldwall', to: 'avatar', when: { level: 30 } },
-          { id: 's7', from: 'spark', to: 'fireball', when: { level: 5 } },
-          { id: 's8', from: 'spark', to: 'frostbolt', when: { level: 5 }, exclusive: true },
-          { id: 's9', from: 'fireball', to: 'meteor', when: { level: 15 } },
-          { id: 's10', from: 'frostbolt', to: 'meteor', when: { level: 15 } },
-          { id: 's11', from: 'meteor', to: 'archmage', when: { level: 30 } },
-          { id: 's12', from: 'cleave', to: 'spellblade', when: { level: 15 }, requires: ['fireball'] },
-          { id: 's13', from: 'fireball', to: 'spellblade', when: { level: 15 }, requires: ['cleave'] },
-          { id: 's14', from: 'stealth', to: 'backstab', when: { level: 5 } },
-          { id: 's15', from: 'backstab', to: 'shadowstep', when: { level: 14 } },
-          { id: 's16', from: 'stealth', to: 'spellblade', when: { level: 20 }, hidden: true },
-          { id: 's17', from: 'archmage', to: 'spark', gold: 500 },
-        ]),
-        mk('learned', 'set', 'c', ['strike', 'spark', 'cleave']),
-      ],
-      schemas: [{
-        bind: { nodes: 'skills', connections: 'links', from: 'from', to: 'to' },
-        node: { noun: 'skill', label: 'name', tier: 'tier', tierLabel: 'Tier', tierNames: { 1: 'Tier I', 2: 'Tier II', 3: 'Tier III', 4: 'Tier IV · Ultimate' }, group: 'branch', colors: { warrior: '#ff8a65', mage: '#6aa5ff', rogue: '#5ccf8a', hybrid: '#c792ea' }, subtitle: '{cost} pts' },
-        relations: { forward: 'unlocks', backward: 'refunds into', lateral: 'swaps with' },
-        progress: { bind: 'learned', label: 'Learned', view: 'Player view' },
-        qualities: [
-          { perWay: true, key: 'level', label: 'Level', type: 'number', prefix: 'Lv ' }, { perWay: true, key: 'points', label: 'Points in tree', type: 'number', suffix: ' pts in tree' },
-          { key: 'exclusive', label: 'Exclusive choice', type: 'bool', default: false, encode: 'dash' },
-          { key: 'gold', label: 'Gold cost', type: 'number', default: 0, encode: 'badge', badge: '{v}g' },
-          { key: 'hidden', label: 'Hidden until found', type: 'bool', default: false, encode: 'dots', hideInProgressView: true },
-        ],
-      }],
-    },
-    courses: {
-      label: 'Graph: course prerequisites (no schema yet)',
-      vars: () => [
-        mk('courses', 'dict', 'a', Object.entries({
-          cs101: { title: 'Intro to Programming', code: 'CS101', year: 1, dept: 'CS', credits: 4 }, math101: { title: 'Calculus I', code: 'MA101', year: 1, dept: 'MATH', credits: 4 },
-          phys101: { title: 'Mechanics', code: 'PH101', year: 1, dept: 'PHYS', credits: 4 }, cs201: { title: 'Data Structures', code: 'CS201', year: 2, dept: 'CS', credits: 4 },
-          cs202: { title: 'Computer Systems', code: 'CS202', year: 2, dept: 'CS', credits: 4 }, math201: { title: 'Linear Algebra', code: 'MA201', year: 2, dept: 'MATH', credits: 3 },
-          math202: { title: 'Probability', code: 'MA202', year: 2, dept: 'MATH', credits: 3 }, cs301: { title: 'Algorithms', code: 'CS301', year: 3, dept: 'CS', credits: 4 },
-          cs302: { title: 'Machine Learning', code: 'CS302', year: 3, dept: 'CS', credits: 4 }, phys301: { title: 'Computational Physics', code: 'PH301', year: 3, dept: 'PHYS', credits: 3 },
-          cs401: { title: 'Capstone Project', code: 'CS401', year: 4, dept: 'CS', credits: 6 }, cs402: { title: 'Deep Learning', code: 'CS402', year: 4, dept: 'CS', credits: 4 },
-        })),
-        mk('prerequisites', 'list', 'e', [
-          { before: 'cs101', after: 'cs201', when: { grade: 'C' } },
-          { before: 'cs101', after: 'cs202', when: { grade: 'C' } },
-          { before: 'cs201', after: 'cs202', direction: 'two-way', concurrent: true },
-          { before: 'math101', after: 'math201' },
-          { before: 'math101', after: 'math202' },
-          { before: 'phys101', after: 'phys301', when: { grade: 'B' } },
-          { before: 'math101', after: 'phys301', recommended: true },
-          { before: 'cs201', after: 'cs301', when: { grade: 'B' } },
-          { before: 'math202', after: 'cs301', recommended: true },
-          { before: 'cs201', after: 'cs302', requires: ['math201'] },
-          { before: 'math202', after: 'cs302', when: { grade: 'B' } },
-          { before: 'cs301', after: 'cs401' },
-          { before: 'cs302', after: 'cs401', waivable: true },
-          { before: 'cs302', after: 'cs402', when: { grade: 'B', term: 'spring' } },
-          { before: 'phys301', after: 'cs402', recommended: true },
-        ]),
-        mk('completed', 'set', 'c', ['cs101', 'math101']),
-      ],
-    },
-    orders: {
-      label: 'Graph: order states (a list of records)',
-      vars: () => [
-        mk('states', 'list', 'a', [
-          { id: 'cart', name: 'Cart', phase: 'purchase' }, { id: 'checkout', name: 'Checkout', phase: 'purchase' }, { id: 'failed', name: 'Payment failed', phase: 'purchase' },
-          { id: 'paid', name: 'Paid', phase: 'fulfilment' }, { id: 'shipped', name: 'Shipped', phase: 'fulfilment' }, { id: 'delivered', name: 'Delivered', phase: 'fulfilment' },
-          { id: 'returning', name: 'Return requested', phase: 'after-sale' }, { id: 'refunded', name: 'Refunded', phase: 'end' }, { id: 'cancelled', name: 'Cancelled', phase: 'end' }, { id: 'closed', name: 'Closed', phase: 'end' },
-        ]),
-        mk('transitions', 'list', 'e', [
-          { id: 't1', source: 'cart', target: 'checkout', direction: 'two-way', when: { event: 'checkout' }, whenBack: { event: 'edit cart' } },
-          { id: 't2', source: 'checkout', target: 'paid', when: { event: 'pay', guard: 'card valid' } },
-          { id: 't3', source: 'checkout', target: 'failed', when: { event: 'pay', guard: 'declined' }, actor: 'system', automatic: true },
-          { id: 't4', source: 'failed', target: 'checkout', when: { event: 'retry' } },
-          { id: 't5', source: 'paid', target: 'shipped', when: { event: 'hand to courier' }, actor: 'staff' },
-          { id: 't6', source: 'paid', target: 'cancelled', when: { event: 'cancel' } },
-          { id: 't7', source: 'shipped', target: 'delivered', when: { event: 'scan at door' }, actor: 'system', automatic: true },
-          { id: 't8', source: 'delivered', target: 'returning', when: { event: 'request return' }, timeout: '30 days' },
-          { id: 't9', source: 'returning', target: 'refunded', when: { event: 'approve' }, actor: 'staff', audited: true },
-          { id: 't10', source: 'returning', target: 'delivered', when: { event: 'reject' }, actor: 'staff' },
-          { id: 't11', source: 'delivered', target: 'closed', when: { event: 'time passes' }, actor: 'system', automatic: true, timeout: '30 days' },
-        ]),
-      ],
-      schemas: [{
-        bind: { nodes: 'states', key: 'id', connections: 'transitions', from: 'source', to: 'target' },
-        node: { noun: 'state', label: 'name', tier: null, tierLabel: 'Step', group: 'phase', colors: { purchase: '#6aa5ff', fulfilment: '#5ccf8a', 'after-sale': '#f0b43c', end: '#8d949e' } },
-        relations: { forward: 'advances to', backward: 'returns to', lateral: 'switches to' },
-        progress: null,
-        qualities: [
-          { perWay: true, key: 'event', label: 'Event', type: 'text' }, { perWay: true, key: 'guard', label: 'Guard', type: 'text', prefix: 'if ' },
-          { key: 'actor', label: 'Triggered by', type: 'choice', options: ['customer', 'system', 'staff'], default: 'customer', encode: 'badge' },
-          { key: 'automatic', label: 'Automatic', type: 'bool', default: false, encode: 'dash' },
-          { key: 'timeout', label: 'Timeout', type: 'text', default: '', encode: 'badge', badge: '⏱ {v}' },
-          { key: 'audited', label: 'Audited', type: 'bool', default: false, encode: 'badge', badge: 'audit' },
-        ],
-      }],
-    },
-  };
   const pairKey = s => s.bind.nodes + '|' + s.bind.connections;
 
   const cmp = (a, b) => {
@@ -425,19 +232,15 @@ import { GraphView } from './graph.js';
   function create(R, opts = {}) {
     const id = ++INST;
     const o = Object.assign({
-      lang: 'py', speed: 1, compact: false, preset: opts.vars ? 'custom' : 'basics',
+      lang: 'py', speed: 1, compact: false,
     }, opts);
     // Reduced motion is the app-wide Preference (shared/motion.js). A page may pin it with opts.reduced
     // (the mockups do, to render frames); the header button clears the pin and sets the Preference.
     let pinnedReduced = opts.reduced;
     const reduced = () => pinnedReduced === undefined ? Motion.reduced() : pinnedReduced;
-    if (o.preset !== 'custom' && !EXAMPLES[o.preset]) o.preset = 'basics';
     // State is the data: Bindings, opened cards, and any Graph schemas (they travel with the data, so Undo covers them).
-    const initial = () => {
-      const ex = EXAMPLES[o.preset];
-      const vars = opts.vars && o.preset === 'custom' ? opts.vars.map(s => mk(s.name, s.kind, s.area, s.values)) : ex.vars();
-      return { vars, pins: [], schemas: Object.fromEntries(((ex && ex.schemas) || []).map(s => [pairKey(s), clone(s)])) };
-    };
+    // Example data lives in plugins/examples as Document files; a page may still pass its own `vars`.
+    const initial = () => ({ vars: (opts.vars || []).map(s => mk(s.name, s.kind, s.area, s.values)), pins: [], schemas: {} });
     // In the app, `opts.host` connects this editor to the framework: the data is a Document (opts.state),
     // every Operation is a change to it (one Undo step), the Selection is shared, and messages use ctx.notify.
     const host = opts.host || null;
@@ -1278,22 +1081,6 @@ import { GraphView } from './graph.js';
         },
       });
     }
-    function load(preset, rep = 'cards', tgt) {
-      if (!direct) return host.run('dataviz.load', { example: preset });
-      unmountGraph();
-      setup = null; main.querySelector('.dv-gsetup')?.remove();
-      o.preset = preset;
-      const first = snapshot();
-      S = initial(); sel = null; lastCode = null; open.clear(); shut.clear(); dismissed.clear();
-      target.table = null; target.graph = null;
-      // In the app, loading an example is a change to the Document like any other, so it can be undone.
-      if (host) record(`load ${EXAMPLES[preset] ? EXAMPLES[preset].label : preset}`, null);
-      else { hist = [{ label: 'start', code: null, state: clone(S) }]; cur = 0; }
-      if (o.rep !== 'cards') { o.rep = 'cards'; showRep(); }
-      render(); play(first); header(); refresh();
-      if (rep !== 'cards') setRep(rep, tgt);
-    }
-
     // ---------- Representations ----------
     // One menu for every way of drawing the data. Each Representation has a fit test (so the editor can
     // suggest it), a renderer, and turns its own gestures into ordinary Operations: one Undo, one timeline,
@@ -1857,9 +1644,7 @@ import { GraphView } from './graph.js';
       if (o.rep === 'table') { const cs = tableCands(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="table" title="Which Binding">${cs.map(c => `<option${c.v.name === target.table ? ' selected' : ''}>${esc(c.v.name)}</option>`).join('')}</select>`; }
       if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which Bindings">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
       R.header.innerHTML = `<div class="dv-hdr">
-        <select class="dv-preset dv-example" title="Example data">${o.preset === 'custom' ? '<option selected disabled>Custom data</option>' : ''}${Object.entries(EXAMPLES).map(([k, p]) => `<option value="${k}"${k === o.preset ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
         ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Edit the Graph schema: which fields are the nodes, connections, label, tier and colour">Schema…</button><span class="dv-ghdr-slot"></span>' : ''}
-        ${g ? '' : '<span class="dv-src" title="Documents and live sessions are planned Data sources">Source: <b>Scratch</b></span>'}
         <div class="dv-seg" title="Notation">${Object.keys(LANG).map(l => `<button data-lang="${l}" class="${o.lang === l ? 'on' : ''}">${LANG[l].label}</button>`).join('')}</div>
         <select class="dv-speed" title="Speed: animations and Step-through in this Area">${Motion.SPEEDS.map(s => `<option value="${s}"${s === o.speed ? ' selected' : ''}>${Motion.speedLabel(s)}</option>`).join('')}</select>
         <button class="dv-motion${reduced() ? ' off' : ''}" data-motion title="Reduced motion: a Preference, so every Area follows">${reduced() ? 'Motion off' : 'Motion on'}</button></div>`;
@@ -1877,7 +1662,6 @@ import { GraphView } from './graph.js';
       });
       R.header.addEventListener('change', e => {
         if (e.target.classList.contains('dv-speed')) setSpeed(Number(e.target.value));
-        if (e.target.classList.contains('dv-example')) load(e.target.value, EXAMPLES[e.target.value].rep);
         if (e.target.dataset.tgt) setRep(o.rep, e.target.value);
       });
     }
@@ -1954,7 +1738,7 @@ import { GraphView } from './graph.js';
     o.rep = 'cards';
     setTool('select');
     render(); header(); toolbar(); refresh();
-    { const ex = EXAMPLES[o.preset], r0 = opts.rep || (ex && ex.rep); if (r0 && r0 !== 'cards') setRep(r0, opts.target); }
+    if (opts.rep && opts.rep !== 'cards') setRep(opts.rep, opts.target);
     // The Reduced motion Preference changed (here or in another Area): show its state in this header.
     const offReduced = R.header ? Motion.onReduced(() => { if (main.isConnected) header(); }) : () => {};
     // Areas are resized by the user at any time; keep Reference arrows attached.
@@ -1967,7 +1751,7 @@ import { GraphView } from './graph.js';
       select(target, index) { const v = find(target); select(v ? { varId: v.id, itemId: index === undefined ? undefined : v.items[index].id } : null); },
       pin(target) { const v = find(target); if (v) pin(v.id); },
       toggle(target) { const v = find(target); if (v) toggle(v.id); },
-      load, replay, setRep, startGraph, openSetup, fits, detect: () => detectGraphs(),
+      replay, setRep, startGraph, openSetup, fits, detect: () => detectGraphs(),
       guessSchema: (pk, over) => guessSchema(detectGraphs().find(c => c.pk === pk) || detectGraphs()[0], over),
       // The dataset a Graph view needs for a pair of Bindings: its saved schema, or one inferred from the values.
       graphDataset(pk) { const c = detectGraphs().find(x => x.pk === pk) || detectGraphs()[0]; if (!c) return null; return graphData(S.schemas[c.pk] || guessSchema(c)); },
@@ -1992,7 +1776,6 @@ import { GraphView } from './graph.js';
           if (!v) { toast(`There is no collection called <b>${esc(t)}</b>.`, 'err'); return false; }
           return exec(() => doOp(v, op, Object.fromEntries(Object.entries(a).map(([k, x]) => [k, fromJS(x)]))));
         },
-        load: example => EXAMPLES[example] && !busy ? exec(() => { load(example, EXAMPLES[example].rep); return true; }) : false,
         add: (name, value) => !busy && exec(() => addVar(name, value)),
         schema: (pk, schema) => !busy && exec(() => saveSchema(pk, clone(schema))),
         graph: (pk, label, change) => {
@@ -2007,14 +1790,9 @@ import { GraphView } from './graph.js';
       opOnSelection(op, a = {}) { const v = sel && getVar(sel.varId); return v ? doOp(v, op, Object.assign(args(), a)) : (toast('Select a collection first.', 'err'), false); },
       deleteSelected() { const v = sel && sel.itemId && getVar(sel.varId); if (!v) return false; return toolAct(v, v.items.find(x => x.id === sel.itemId), 'delete'); },
       get selectedKind() { const v = sel && getVar(sel.varId); return v ? v.kind : null; },
-      get options() { return { lang: o.lang, speed: o.speed, rep: o.rep, preset: o.preset, compact: o.compact }; },
+      get options() { return { lang: o.lang, speed: o.speed, rep: o.rep, compact: o.compact }; },
       dispose() { document.removeEventListener('keydown', onKeyDown); offReduced(); if (ro) ro.disconnect(); unmountGraph(); stepper.stop && stepper.stop(); },
     };
   }
 
-  // A Graph view dataset for an example, for pages that draw a graph without the editor around it (mockups).
-  function graphDataset(example, pk) {
-    const v = create({ main: document.createElement('div') }, { preset: example, reduced: true });
-    return v.graphDataset(pk);
-  }
-  export const DataViz = { create, fromJS, EXAMPLES, graphDataset, KIND, LANG, typeName, lit };
+  export const DataViz = { create, fromJS, KIND, LANG, typeName, lit };

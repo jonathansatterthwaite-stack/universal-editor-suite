@@ -3,13 +3,20 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.9.0';
+export const API_VERSION = '0.10.4';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
  * what an Editor shows go to the Properties editor, as the Document kind's Fields and the Editor's own Editor panels.
  */
 export type RegionId = 'header' | 'toolbar' | 'main';
+
+/**
+ * How an Area is shaped, so an editor can switch to another layout of the same content, as Blender's Timeline is a
+ * strip. `wide`: at least 3 times as wide as high and under 240 px high, such as a strip along the bottom. `tall`: the
+ * same turned on its side. `regular`: anything else. Since 0.10.2.
+ */
+export type AreaShape = 'wide' | 'tall' | 'regular';
 
 export interface RegionSpec {
   id: RegionId;
@@ -31,8 +38,12 @@ export interface EditorType<S = unknown> {
 export interface EditorInstance<S = unknown> {
   /** Render into the given region elements, with any library. Only the regions the type asked for are present. */
   mount(regions: Partial<Record<RegionId, HTMLElement>> & { main: HTMLElement }): void;
-  /** The main region's new size, at most once per animation frame. */
-  resize?(size: { w: number; h: number }): void;
+  /**
+   * The main region's size and shape, once when it is first laid out and then at most once per animation frame as
+   * it changes. `shape` (since 0.10.2) is the same for every editor, so the app's editors switch layouts at the same
+   * moment; the host also puts it on each region element as `data-shape`, for CSS.
+   */
+  resize?(size: { w: number; h: number; shape: AreaShape }): void;
   /** The Area gained or lost focus. */
   activate?(): void;
   deactivate?(): void;
@@ -107,6 +118,7 @@ export type DataEvent =
   | { type: 'data'; doc: string; cause: 'change' | 'undo' | 'redo' | 'reload'; label: string }
   | { type: 'selection'; doc: string }
   | { type: 'active'; doc: string | undefined }
+  /** Documents were added, removed or renamed, or a kind's code loaded (so `items` and Properties may say more). */
   | { type: 'documents' };
 
 export interface DataService {
@@ -138,6 +150,40 @@ export interface DataService {
   /** Make a Document the active one now, as when the user picks it in the Outliner. */
   setActive(doc: string): void;
   onChange(listener: (e: DataEvent) => void): () => void;
+  /**
+   * Every Document kind: id, title from its manifest, and the templates a new one can start from (`data.new` with
+   * `template`). Since 0.10.1.
+   */
+  kinds(): { id: string; title: string; extension?: string; transient?: boolean; templates: { id: string; title: string }[] }[];
+  /**
+   * A Document's Items as a tree, for an outline (the Outliner): from its kind's `items`, or for a kind without
+   * code, the fields of its data by JSON Pointer. Empty for a kind that describes Items but cannot list them.
+   * Since 0.10.1.
+   */
+  items(doc: string): OutlineItem[];
+  /**
+   * Draw the Document selector into `el` (editors only): the Document this editor shows (`show`), a menu of the
+   * other Documents of `kind`, its name to rename it, and New, Duplicate and Delete, as Blender's data-block
+   * selector. Picking another Document calls `pick`; the editor then shows it. When the Document shown is deleted,
+   * `pick` gets the next one of its kind, or undefined. While it shows none, the selector says so in `empty` (the
+   * editor's main element), with New and the kind's templates. Returns a function that takes it out. Since 0.10.1.
+   */
+  selector(el: HTMLElement, o: { kind: string; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
+}
+
+/** What a template's Document holds. `data` is called for each Document made from it. */
+export interface DocumentTemplate {
+  id: string;
+  data(): Json;
+}
+
+/** One Item in an outline of a Document. Its id is the Item id the Selection and Properties use. */
+export interface OutlineItem {
+  id: string;
+  name: string;
+  /** A short word for what it is, such as "list" or "circle". */
+  type?: string;
+  children?: OutlineItem[];
 }
 
 // ---- Properties: Panels of Fields, described by a Document kind and drawn by the host ----
@@ -176,6 +222,10 @@ export interface DocumentKind {
   describe?(data: Json, item?: string): PropertyPanel[];
   /** A short name for an Item, such as "Blur". */
   itemName?(data: Json, item: string): string | undefined;
+  /** The data of a new, empty Document of this kind (`data.new`). Without it, a new one starts as `{}`. Since 0.10.1. */
+  create?(): Json;
+  /** Its Items as a tree, for the Outliner. Since 0.10.1. */
+  items?(data: Json): OutlineItem[];
 }
 
 /**
@@ -327,13 +377,19 @@ export interface MenuService {
 
 /** The menus in the top bar of a main window. More menus (such as Area header menus) can use the same service later. */
 export type TopBarMenu = 'file' | 'edit' | 'view' | 'window' | 'help';
+/**
+ * Where a menu item goes: a top bar menu, or `search`, which has no button and only adds the item to Command search
+ * (F3). Command search offers every item of every menu, so put a Command there when it runs as it is (it finds its
+ * Document or Selection itself) but belongs in no top bar menu. Since 0.10.4.
+ */
+export type MenuId = TopBarMenu | 'search';
 
 /**
  * One item in a named menu, such as File > Open Folder…. An item runs a Command, so the menu shows the Command's
  * title, key and whether it can run now, and choosing it is the same as any other way of running it.
  */
 export interface MenuEntry {
-  menu: TopBarMenu;
+  menu: MenuId;
   command: string;
   args?: unknown;
   /** Defaults to the Command's title. */
@@ -343,6 +399,49 @@ export interface MenuEntry {
   group?: string;
   /** Shows a check mark when true. */
   checked?: () => boolean;
+}
+
+// ---- Tooltips ----
+
+/**
+ * One picture in a tooltip. `image` is a URL: PNG, JPEG, WebP, SVG or an animated GIF (shown still with Reduced
+ * Motion). `svg` is inline markup, a diagram that can use the theme's tokens (`var(--accent)`, `currentColor`), so
+ * it follows the theme; scripts and event attributes are taken out. `draw` is anything else: it gets an empty
+ * element of the given size, and may return a function to stop (an animation frame, a timer). With Reduced Motion an
+ * animated image or SVG shows its first frame only, so make the first frame the one that explains. Since 0.10.3.
+ */
+export type TooltipMedia =
+  | { image: string; alt: string; width?: number; height?: number; /** Default: a `.gif` URL is animated. */ animated?: boolean }
+  | { svg: string; alt: string; width?: number; height?: number }
+  | { /** `still`: Reduced Motion is on, so draw one frame. */ draw(el: HTMLElement, opts: { still: boolean }): void | (() => void); alt: string; width: number; height: number };
+
+/** A rich tooltip. Every part is optional; plain text works as a `title` does. Since 0.10.3. */
+export interface Tooltip {
+  /** The first line, in bold. */
+  title?: string;
+  /** What it does, in plain text; line breaks are kept. */
+  text?: string;
+  /** A shortcut to show, such as `Ctrl+Z`. */
+  shortcut?: string;
+  /** The Command it runs: its shortcut is shown, and its id when the user turns Command Tooltips on. */
+  command?: string;
+  media?: TooltipMedia | TooltipMedia[];
+  /** Code, in the monospace font, at the end. */
+  code?: string;
+  /** Its widest, in pixels (default 360). */
+  width?: number;
+}
+
+/**
+ * The app's tooltips (docs/PLAN.md §7.8). The shell draws them all in the theme, including plain `title`
+ * attributes, after the delay set in Preferences. Since 0.10.3.
+ */
+export interface TooltipService {
+  /**
+   * Give an element a tooltip. A function is called each time it is about to show, so it can say what is true then;
+   * returning `undefined` shows none. Replaces the element's `title` while set. Returns a function that takes it off.
+   */
+  set(el: Element, tip: string | Tooltip | (() => string | Tooltip | undefined)): () => void;
 }
 
 export interface MenusService {
@@ -361,6 +460,8 @@ export interface EditorContext {
   menus: MenusService;
   files: FilesService;
   settings: SettingsService;
+  /** Since 0.10.3. */
+  tooltips: TooltipService;
   area: {
     readonly id: string;
     /** Text shown next to the editor-type button. */
@@ -413,10 +514,17 @@ export interface PluginContributions {
    * Project as files with this ending, and files with it are opened as its Documents.
    */
   documentKinds?: { id: string; title: string; transient?: boolean; extension?: string }[];
+  /**
+   * Documents to start from, of its own kinds or another Plugin's: New offers them beside an empty one, under their
+   * `title`, which also names the Document made. `open`: one is made when the app starts with no saved session (a
+   * first run, or `?fresh`), as Blender's startup file opens a scene. Their data comes from the code (`templates`).
+   * Since 0.10.1.
+   */
+  templates?: { id: string; kind: string; title: string; open?: boolean }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];
-  menus?: { menu: TopBarMenu; command: string; args?: Json; label?: string; order?: number; group?: string }[];
+  menus?: { menu: MenuId; command: string; args?: Json; label?: string; order?: number; group?: string }[];
   /** Keys start with the Plugin's own prefix, such as `outliner.`. */
   settings?: Record<string, SettingSpec>;
 }
@@ -431,9 +539,16 @@ export interface PluginManifest {
   /** The Plugin API versions it works with, such as `^0.8.0`. */
   apiVersion: string;
   description?: string;
-  /** The module with the Plugin's code, relative to the manifest. The host app says how it is loaded. */
+  /**
+   * The module with the Plugin's code, relative to the manifest. A Plugin installed from a folder needs it, and it
+   * must be one ES module with no imports (bundle everything into it); the Plugins built into a host app are
+   * loaded the way the host app says.
+   */
   main?: string;
-  /** Native access the Plugin asks for. Checked by the host's services as they arrive (§6.4). */
+  /**
+   * What the Plugin asks to use. The user sees it before installing, and the host's services check it. Only
+   * `files` exists now: without it, `ctx.files` refuses every call.
+   */
   permissions?: string[];
   contributes?: PluginContributions;
 }
@@ -444,7 +559,7 @@ export interface PluginContext {
   commands: CommandService;
   /** In the Status bar of the window the user is working in. */
   notify: NotifyService;
-  data: Omit<DataService, 'show'>;
+  data: Omit<DataService, 'show' | 'selector'>;
   settings: SettingsService;
   menus: MenusService;
   files: FilesService;
@@ -458,6 +573,8 @@ export interface PluginModule {
   editors?: EditorType<any>[];
   /** One for each Document kind in the manifest that describes its Items itself. */
   documentKinds?: DocumentKind[];
+  /** One for each template in the manifest. Since 0.10.1. */
+  templates?: DocumentTemplate[];
   /**
    * Runs once, when the Plugin is first needed: register the manifest's Commands here. May return a function
    * that undoes it.

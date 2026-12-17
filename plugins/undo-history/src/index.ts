@@ -3,8 +3,11 @@
  * the layout. Click a step, or use the arrow keys, to go to it; the steps after it stay in the list, dimmed, until
  * a new change replaces them. Under each step is the Command call that made it, as in Blender's Info editor: which
  * module, which function and with what. A call can be selected, copied and run again.
+ *
+ * In a wide, low Area (shape `wide`, such as a strip along the bottom) the steps run left to right as one row,
+ * like Blender's Timeline, and each call is in its step's tooltip instead of under it.
  */
-import type { CommandCall, EditorType } from '@chimerikal/plugin-api';
+import type { AreaShape, CommandCall, EditorType } from '@chimerikal/plugin-api';
 
 const bare = /^[A-Za-z_$][\w$]*$/;
 /** Plain data as a JavaScript literal, on one line. */
@@ -25,7 +28,7 @@ export const callCode = (c: CommandCall) => `ctx.commands.run(${literal(c.comman
 const CSS = `
 .uh-list { position: absolute; inset: 0; overflow: auto; padding: 4px; outline: 0; }
 .uh-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 3px 8px; border-radius: 4px; cursor: default; white-space: nowrap; }
-.uh-step:hover { background: #363a42; }
+.uh-step:hover { background: var(--hover-bg); }
 .uh-step.future { color: var(--text-faint); }
 .uh-step.current { background: var(--accent-soft); }
 .uh-list:focus-visible .uh-step.current { outline: 1px solid var(--accent); outline-offset: -1px; }
@@ -36,8 +39,12 @@ const CSS = `
 .uh-call.none { font-family: var(--font); font-style: italic; color: var(--text-faint); }
 .uh-step.future .uh-call, .uh-step.future .uh-call b { color: var(--text-faint); }
 .uh-step.current .uh-call { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+.uh-list.wide { display: flex; align-items: center; gap: 4px; overflow: auto hidden; padding: 0 6px; scrollbar-width: thin; }
+.uh-list.wide .uh-step { display: flex; flex: none; padding: 3px 10px; border: 1px solid var(--border); border-radius: 11px; }
+.uh-list.wide .uh-step.current { border-color: var(--accent); }
+.uh-list.wide .uh-from, .uh-list.wide .uh-call { display: none; }
 .uh-btn { height: 20px; padding: 0 8px; border-radius: 4px; color: var(--text-dim); white-space: nowrap; }
-.uh-btn:not(:disabled):hover { background: #3b4049; color: var(--text); }
+.uh-btn:not(:disabled):hover { background: var(--button-bg); color: var(--text); }
 .uh-btn:disabled { opacity: .4; }
 .uh-btn[aria-pressed=true] { background: var(--accent-soft); color: var(--text); }
 `;
@@ -47,6 +54,7 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
   id: 'undo-history',
   create(ctx, initial) {
     let calls = initial?.calls ?? true;
+    let shape: AreaShape = 'regular';
     const list = document.createElement('div');
     list.className = 'uh-list';
     list.tabIndex = 0;
@@ -98,7 +106,13 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
       el.dataset.position = String(i);
       el.setAttribute('role', 'option');
       el.setAttribute('aria-selected', String(i === at));
-      el.title = title;
+      // The call is in the tooltip too: in a wide Area it is the only place it shows.
+      ctx.tooltips.set(el, {
+        title: label,
+        text: title,
+        // In a list the call is under the step already.
+        ...(call ? { command: call.command, ...(shape === 'wide' ? { code: callText(call) } : {}) } : {}),
+      });
       const l = document.createElement('span');
       l.className = 'uh-label';
       l.textContent = label;
@@ -128,16 +142,19 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
       const now = steps[at - 1]?.call;
       copyBtn.disabled = againBtn.disabled = !now;
       callsBtn.setAttribute('aria-pressed', String(calls));
-      const sig = JSON.stringify([at, steps, calls]);
+      callsBtn.hidden = shape === 'wide';
+      list.classList.toggle('wide', shape === 'wide');
+      list.setAttribute('aria-orientation', shape === 'wide' ? 'horizontal' : 'vertical');
+      const sig = JSON.stringify([at, steps, calls, shape]);
       if (sig === shown) return;
       shown = sig;
       list.replaceChildren(
         row(0, 'Start', '', 'The oldest state kept', at),
-        ...steps.map((s, i) => row(i + 1, s.label, s.from, `${s.label} (${s.from})`, at, calls ? s.call : undefined)),
+        ...steps.map((s, i) => row(i + 1, s.label, s.from, s.call ? `In ${s.from}, by ${s.call.module}` : `In ${s.from}`, at, calls || shape === 'wide' ? s.call : undefined)),
       );
       reveal();
     }
-    const reveal = () => list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+    const reveal = () => list.querySelector('.current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
     list.addEventListener('click', e => {
       const el = (e.target as Element).closest<HTMLElement>('[data-position]');
@@ -163,11 +180,18 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
       }
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const at = ctx.history.position();
-      const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: ctx.history.steps().length }[e.key];
+      const to = { ArrowUp: at - 1, ArrowLeft: at - 1, ArrowDown: at + 1, ArrowRight: at + 1, Home: 0, End: ctx.history.steps().length }[e.key];
       if (to === undefined) return;
       e.preventDefault();
       ctx.history.goTo(to);
     });
+
+    // In a row, the mouse wheel scrolls along it.
+    list.addEventListener('wheel', e => {
+      if (shape !== 'wide' || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      list.scrollLeft += e.deltaY;
+    }, { passive: false });
 
     let stop = () => {};
     return {
@@ -189,7 +213,13 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
         };
         render();
       },
-      resize: reveal,
+      resize(size) {
+        if (size.shape !== shape) {
+          shape = size.shape;
+          render();
+        }
+        reveal();
+      },
       getState: () => ({ calls }),
       dispose: () => stop(),
     };

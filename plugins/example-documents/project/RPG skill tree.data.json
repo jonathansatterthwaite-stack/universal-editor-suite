@@ -1,0 +1,1241 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "dataviz.data",
+  "data": {
+    "vars": [
+      {
+        "id": "sk1",
+        "kind": "dict",
+        "items": [
+          {
+            "id": "sk2",
+            "k": "strike",
+            "v": {
+              "id": "sk3",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk4",
+                  "k": "name",
+                  "v": "Strike"
+                },
+                {
+                  "id": "sk5",
+                  "k": "tier",
+                  "v": 1
+                },
+                {
+                  "id": "sk6",
+                  "k": "branch",
+                  "v": "warrior"
+                },
+                {
+                  "id": "sk7",
+                  "k": "cost",
+                  "v": 1
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk8",
+            "k": "spark",
+            "v": {
+              "id": "sk9",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "ska",
+                  "k": "name",
+                  "v": "Spark"
+                },
+                {
+                  "id": "skb",
+                  "k": "tier",
+                  "v": 1
+                },
+                {
+                  "id": "skc",
+                  "k": "branch",
+                  "v": "mage"
+                },
+                {
+                  "id": "skd",
+                  "k": "cost",
+                  "v": 1
+                }
+              ]
+            }
+          },
+          {
+            "id": "ske",
+            "k": "stealth",
+            "v": {
+              "id": "skf",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "skg",
+                  "k": "name",
+                  "v": "Stealth"
+                },
+                {
+                  "id": "skh",
+                  "k": "tier",
+                  "v": 1
+                },
+                {
+                  "id": "ski",
+                  "k": "branch",
+                  "v": "rogue"
+                },
+                {
+                  "id": "skj",
+                  "k": "cost",
+                  "v": 1
+                }
+              ]
+            }
+          },
+          {
+            "id": "skk",
+            "k": "cleave",
+            "v": {
+              "id": "skl",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "skm",
+                  "k": "name",
+                  "v": "Cleave"
+                },
+                {
+                  "id": "skn",
+                  "k": "tier",
+                  "v": 2
+                },
+                {
+                  "id": "sko",
+                  "k": "branch",
+                  "v": "warrior"
+                },
+                {
+                  "id": "skp",
+                  "k": "cost",
+                  "v": 2
+                }
+              ]
+            }
+          },
+          {
+            "id": "skq",
+            "k": "shieldwall",
+            "v": {
+              "id": "skr",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sks",
+                  "k": "name",
+                  "v": "Shield Wall"
+                },
+                {
+                  "id": "skt",
+                  "k": "tier",
+                  "v": 2
+                },
+                {
+                  "id": "sku",
+                  "k": "branch",
+                  "v": "warrior"
+                },
+                {
+                  "id": "skv",
+                  "k": "cost",
+                  "v": 2
+                }
+              ]
+            }
+          },
+          {
+            "id": "skw",
+            "k": "fireball",
+            "v": {
+              "id": "skx",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sky",
+                  "k": "name",
+                  "v": "Fireball"
+                },
+                {
+                  "id": "skz",
+                  "k": "tier",
+                  "v": 2
+                },
+                {
+                  "id": "sk10",
+                  "k": "branch",
+                  "v": "mage"
+                },
+                {
+                  "id": "sk11",
+                  "k": "cost",
+                  "v": 2
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk12",
+            "k": "frostbolt",
+            "v": {
+              "id": "sk13",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk14",
+                  "k": "name",
+                  "v": "Frost Bolt"
+                },
+                {
+                  "id": "sk15",
+                  "k": "tier",
+                  "v": 2
+                },
+                {
+                  "id": "sk16",
+                  "k": "branch",
+                  "v": "mage"
+                },
+                {
+                  "id": "sk17",
+                  "k": "cost",
+                  "v": 2
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk18",
+            "k": "backstab",
+            "v": {
+              "id": "sk19",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk1a",
+                  "k": "name",
+                  "v": "Backstab"
+                },
+                {
+                  "id": "sk1b",
+                  "k": "tier",
+                  "v": 2
+                },
+                {
+                  "id": "sk1c",
+                  "k": "branch",
+                  "v": "rogue"
+                },
+                {
+                  "id": "sk1d",
+                  "k": "cost",
+                  "v": 2
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk1e",
+            "k": "whirlwind",
+            "v": {
+              "id": "sk1f",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk1g",
+                  "k": "name",
+                  "v": "Whirlwind"
+                },
+                {
+                  "id": "sk1h",
+                  "k": "tier",
+                  "v": 3
+                },
+                {
+                  "id": "sk1i",
+                  "k": "branch",
+                  "v": "warrior"
+                },
+                {
+                  "id": "sk1j",
+                  "k": "cost",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk1k",
+            "k": "spellblade",
+            "v": {
+              "id": "sk1l",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk1m",
+                  "k": "name",
+                  "v": "Spellblade"
+                },
+                {
+                  "id": "sk1n",
+                  "k": "tier",
+                  "v": 3
+                },
+                {
+                  "id": "sk1o",
+                  "k": "branch",
+                  "v": "hybrid"
+                },
+                {
+                  "id": "sk1p",
+                  "k": "cost",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk1q",
+            "k": "meteor",
+            "v": {
+              "id": "sk1r",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk1s",
+                  "k": "name",
+                  "v": "Meteor"
+                },
+                {
+                  "id": "sk1t",
+                  "k": "tier",
+                  "v": 3
+                },
+                {
+                  "id": "sk1u",
+                  "k": "branch",
+                  "v": "mage"
+                },
+                {
+                  "id": "sk1v",
+                  "k": "cost",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk1w",
+            "k": "shadowstep",
+            "v": {
+              "id": "sk1x",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk1y",
+                  "k": "name",
+                  "v": "Shadow Step"
+                },
+                {
+                  "id": "sk1z",
+                  "k": "tier",
+                  "v": 3
+                },
+                {
+                  "id": "sk20",
+                  "k": "branch",
+                  "v": "rogue"
+                },
+                {
+                  "id": "sk21",
+                  "k": "cost",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk22",
+            "k": "avatar",
+            "v": {
+              "id": "sk23",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk24",
+                  "k": "name",
+                  "v": "Avatar of War"
+                },
+                {
+                  "id": "sk25",
+                  "k": "tier",
+                  "v": 4
+                },
+                {
+                  "id": "sk26",
+                  "k": "branch",
+                  "v": "warrior"
+                },
+                {
+                  "id": "sk27",
+                  "k": "cost",
+                  "v": 5
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk28",
+            "k": "archmage",
+            "v": {
+              "id": "sk29",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk2a",
+                  "k": "name",
+                  "v": "Archmage"
+                },
+                {
+                  "id": "sk2b",
+                  "k": "tier",
+                  "v": 4
+                },
+                {
+                  "id": "sk2c",
+                  "k": "branch",
+                  "v": "mage"
+                },
+                {
+                  "id": "sk2d",
+                  "k": "cost",
+                  "v": 5
+                }
+              ]
+            }
+          }
+        ],
+        "name": "skills",
+        "area": "a"
+      },
+      {
+        "id": "sk2e",
+        "kind": "list",
+        "items": [
+          {
+            "id": "sk2f",
+            "v": {
+              "id": "sk2g",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk2h",
+                  "k": "id",
+                  "v": "s1"
+                },
+                {
+                  "id": "sk2i",
+                  "k": "from",
+                  "v": "strike"
+                },
+                {
+                  "id": "sk2j",
+                  "k": "to",
+                  "v": "cleave"
+                },
+                {
+                  "id": "sk2k",
+                  "k": "when",
+                  "v": {
+                    "id": "sk2l",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk2m",
+                        "k": "level",
+                        "v": 5
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk2n",
+            "v": {
+              "id": "sk2o",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk2p",
+                  "k": "id",
+                  "v": "s2"
+                },
+                {
+                  "id": "sk2q",
+                  "k": "from",
+                  "v": "strike"
+                },
+                {
+                  "id": "sk2r",
+                  "k": "to",
+                  "v": "shieldwall"
+                },
+                {
+                  "id": "sk2s",
+                  "k": "when",
+                  "v": {
+                    "id": "sk2t",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk2u",
+                        "k": "level",
+                        "v": 5
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "sk2v",
+                  "k": "exclusive",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk2w",
+            "v": {
+              "id": "sk2x",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk2y",
+                  "k": "id",
+                  "v": "s3"
+                },
+                {
+                  "id": "sk2z",
+                  "k": "from",
+                  "v": "cleave"
+                },
+                {
+                  "id": "sk30",
+                  "k": "to",
+                  "v": "shieldwall"
+                },
+                {
+                  "id": "sk31",
+                  "k": "direction",
+                  "v": "two-way"
+                },
+                {
+                  "id": "sk32",
+                  "k": "gold",
+                  "v": 100
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk33",
+            "v": {
+              "id": "sk34",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk35",
+                  "k": "id",
+                  "v": "s4"
+                },
+                {
+                  "id": "sk36",
+                  "k": "from",
+                  "v": "cleave"
+                },
+                {
+                  "id": "sk37",
+                  "k": "to",
+                  "v": "whirlwind"
+                },
+                {
+                  "id": "sk38",
+                  "k": "when",
+                  "v": {
+                    "id": "sk39",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk3a",
+                        "k": "level",
+                        "v": 12
+                      },
+                      {
+                        "id": "sk3b",
+                        "k": "points",
+                        "v": 6
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk3c",
+            "v": {
+              "id": "sk3d",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk3e",
+                  "k": "id",
+                  "v": "s5"
+                },
+                {
+                  "id": "sk3f",
+                  "k": "from",
+                  "v": "whirlwind"
+                },
+                {
+                  "id": "sk3g",
+                  "k": "to",
+                  "v": "avatar"
+                },
+                {
+                  "id": "sk3h",
+                  "k": "when",
+                  "v": {
+                    "id": "sk3i",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk3j",
+                        "k": "level",
+                        "v": 25
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk3k",
+            "v": {
+              "id": "sk3l",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk3m",
+                  "k": "id",
+                  "v": "s6"
+                },
+                {
+                  "id": "sk3n",
+                  "k": "from",
+                  "v": "shieldwall"
+                },
+                {
+                  "id": "sk3o",
+                  "k": "to",
+                  "v": "avatar"
+                },
+                {
+                  "id": "sk3p",
+                  "k": "when",
+                  "v": {
+                    "id": "sk3q",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk3r",
+                        "k": "level",
+                        "v": 30
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk3s",
+            "v": {
+              "id": "sk3t",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk3u",
+                  "k": "id",
+                  "v": "s7"
+                },
+                {
+                  "id": "sk3v",
+                  "k": "from",
+                  "v": "spark"
+                },
+                {
+                  "id": "sk3w",
+                  "k": "to",
+                  "v": "fireball"
+                },
+                {
+                  "id": "sk3x",
+                  "k": "when",
+                  "v": {
+                    "id": "sk3y",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk3z",
+                        "k": "level",
+                        "v": 5
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk40",
+            "v": {
+              "id": "sk41",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk42",
+                  "k": "id",
+                  "v": "s8"
+                },
+                {
+                  "id": "sk43",
+                  "k": "from",
+                  "v": "spark"
+                },
+                {
+                  "id": "sk44",
+                  "k": "to",
+                  "v": "frostbolt"
+                },
+                {
+                  "id": "sk45",
+                  "k": "when",
+                  "v": {
+                    "id": "sk46",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk47",
+                        "k": "level",
+                        "v": 5
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "sk48",
+                  "k": "exclusive",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk49",
+            "v": {
+              "id": "sk4a",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk4b",
+                  "k": "id",
+                  "v": "s9"
+                },
+                {
+                  "id": "sk4c",
+                  "k": "from",
+                  "v": "fireball"
+                },
+                {
+                  "id": "sk4d",
+                  "k": "to",
+                  "v": "meteor"
+                },
+                {
+                  "id": "sk4e",
+                  "k": "when",
+                  "v": {
+                    "id": "sk4f",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk4g",
+                        "k": "level",
+                        "v": 15
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk4h",
+            "v": {
+              "id": "sk4i",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk4j",
+                  "k": "id",
+                  "v": "s10"
+                },
+                {
+                  "id": "sk4k",
+                  "k": "from",
+                  "v": "frostbolt"
+                },
+                {
+                  "id": "sk4l",
+                  "k": "to",
+                  "v": "meteor"
+                },
+                {
+                  "id": "sk4m",
+                  "k": "when",
+                  "v": {
+                    "id": "sk4n",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk4o",
+                        "k": "level",
+                        "v": 15
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk4p",
+            "v": {
+              "id": "sk4q",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk4r",
+                  "k": "id",
+                  "v": "s11"
+                },
+                {
+                  "id": "sk4s",
+                  "k": "from",
+                  "v": "meteor"
+                },
+                {
+                  "id": "sk4t",
+                  "k": "to",
+                  "v": "archmage"
+                },
+                {
+                  "id": "sk4u",
+                  "k": "when",
+                  "v": {
+                    "id": "sk4v",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk4w",
+                        "k": "level",
+                        "v": 30
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk4x",
+            "v": {
+              "id": "sk4y",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk4z",
+                  "k": "id",
+                  "v": "s12"
+                },
+                {
+                  "id": "sk50",
+                  "k": "from",
+                  "v": "cleave"
+                },
+                {
+                  "id": "sk51",
+                  "k": "to",
+                  "v": "spellblade"
+                },
+                {
+                  "id": "sk52",
+                  "k": "when",
+                  "v": {
+                    "id": "sk53",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk54",
+                        "k": "level",
+                        "v": 15
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "sk55",
+                  "k": "requires",
+                  "v": {
+                    "id": "sk56",
+                    "kind": "list",
+                    "items": [
+                      {
+                        "id": "sk57",
+                        "v": "fireball"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk58",
+            "v": {
+              "id": "sk59",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk5a",
+                  "k": "id",
+                  "v": "s13"
+                },
+                {
+                  "id": "sk5b",
+                  "k": "from",
+                  "v": "fireball"
+                },
+                {
+                  "id": "sk5c",
+                  "k": "to",
+                  "v": "spellblade"
+                },
+                {
+                  "id": "sk5d",
+                  "k": "when",
+                  "v": {
+                    "id": "sk5e",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk5f",
+                        "k": "level",
+                        "v": 15
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "sk5g",
+                  "k": "requires",
+                  "v": {
+                    "id": "sk5h",
+                    "kind": "list",
+                    "items": [
+                      {
+                        "id": "sk5i",
+                        "v": "cleave"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk5j",
+            "v": {
+              "id": "sk5k",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk5l",
+                  "k": "id",
+                  "v": "s14"
+                },
+                {
+                  "id": "sk5m",
+                  "k": "from",
+                  "v": "stealth"
+                },
+                {
+                  "id": "sk5n",
+                  "k": "to",
+                  "v": "backstab"
+                },
+                {
+                  "id": "sk5o",
+                  "k": "when",
+                  "v": {
+                    "id": "sk5p",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk5q",
+                        "k": "level",
+                        "v": 5
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk5r",
+            "v": {
+              "id": "sk5s",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk5t",
+                  "k": "id",
+                  "v": "s15"
+                },
+                {
+                  "id": "sk5u",
+                  "k": "from",
+                  "v": "backstab"
+                },
+                {
+                  "id": "sk5v",
+                  "k": "to",
+                  "v": "shadowstep"
+                },
+                {
+                  "id": "sk5w",
+                  "k": "when",
+                  "v": {
+                    "id": "sk5x",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk5y",
+                        "k": "level",
+                        "v": 14
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk5z",
+            "v": {
+              "id": "sk60",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk61",
+                  "k": "id",
+                  "v": "s16"
+                },
+                {
+                  "id": "sk62",
+                  "k": "from",
+                  "v": "stealth"
+                },
+                {
+                  "id": "sk63",
+                  "k": "to",
+                  "v": "spellblade"
+                },
+                {
+                  "id": "sk64",
+                  "k": "when",
+                  "v": {
+                    "id": "sk65",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "sk66",
+                        "k": "level",
+                        "v": 20
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "sk67",
+                  "k": "hidden",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "sk68",
+            "v": {
+              "id": "sk69",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "sk6a",
+                  "k": "id",
+                  "v": "s17"
+                },
+                {
+                  "id": "sk6b",
+                  "k": "from",
+                  "v": "archmage"
+                },
+                {
+                  "id": "sk6c",
+                  "k": "to",
+                  "v": "spark"
+                },
+                {
+                  "id": "sk6d",
+                  "k": "gold",
+                  "v": 500
+                }
+              ]
+            }
+          }
+        ],
+        "name": "links",
+        "area": "e"
+      },
+      {
+        "id": "sk6e",
+        "kind": "set",
+        "items": [
+          {
+            "id": "sk6f",
+            "v": "strike"
+          },
+          {
+            "id": "sk6g",
+            "v": "spark"
+          },
+          {
+            "id": "sk6h",
+            "v": "cleave"
+          }
+        ],
+        "name": "learned",
+        "area": "c"
+      }
+    ],
+    "pins": [],
+    "schemas": {
+      "skills|links": {
+        "bind": {
+          "nodes": "skills",
+          "connections": "links",
+          "from": "from",
+          "to": "to"
+        },
+        "node": {
+          "noun": "skill",
+          "label": "name",
+          "tier": "tier",
+          "tierLabel": "Tier",
+          "tierNames": {
+            "1": "Tier I",
+            "2": "Tier II",
+            "3": "Tier III",
+            "4": "Tier IV · Ultimate"
+          },
+          "group": "branch",
+          "colors": {
+            "warrior": "#ff8a65",
+            "mage": "#6aa5ff",
+            "rogue": "#5ccf8a",
+            "hybrid": "#c792ea"
+          },
+          "subtitle": "{cost} pts"
+        },
+        "relations": {
+          "forward": "unlocks",
+          "backward": "refunds into",
+          "lateral": "swaps with"
+        },
+        "progress": {
+          "bind": "learned",
+          "label": "Learned",
+          "view": "Player view"
+        },
+        "qualities": [
+          {
+            "perWay": true,
+            "key": "level",
+            "label": "Level",
+            "type": "number",
+            "prefix": "Lv "
+          },
+          {
+            "perWay": true,
+            "key": "points",
+            "label": "Points in tree",
+            "type": "number",
+            "suffix": " pts in tree"
+          },
+          {
+            "key": "exclusive",
+            "label": "Exclusive choice",
+            "type": "bool",
+            "default": false,
+            "encode": "dash"
+          },
+          {
+            "key": "gold",
+            "label": "Gold cost",
+            "type": "number",
+            "default": 0,
+            "encode": "badge",
+            "badge": "{v}g"
+          },
+          {
+            "key": "hidden",
+            "label": "Hidden until found",
+            "type": "bool",
+            "default": false,
+            "encode": "dots",
+            "hideInProgressView": true
+          }
+        ]
+      }
+    }
+  }
+}

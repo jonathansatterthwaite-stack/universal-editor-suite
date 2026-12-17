@@ -1,0 +1,20 @@
+{
+  "id": "core.example-documents",
+  "name": "Example Documents",
+  "version": "0.1.0",
+  "apiVersion": "^0.10.1",
+  "description": "Example Documents to try the editors with: offered under New, and opened when the app starts fresh. Only in development builds.",
+  "main": "src/index.ts",
+  "contributes": {
+    "templates": [
+      { "id": "examples.basics", "kind": "dataviz.data", "title": "Basics", "open": true },
+      { "id": "examples.nested", "kind": "dataviz.data", "title": "Nested data" },
+      { "id": "examples.creatures", "kind": "dataviz.data", "title": "Creature evolutions" },
+      { "id": "examples.skills", "kind": "dataviz.data", "title": "RPG skill tree" },
+      { "id": "examples.courses", "kind": "dataviz.data", "title": "Course prerequisites" },
+      { "id": "examples.orders", "kind": "dataviz.data", "title": "Order states" },
+      { "id": "examples.scene", "kind": "scene", "title": "Sample scene", "open": true },
+      { "id": "examples.notes", "kind": "text", "title": "Notes", "open": true }
+    ]
+  }
+}

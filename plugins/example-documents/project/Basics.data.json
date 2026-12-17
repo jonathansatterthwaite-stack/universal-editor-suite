@@ -1,0 +1,122 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "dataviz.data",
+  "data": {
+    "vars": [
+      {
+        "id": "ba1",
+        "kind": "list",
+        "items": [
+          {
+            "id": "ba2",
+            "v": 12
+          },
+          {
+            "id": "ba3",
+            "v": 7
+          },
+          {
+            "id": "ba4",
+            "v": 31
+          },
+          {
+            "id": "ba5",
+            "v": 7
+          },
+          {
+            "id": "ba6",
+            "v": 18
+          },
+          {
+            "id": "ba7",
+            "v": 25
+          }
+        ],
+        "name": "scores",
+        "area": "a"
+      },
+      {
+        "id": "ba8",
+        "kind": "dict",
+        "items": [
+          {
+            "id": "ba9",
+            "k": "ana",
+            "v": 31
+          },
+          {
+            "id": "baa",
+            "k": "bo",
+            "v": 27
+          },
+          {
+            "id": "bab",
+            "k": "cy",
+            "v": 45
+          }
+        ],
+        "name": "ages",
+        "area": "b"
+      },
+      {
+        "id": "bac",
+        "kind": "set",
+        "items": [
+          {
+            "id": "bad",
+            "v": "red"
+          },
+          {
+            "id": "bae",
+            "v": "green"
+          },
+          {
+            "id": "baf",
+            "v": "blue"
+          }
+        ],
+        "name": "tags",
+        "area": "c"
+      },
+      {
+        "id": "bag",
+        "kind": "tuple",
+        "items": [
+          {
+            "id": "bah",
+            "v": 3
+          },
+          {
+            "id": "bai",
+            "v": 4
+          }
+        ],
+        "name": "point",
+        "area": "d"
+      },
+      {
+        "id": "baj",
+        "kind": "linked",
+        "items": [
+          {
+            "id": "bak",
+            "v": "A"
+          },
+          {
+            "id": "bal",
+            "v": "B"
+          },
+          {
+            "id": "bam",
+            "v": "D"
+          }
+        ],
+        "name": "route",
+        "area": "e"
+      }
+    ],
+    "pins": [],
+    "schemas": {}
+  }
+}

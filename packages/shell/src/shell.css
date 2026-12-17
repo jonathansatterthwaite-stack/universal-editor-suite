@@ -1,20 +1,34 @@
 /* Shell styling. Everything uses the design tokens (docs/PLAN.md §7.4), the same names as mockups/mockup.css. */
 :root {
+  /* The Dark theme (theme.ts THEMES.dark): a theme sets these on the document, and the user's changes go on top. */
+  color-scheme: dark;
   --app-bg: #16181c;
   --area-bg: #24272d;
   --header-bg: #2e3239;
   --region-bg: #2a2d33;
   --panel-bg: #30343b;
+  --menu-bg: #1e2126;
+  --tip-bg: #1b1e22;
   --field-bg: #1c1f23;
   --field-border: #3a3f47;
+  --button-bg: #3b4049;
+  --button-hover: #454b55;
+  --hover-bg: #2b2f36;
+  --chip-bg: #1f2226;
+  --border: #3a3f47;
+  --line: #1f2226;
+  --tip-border: #3a3f47;
   --text: #d5d8de;
   --text-dim: #8b919b;
   --text-faint: #626873;
+  --on-accent: #ffffff;
   --accent: #4a8cff;
-  --accent-soft: rgba(74, 140, 255, .2);
   --danger: #ff6b6b;
   --warn: #f0b43c;
   --ok: #5ccf8a;
+  --shadow: rgba(0, 0, 0, .45);
+  /* Made from the tokens above, so a theme need not set them. */
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --radius: 5px;
   --header-height: 28px;
   --font: "Segoe UI", system-ui, sans-serif;
@@ -34,14 +48,14 @@
 .ck-logo { color: var(--accent); font-size: 16px; }
 .ck-apptitle { font-weight: 600; }
 .ck-menubar { display: flex; gap: 1px; margin-left: 10px; }
-.ck-project { height: 22px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; padding: 0 8px; margin-left: 6px; border-radius: 4px; display: flex; align-items: center; gap: 5px; color: var(--text-dim) !important; background: #1f2226 !important; white-space: nowrap; }
-.ck-project:hover { color: var(--text) !important; background: #2b2f36 !important; }
+.ck-project { height: 22px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; padding: 0 8px; margin-left: 6px; border-radius: 4px; display: flex; align-items: center; gap: 5px; color: var(--text-dim) !important; background: var(--chip-bg) !important; white-space: nowrap; }
+.ck-project:hover { color: var(--text) !important; background: var(--hover-bg) !important; }
 .ck-project.none { font-style: italic; }
 .ck-project .ck-dot { color: var(--warn); font-size: 9px; }
 .ck-project .ck-dot:empty { display: none; }
 .ck-mbtn { height: 24px; padding: 0 9px; border-radius: 4px; color: var(--text) !important; }
-.ck-mbtn:hover, .ck-mbtn.open { background: #2b2f36 !important; }
-.ck-mbtn.open { background: #343941 !important; }
+.ck-mbtn:hover, .ck-mbtn.open { background: var(--hover-bg) !important; }
+.ck-mbtn.open { background: var(--button-bg) !important; }
 .ck-mbtn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .ck-spacer { flex: 1; }
 .ck-topbar > * { flex-shrink: 0; }
@@ -51,9 +65,9 @@
 .ck-wstabs { display: flex; align-items: flex-end; gap: 2px; margin-left: 14px; height: 100%; flex: 0 1 auto; min-width: 110px; overflow-x: auto; scrollbar-width: none; }
 .ck-wstab {
   height: 24px; padding: 0 12px; border-radius: 5px 5px 0 0; white-space: nowrap; color: var(--text-dim) !important;
-  background: #1f2226 !important;
+  background: var(--chip-bg) !important;
 }
-.ck-wstab:hover { color: var(--text) !important; background: #2b2f36 !important; }
+.ck-wstab:hover { color: var(--text) !important; background: var(--hover-bg) !important; }
 .ck-wstab.active { color: var(--text) !important; background: var(--header-bg) !important; box-shadow: inset 0 2px 0 var(--accent); }
 .ck-wstab.elsewhere { font-style: italic; opacity: .6; }
 .ck-wstab.dragging { opacity: .5; outline: 1px dashed var(--accent); outline-offset: -1px; }
@@ -63,48 +77,74 @@
   color: var(--text); font: inherit; outline: none; user-select: text;
 }
 .ck-wsadd { width: 24px; height: 24px; margin-bottom: 0; border-radius: 4px; color: var(--text-dim) !important; font-size: 15px; flex: none; }
-.ck-wsadd:hover { background: #2b2f36 !important; color: var(--text) !important; }
+.ck-wsadd:hover { background: var(--hover-bg) !important; color: var(--text) !important; }
 .ck-tbtn { height: 22px; padding: 0 9px; border-radius: 4px; color: var(--text-dim) !important; }
-.ck-tbtn:not(:disabled):hover { background: #2b2f36; color: var(--text) !important; }
+.ck-tbtn:not(:disabled):hover { background: var(--hover-bg); color: var(--text) !important; }
 .ck-tbtn:disabled { opacity: .4; }
 
 .ck-statusbar { height: 24px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px; color: var(--text-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
 .ck-hint b, .ck-stoast b { color: var(--text); }
-.ck-stoast { color: var(--text); padding: 1px 8px; border-radius: 3px; background: #2b2f36; animation: ck-toast 3.2s forwards; }
-.ck-stoast.err { background: rgba(255, 107, 107, .16); color: #ffb3b3; }
+.ck-stoast { color: var(--text); padding: 1px 8px; border-radius: 3px; background: var(--hover-bg); animation: ck-toast 3.2s forwards; }
+.ck-stoast.err { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .ck-status-right { margin-left: auto; }
 
 /* ---------- Screen, Areas, regions ---------- */
 .ck-screen { position: relative; flex: 1; min-height: 0; }
 .ck-area { position: absolute; background: var(--area-bg); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-.ck-area.active { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.ck-area.active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent); }
 .ck-area-header { height: var(--header-height); flex: none; display: flex; align-items: center; gap: 2px; padding: 0 4px; background: var(--header-bg); min-width: 0; }
 .editor-type-btn {
   display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 5px 0 7px; border-radius: 4px; flex: none;
-  background: #3b4049 !important; font-weight: 600; margin-right: 4px; white-space: nowrap;
+  background: var(--button-bg) !important; font-weight: 600; margin-right: 4px; white-space: nowrap;
 }
-.editor-type-btn:hover { background: #454b55 !important; }
+.editor-type-btn:hover { background: var(--button-hover) !important; }
 .editor-type-btn .chev { color: var(--text-dim); font-size: 10px; }
-.editor-type-btn.open { background: var(--accent) !important; color: #fff !important; }
-.editor-type-btn.open .chev { color: #fff; }
-.editor-type-btn.warn { background: #4a3d22 !important; color: #ffd98a !important; }
+.editor-type-btn.open { background: var(--accent) !important; color: var(--on-accent) !important; }
+.editor-type-btn.open .chev { color: var(--on-accent); }
+.editor-type-btn.warn { background: color-mix(in srgb, var(--warn) 22%, var(--header-bg)) !important; color: var(--warn) !important; }
 .ck-area-title { color: var(--text-dim); margin-right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 40%; }
 .ck-hslot { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
 .region-header { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .hbtn { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--text-dim) !important; flex: none; font-size: 13px; }
-.hbtn:hover { background: #3b4049; color: var(--text) !important; }
-.hbtn.on { background: var(--accent); color: #fff !important; }
+.hbtn:hover { background: var(--button-bg); color: var(--text) !important; }
+.hbtn.on { background: var(--accent); color: var(--on-accent) !important; }
+/* A folded header, opened: the editor's own buttons on as many rows as they need, over the Area's top. */
+.ck-area-header.unfolded { position: absolute; top: 0; left: 0; right: 0; z-index: 7; height: auto; flex-wrap: wrap; padding: 3px 4px 5px; row-gap: 4px; box-shadow: 0 6px 16px var(--shadow); }
+.ck-area-header.unfolded .ck-fold { margin-left: auto; }
+.ck-area-header.unfolded .ck-hslot { order: 1; flex: 1 0 100%; overflow: visible; }
+.ck-area-header.unfolded .region-header { flex-wrap: wrap; row-gap: 4px; }
+.ck-area-header.unfolded .region-header > * { flex-shrink: 0; max-width: 100%; }
+.ck-hspacer { height: var(--header-height); flex: none; }
+.ck-fold { font-size: 14px; }
+
+/* ---------- Tooltips (tooltip.ts) ---------- */
+.ck-tip {
+  position: fixed; z-index: 150; box-sizing: border-box; max-width: 360px; padding: 6px 9px 7px; display: flex; flex-direction: column; gap: 5px;
+  background: var(--tip-bg); color: var(--text); border: 1px solid var(--tip-border); border-radius: var(--radius);
+  box-shadow: 0 6px 18px var(--shadow); font: 12px/1.4 var(--font); pointer-events: none; overflow-wrap: anywhere;
+}
+.ck-tip[hidden] { display: none; }
+.ck-tip-head { display: flex; align-items: baseline; gap: 14px; }
+.ck-tip-title { font-weight: 600; flex: 1; }
+.ck-tip-head .ck-keys { margin-left: auto; color: var(--text-dim); white-space: nowrap; }
+.ck-tip-text { color: var(--text-dim); white-space: pre-line; }
+.ck-tip-head + .ck-tip-text { margin-top: -2px; }
+.ck-tip-media { max-width: 100%; border-radius: 3px; overflow: hidden; background: var(--field-bg); align-self: flex-start; display: grid; place-items: center; }
+.ck-tip-media img, .ck-tip-media canvas, .ck-tip-media svg { display: block; max-width: 100%; height: auto; }
+.ck-tip-code { margin: 0; padding: 4px 6px; border-radius: 3px; background: var(--field-bg); color: var(--text); font: 11px/1.45 var(--mono); white-space: pre-wrap; }
+.ck-tip-cmd { color: var(--text-faint); font: 11px var(--mono); }
+.ck-tip.still * { animation: none !important; transition: none !important; }
 
 .ck-area-body { flex: 1; display: flex; min-height: 0; position: relative; }
-.region-toolbar { width: 38px; flex: none; background: var(--region-bg); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border-right: 1px solid #1f2226; overflow: hidden; }
+.region-toolbar { width: 38px; flex: none; background: var(--region-bg); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border-right: 1px solid var(--line); overflow: hidden; }
 .region-main { flex: 1; position: relative; overflow: hidden; min-width: 0; }
 
 /* Corner zones: faint triangles that hint at the split/join grab zone. */
 .ck-corner { position: absolute; width: 12px; height: 12px; z-index: 5; cursor: crosshair; opacity: .9; }
-.ck-corner.tl { left: 0; top: 0; background: linear-gradient(135deg, rgba(255,255,255,.14) 50%, transparent 50%); }
-.ck-corner.tr { right: 0; top: 0; background: linear-gradient(225deg, rgba(255,255,255,.14) 50%, transparent 50%); }
-.ck-corner.bl { left: 0; bottom: 0; background: linear-gradient(45deg, rgba(255,255,255,.14) 50%, transparent 50%); }
-.ck-corner.br { right: 0; bottom: 0; background: linear-gradient(315deg, rgba(255,255,255,.14) 50%, transparent 50%); }
+.ck-corner.tl { left: 0; top: 0; background: linear-gradient(135deg, color-mix(in srgb, var(--text) 16%, transparent) 50%, transparent 50%); }
+.ck-corner.tr { right: 0; top: 0; background: linear-gradient(225deg, color-mix(in srgb, var(--text) 16%, transparent) 50%, transparent 50%); }
+.ck-corner.bl { left: 0; bottom: 0; background: linear-gradient(45deg, color-mix(in srgb, var(--text) 16%, transparent) 50%, transparent 50%); }
+.ck-corner.br { right: 0; bottom: 0; background: linear-gradient(315deg, color-mix(in srgb, var(--text) 16%, transparent) 50%, transparent 50%); }
 .ck-corner.tl:hover { background: linear-gradient(135deg, var(--accent) 50%, transparent 50%); }
 .ck-corner.tr:hover { background: linear-gradient(225deg, var(--accent) 50%, transparent 50%); }
 .ck-corner.bl:hover { background: linear-gradient(45deg, var(--accent) 50%, transparent 50%); }
@@ -114,58 +154,58 @@
 .ck-divider { position: absolute; z-index: 10; }
 .ck-divider.vertical { cursor: col-resize; }
 .ck-divider.horizontal { cursor: row-resize; }
-.ck-divider:hover::after { content: ''; position: absolute; background: rgba(74, 140, 255, .55); border-radius: 1px; }
+.ck-divider:hover::after { content: ''; position: absolute; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 1px; }
 .ck-divider.vertical:hover::after { left: 3px; width: 2px; top: 4px; bottom: 4px; }
 .ck-divider.horizontal:hover::after { top: 3px; height: 2px; left: 4px; right: 4px; }
 
 /* ---------- Gesture overlays ---------- */
 .ck-overlay { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
-.ck-ov-line { position: absolute; background: var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.ck-ov-line { position: absolute; background: var(--accent); box-shadow: 0 0 0 1px var(--shadow); }
 .ck-ov-line.bad { background: var(--danger); }
 .ck-ov-shade { position: absolute; background: var(--accent-soft); }
-.ck-ov-shade.bad { background: rgba(255, 107, 107, .12); }
+.ck-ov-shade.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .ck-ov-join { position: absolute; background: rgba(8, 10, 14, .62); border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #fff; text-align: center; padding: 10px; }
 .ck-ov-join.bad { background: rgba(80, 20, 24, .55); }
-.ck-ov-arrow { font-size: 56px; line-height: 1; color: var(--accent); text-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
+.ck-ov-arrow { font-size: 56px; line-height: 1; color: var(--accent); text-shadow: 0 2px 8px var(--shadow); }
 .ck-ov-join.bad .ck-ov-arrow { color: var(--danger); }
 .ck-ov-label { font-size: 12px; max-width: 260px; }
 .ck-catcher { position: absolute; inset: 0; z-index: 30; }
 
 /* ---------- Notifications in an Area ---------- */
 .ck-toasts { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; z-index: 6; }
-.ck-toast { padding: 5px 11px; border-radius: 6px; background: rgba(15, 17, 20, .92); border: 1px solid #3a3f47; box-shadow: 0 6px 16px rgba(0, 0, 0, .45); animation: ck-toast 3.2s forwards; }
-.ck-toast.err { border-color: rgba(255, 107, 107, .6); color: #ffc9c9; }
-.ck-toast b { color: #fff; }
+.ck-toast { padding: 5px 11px; border-radius: 6px; background: var(--tip-bg); border: 1px solid var(--tip-border); box-shadow: 0 6px 16px var(--shadow); animation: ck-toast 3.2s forwards; }
+.ck-toast.err { border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
+.ck-toast b { color: var(--text); }
 @keyframes ck-toast { 0% { opacity: 0; translate: 0 8px; } 8% { opacity: 1; translate: 0 0; } 86% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ck-toast, .ck-stoast { animation-name: ck-fade; } }
 @keyframes ck-fade { 0% { opacity: 0; } 8%, 86% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---------- Menus ---------- */
 .ck-menu {
-  position: fixed; z-index: 100; min-width: 200px; background: #1e2126; border: 1px solid #3a3f47; border-radius: 7px; padding: 4px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .55); display: flex; flex-direction: column;
+  position: fixed; z-index: 100; min-width: 200px; background: var(--menu-bg); border: 1px solid var(--border); border-radius: 7px; padding: 4px;
+  box-shadow: 0 14px 34px var(--shadow); display: flex; flex-direction: column;
 }
 .ck-menu .mi { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 4px; border-radius: 4px; white-space: nowrap; text-align: left; outline: none; }
-.ck-menu .mi:not(:disabled):hover, .ck-menu .mi:focus-visible { background: var(--accent); color: #fff; }
+.ck-menu .mi:not(:disabled):hover, .ck-menu .mi:focus-visible { background: var(--accent); color: var(--on-accent); }
 .ck-menu .mi .sub { color: var(--text-faint); font-size: 11px; margin-left: auto; padding-left: 14px; }
-.ck-menu .mi:not(:disabled):hover .sub { color: #e3ecff; }
+.ck-menu .mi:not(:disabled):hover .sub { color: var(--on-accent); }
 .ck-menu .mi.dim { color: var(--text-faint); }
 .ck-keys { margin-left: auto; padding-left: 22px; color: var(--text-faint); font-size: 11px; }
 .ck-menu .sub + .ck-keys { margin-left: 0; }
-.ck-menu .mi:not(:disabled):hover .ck-keys, .ck-menu .mi:focus-visible .ck-keys { color: #e3ecff; }
+.ck-menu .mi:not(:disabled):hover .ck-keys, .ck-menu .mi:focus-visible .ck-keys { color: var(--on-accent); }
 .ck-check { width: 14px; text-align: center; color: var(--accent); }
-.ck-menu .mi:hover .ck-check { color: #fff; }
-.ck-menu .sep { height: 1px; background: #33373e; margin: 4px 6px; }
+.ck-menu .mi:hover .ck-check { color: var(--on-accent); }
+.ck-menu .sep { height: 1px; background: var(--border); margin: 4px 6px; }
 .ck-menu .mh { padding: 5px 8px 3px; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; }
 
 /* ---------- Failed and missing editors ---------- */
 .ck-problem { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center; color: var(--text-dim); user-select: text; }
-.ck-problem b { color: #ffd98a; font-size: 13px; }
+.ck-problem b { color: var(--warn); font-size: 13px; }
 .ck-problem p { margin: 0; max-width: 420px; }
 .ck-problem-actions { display: flex; gap: 6px; margin-top: 4px; }
 .ck-problem pre { max-width: 90%; max-height: 40%; overflow: auto; text-align: left; font: 11px/1.4 var(--mono); background: var(--field-bg); padding: 8px; border-radius: 4px; color: var(--text-dim); }
-.ck-btn { height: 24px; padding: 0 10px; border-radius: 5px; background: #3b4049 !important; color: var(--text) !important; font-weight: 600; }
-.ck-btn:hover { background: #454b55 !important; }
+.ck-btn { height: 24px; padding: 0 10px; border-radius: 5px; background: var(--button-bg) !important; color: var(--text) !important; font-weight: 600; }
+.ck-btn:hover { background: var(--button-hover) !important; }
 
 /* ---------- Property Panels (ctx.properties.mount): the same Fields in Properties and in any Sidebar ---------- */
 .ck-props { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
@@ -173,18 +213,22 @@
 .ck-props-head b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ck-props-head span { color: var(--text-faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ck-props-empty { padding: 18px 10px; color: var(--text-dim); text-align: center; }
-.ck-editor-panels { border-top: 1px solid #1f2226; margin: 4px 6px 0; padding-top: 6px; }
+.ck-editor-panels { border-top: 1px solid var(--line); margin: 4px 6px 0; padding-top: 6px; }
 .ck-editor-panels-head { padding: 2px 4px 4px; color: var(--text-faint); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .ck-panel { background: var(--panel-bg); border-radius: var(--radius); }
 .ck-panel > summary { list-style: none; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; font-weight: 600; cursor: default; border-radius: var(--radius); }
 .ck-panel > summary::-webkit-details-marker { display: none; }
 .ck-panel > summary::before { content: '▾'; color: var(--text-dim); font-size: 10px; width: 10px; transition: rotate .12s; }
 .ck-panel:not([open]) > summary::before { rotate: -90deg; }
-.ck-panel > summary:hover { background: #363a42; }
+.ck-panel > summary:hover { background: color-mix(in srgb, var(--panel-bg), var(--text) 5%); }
 .ck-panel > summary:focus-visible { outline: 1px solid var(--accent); }
 .ck-fields { display: grid; grid-template-columns: minmax(60px, 38%) 1fr; gap: 4px 8px; padding: 2px 8px 8px; }
 .ck-field { display: contents; }
 .ck-flabel { color: var(--text-dim); text-align: right; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-fwith { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.ck-fnote { color: var(--text-dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
+.ck-fbtn { height: 20px; padding: 0 8px; border-radius: 4px; background: var(--button-bg); color: var(--text); border: 0; font: inherit; font-size: 11px; cursor: pointer; flex: none; }
+.ck-fbtn:hover { background: var(--button-hover); }
 .ck-fval { align-self: center; color: var(--text-dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
 .ck-finput { display: flex; align-items: center; min-width: 0; height: 22px; background: var(--field-bg); border: 1px solid var(--field-border); border-radius: 4px; }
 .ck-finput:focus-within { border-color: var(--accent); }
@@ -199,3 +243,56 @@
 .ck-fcolor input { width: 38px; height: 20px; padding: 0; border: 1px solid var(--field-border); border-radius: 4px; background: none; }
 .ck-fcolor input::-webkit-color-swatch-wrapper { padding: 2px; }
 .ck-fcolor input::-webkit-color-swatch { border: 0; border-radius: 2px; }
+
+/* The Document selector (ctx.data.selector), like Blender's data-block selector */
+.ck-docsel { display: inline-flex; align-items: center; height: 22px; flex: none; border-radius: 4px; background: var(--field-bg); }
+.ck-docsel-browse { display: flex; align-items: center; gap: 2px; height: 22px; padding: 0 4px 0 6px; border-radius: 4px 0 0 4px; color: var(--text-dim) !important; background: var(--button-bg) !important; }
+.ck-docsel-browse:not(:disabled):hover { background: var(--button-hover) !important; color: var(--text) !important; }
+.ck-docsel-browse .chev { font-size: 9px; }
+.ck-docsel-name { width: 110px; height: 22px; padding: 0 6px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+.ck-docsel-name:focus { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 2px; }
+.ck-docsel-btn { width: 22px; height: 22px; display: grid; place-items: center; color: var(--text-dim) !important; font-size: 14px; line-height: 1; }
+.ck-docsel-btn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
+.ck-docsel-btn.end { border-radius: 0 4px 4px 0; }
+.ck-docsel-new { height: 22px; padding: 0 8px; border-radius: 0 4px 4px 0; color: var(--text) !important; background: var(--button-bg) !important; white-space: nowrap; }
+.ck-docsel-new:hover { background: var(--button-hover) !important; }
+.ck-docsel [hidden] { display: none !important; }
+.ck-docempty { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; color: var(--text-dim); text-align: center; }
+.ck-docempty p { margin: 0; }
+.ck-docempty button { height: 24px; padding: 0 12px; border-radius: 4px; background: var(--button-bg) !important; color: var(--text) !important; }
+.ck-docempty button:hover { background: var(--button-hover) !important; }
+.ck-docempty-templates { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 460px; }
+.ck-docempty-templates span { width: 100%; font-size: 11.5px; }
+.ck-docempty-templates button { height: 22px; padding: 0 9px; background: var(--field-bg) !important; color: var(--text-dim) !important; }
+.ck-docempty-templates button:hover { color: var(--text) !important; background: var(--button-bg) !important; }
+
+/* ---------- Command search (F3) ---------- */
+.ck-search {
+  position: absolute; z-index: 140; top: 44px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  display: flex; flex-direction: column; padding: 6px; border-radius: 6px; background: var(--menu-bg); border: 1px solid var(--border);
+  box-shadow: 0 10px 28px var(--shadow);
+}
+.ck-search input {
+  height: 28px; padding: 0 9px; border-radius: 4px; border: 1px solid var(--accent); background: var(--field-bg); color: var(--text);
+  font: inherit; outline: none; user-select: text;
+}
+.ck-search ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: min(380px, 60vh); overflow-y: auto; }
+.ck-search ul:empty { display: none; }
+.ck-search li { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 4px; white-space: nowrap; }
+.ck-search li[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.ck-search li[aria-disabled="true"] { color: var(--text-faint); }
+.ck-search-name { overflow: hidden; text-overflow: ellipsis; }
+.ck-search-path { color: var(--text-dim); }
+.ck-search-recent { color: var(--text-faint); font-size: 11px; }
+.ck-search li[aria-selected="true"] :is(.ck-search-path, .ck-search-recent, .ck-keys) { color: inherit; opacity: .8; }
+.ck-search-empty { padding: 8px 9px 3px; color: var(--text-dim); }
+.ck-search-empty:empty { display: none; }
+
+/* A key in the Keymap (Preferences): click, then press the new chord. */
+.ck-fkeys {
+  min-width: 96px; height: 20px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--field-border) !important;
+  background: var(--field-bg) !important; color: var(--text) !important; font: 11.5px var(--font) !important; text-align: left; flex: none;
+}
+.ck-fkeys.none { color: var(--text-faint) !important; }
+.ck-fkeys:hover { border-color: var(--text-faint) !important; }
+.ck-fkeys.rec { border-color: var(--accent) !important; color: var(--accent) !important; }

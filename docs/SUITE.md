@@ -76,7 +76,8 @@ What falls out of this, with no extra subsystems:
 - **Embeds are references.** Placing a grid range or chart somewhere places a
   view of it; "paste as copy" is explicit.
 - **Large binaries live beside the model.** Images and pixel layers are stored
-  as content-addressed blobs (hash → bytes) inside the file; objects hold the hash.
+  as files of their own next to the Document's JSON in the Project folder
+  (ADR-0006); objects hold the path.
 - **One theme per file.** Colours, fonts, text styles, cell styles and shape
   styles are shared by every block, so a heading, a chart and a slide agree.
 - **Cells are values, not documents.** A grid cell has one value and one style.
@@ -99,7 +100,7 @@ What falls out of this, with no extra subsystems:
 │                          … and the Data Visualizer (built)                                  │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Core (packages/core): Documents and Selection · Commands · one Undo history · Keymap       │
-│        planned: theme · clipboard · search · blob store                                     │
+│        built: themes · planned: clipboard · search in Documents · image files              │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  File: a Project folder of Document files · the session · planned: import/export (MD, PDF)  │
@@ -175,8 +176,9 @@ them as ordering, not promises.
   Commands, Undo, Documents with Selections, the Properties and Undo History
   editors, the Tauri 2 window, and the Data Visualizer as a first real Editor
   ([PLAN.md §11](PLAN.md)).
-- To do: CI building and testing on Windows, macOS and Linux; a licence check on
-  dependencies.
+- Built: a workflow that tests and builds the desktop app on Windows, macOS and
+  Linux (PLAN.md §9). To do: try those builds on a Mac and on Linux; a licence
+  check on dependencies.
 - Pick the flow-editing library with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese
   input, right-to-left text, screen-reader check.
@@ -187,7 +189,7 @@ them as ordering, not promises.
 
 - **Flow:** headings, paragraphs, lists, bold/italic/underline/strike, links,
   quotes, code blocks, text styles from the theme.
-- **Images:** inline, stored as blobs.
+- **Images:** inline, stored as image files next to the Document.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
@@ -258,11 +260,12 @@ universal-editor-suite/
 │   ├── core/             Commands, Keymap, Undo, Documents and Selection
 │   ├── plugin-api/       The only package Plugins import
 │   ├── shell/            Areas, menus, Command search, Notifications, Properties renderer
-│   ├── file/             planned: blobs next to Document files, import/export helpers
+│   ├── file/             planned: image files next to Document files, import/export helpers
 │   ├── interop/          planned: Markdown/HTML/text/PDF, later CSV/XLSX/SVG/PSD
 │   └── cli/              planned: headless convert/inspect tool used by tests
 ├── plugins/              Editors, written against plugin-api only
-│   ├── properties/  undo-history/  data-visualizer/  demo-editors/
+│   ├── properties/  undo-history/  outliner/  data-visualizer/  demo-editors/
+│   ├── example-documents/   example Documents as templates; development builds only
 │   └── flow/  grid/  canvas/  present/      planned
 ├── docs/                 PLAN.md (framework), SUITE.md (this), adr/, design docs, format.md (planned)
 ├── mockups/  prototypes/ Design records

@@ -10,11 +10,15 @@
  * The same renderer shows the app's Preferences (target `'preferences'`): one Panel per Plugin, a Field per setting.
  */
 import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
-import { type DataStore, type Settings, getAt, joinPointer, parsePointer } from '@chimerikal/core';
+import { type DataStore, type Settings, chordLabel, chordOf, getAt, isMacPlatform, joinPointer, parsePointer } from '@chimerikal/core';
 
-/** A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer. */
-type HostField = Field & { set?: (v: Json) => void; hint?: string };
-type HostPanel = { title: string; fields: HostField[] };
+/**
+ * A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer, a dim `note` after the control,
+ * and buttons that run something (`actions`). A Field with `actionsOnly` has no value, only its buttons.
+ */
+export type HostField = Field & { set?: (v: Json) => void; hint?: string; note?: string; actions?: { label: string; run: () => void; title?: string }[]; actionsOnly?: boolean; keys?: boolean };
+/** `closed`: shown folded until the user opens it (a long list, such as the Keymap). */
+export type HostPanel = { title: string; fields: HostField[]; closed?: boolean };
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 const humanize = (k: string) => (/^\d+$/.test(k) ? `Item ${k}` : k.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()));
@@ -77,6 +81,8 @@ export function createProperties(
   /** Edits run as Commands, so each Undo step says which call made it. */
   run: (command: string, args: unknown) => unknown,
   titleOf: (owner: string) => string = () => 'Editor',
+  /** The host's own Panels in Preferences, after the app's settings (the Plugins list). */
+  hostPreferences: () => HostPanel[] = () => [],
 ): HostProperties {
   const resolve = (t: PropertyTarget) => {
     if (t === 'preferences') return undefined;
@@ -141,7 +147,10 @@ export function createProperties(
         set: v => settings.set(key, v),
       });
     }
-    return [...by].map(([title, fields]) => ({ title, fields }));
+    const panels = [...by].map(([title, fields]) => ({ title, fields }));
+    const app = panels.findIndex(p => p.title === 'App');
+    panels.splice(app + 1, 0, ...hostPreferences());
+    return panels;
   }
 
   const renders = new Set<() => void>();
@@ -207,6 +216,8 @@ export function createProperties(
     }
     watchers.add(showExtra);
     const closed = new Set<string>();
+    /** Panels seen already: one that starts folded is folded only the first time. */
+    const seen = new Set<string>();
     let shape = '';
     let controls: { field: HostField; doc: string; el: HTMLElement; update(v: Json | undefined): void }[] = [];
 
@@ -223,6 +234,37 @@ export function createProperties(
     }
 
     function control(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
+      if (!f.actions?.length && f.note === undefined) return valueControl(f, doc);
+      const box = document.createElement('span');
+      box.className = 'ck-fwith';
+      const c = f.actionsOnly ? undefined : valueControl(f, doc);
+      if (c) box.append(c.el);
+      const note = document.createElement('span');
+      note.className = 'ck-fnote';
+      if (f.note !== undefined) box.append(note);
+      for (const a of f.actions ?? []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ck-fbtn';
+        b.textContent = a.label;
+        if (a.title) b.title = a.title;
+        b.addEventListener('click', e => {
+          e.preventDefault();
+          (controls.find(x => x.el === box)?.field.actions?.find(x => x.label === a.label) ?? a).run();
+        });
+        box.append(b);
+      }
+      return {
+        el: box,
+        update: v => {
+          c?.update(v);
+          note.textContent = (controls.find(x => x.el === box)?.field ?? f).note ?? '';
+        },
+      };
+    }
+
+    function valueControl(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
+      if (f.keys && f.set) return keyControl(f, doc);
       const v0 = valueOf(f, doc);
       const type = f.type ?? inferType(v0);
       if (f.readonly || !type || (f.path === undefined && !f.set)) {
@@ -287,6 +329,55 @@ export function createProperties(
       return { el: box, update: v => (shown = i.value = v === undefined || v === null ? '' : String(v)) };
     }
 
+    /**
+     * A key: a button that shows its chord. Click it and press keys to change it; Backspace or Delete takes it off,
+     * Esc or a click elsewhere keeps it.
+     */
+    function keyControl(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
+      const b = root.ownerDocument.createElement('button');
+      b.type = 'button';
+      b.className = 'ck-fkeys';
+      let shown = '';
+      let stop: (() => void) | undefined;
+      const view = () => root.ownerDocument.defaultView ?? window;
+      const done = () => {
+        stop?.();
+        stop = undefined;
+        b.classList.remove('rec');
+        b.textContent = chordLabel(shown, isMacPlatform()) || 'None';
+      };
+      b.addEventListener('click', e => {
+        e.preventDefault();
+        if (stop) return done();
+        b.classList.add('rec');
+        b.textContent = 'Press a key…';
+        const onKey = (ev: KeyboardEvent) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
+          done();
+          const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey;
+          if (ev.key === 'Escape' && plain) return;
+          commit(f, doc, (ev.key === 'Backspace' || ev.key === 'Delete') && plain ? '' : chordOf(ev));
+        };
+        const away = (ev: PointerEvent) => ev.target !== b && done();
+        view().addEventListener('keydown', onKey, true);
+        view().addEventListener('pointerdown', away, true);
+        stop = () => {
+          view().removeEventListener('keydown', onKey, true);
+          view().removeEventListener('pointerdown', away, true);
+        };
+      });
+      return {
+        el: b,
+        update: v => {
+          shown = typeof v === 'string' ? v : '';
+          if (!stop) b.textContent = chordLabel(shown, isMacPlatform()) || 'None';
+          b.classList.toggle('none', !shown);
+        },
+      };
+    }
+
     function message(text: string) {
       shape = 'msg:' + text;
       controls = [];
@@ -315,7 +406,7 @@ export function createProperties(
 
     /** Draw these Panels, rebuilding only when their shape changed. `doc` is '' for Preferences. */
     function draw(head: string, sub: string, doc: string, panels: HostPanel[], item?: string) {
-      const sig = JSON.stringify([doc, item, head, sub, panels.map(p => [p.title, p.fields.map(f => [f.path, f.label, f.type ?? inferType(valueOf(f, doc)) ?? '-', f.readonly, f.options, f.unit])])]);
+      const sig = JSON.stringify([doc, item, head, sub, panels.map(p => [p.title, p.fields.map(f => [f.path, f.label, f.type ?? inferType(valueOf(f, doc)) ?? '-', f.readonly, f.options, f.unit, f.note !== undefined, f.actions?.map(a => a.label), f.actionsOnly, f.keys])])]);
       if (sig !== shape) {
         shape = sig;
         controls = [];
@@ -336,6 +427,10 @@ export function createProperties(
         for (const p of panels) {
           const d = document.createElement('details');
           d.className = 'ck-panel';
+          if (!seen.has(p.title)) {
+            seen.add(p.title);
+            if (p.closed) closed.add(p.title);
+          }
           d.open = !closed.has(p.title);
           d.addEventListener('toggle', () => (d.open ? closed.delete(p.title) : closed.add(p.title)));
           const sm = document.createElement('summary');

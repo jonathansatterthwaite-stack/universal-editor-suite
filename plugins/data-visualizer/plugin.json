@@ -2,23 +2,104 @@
   "id": "core.data-visualizer",
   "name": "Data Visualizer",
   "version": "0.2.0",
-  "apiVersion": "^0.9.0",
+  "apiVersion": "^0.10.4",
   "description": "See data structures as cards and graphs, and watch every operation on them.",
   "main": "src/index.ts",
   "contributes": {
-    "editors": [{ "id": "data-visualizer", "title": "Data Visualizer", "regions": [{ "id": "header" }, { "id": "toolbar", "size": 38 }], "minSize": { "w": 420, "h": 280 } }],
-    "documentKinds": [{ "id": "dataviz.data", "title": "Data", "extension": ".data.json" }],
+    "editors": [
+      {
+        "id": "data-visualizer",
+        "title": "Data Visualizer",
+        "regions": [
+          {
+            "id": "header"
+          },
+          {
+            "id": "toolbar",
+            "size": 38
+          }
+        ],
+        "minSize": {
+          "w": 420,
+          "h": 280
+        }
+      }
+    ],
+    "documentKinds": [
+      {
+        "id": "dataviz.data",
+        "title": "Data",
+        "extension": ".data.json"
+      }
+    ],
     "commands": [
-      { "id": "dataviz.op", "title": "Data: Run Operation", "when": "open.data-visualizer" },
-      { "id": "dataviz.load", "title": "Data: Load Example", "when": "open.data-visualizer" },
-      { "id": "dataviz.new", "title": "Data: New Collection", "when": "open.data-visualizer" },
-      { "id": "dataviz.schema", "title": "Data: Save Graph Schema", "when": "open.data-visualizer" },
-      { "id": "dataviz.graph", "title": "Data: Edit Graph", "when": "open.data-visualizer" },
-      { "id": "dataviz.replay", "title": "Data: Replay Operations", "when": "open.data-visualizer" },
-      { "id": "dataviz.delete", "title": "Data: Delete Selected Item", "when": "open.data-visualizer" },
-      { "id": "dataviz.sort", "title": "Data: Sort", "when": "open.data-visualizer" },
-      { "id": "dataviz.reverse", "title": "Data: Reverse", "when": "open.data-visualizer" },
-      { "id": "dataviz.convertToSet", "title": "Data: Convert to Set", "when": "open.data-visualizer" }
+      {
+        "id": "dataviz.op",
+        "title": "Data: Run Operation",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.new",
+        "title": "Data: New Collection",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.schema",
+        "title": "Data: Save Graph Schema",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.graph",
+        "title": "Data: Edit Graph",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.replay",
+        "title": "Data: Replay Operations",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.delete",
+        "title": "Data: Delete Selected Item",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.sort",
+        "title": "Data: Sort",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.reverse",
+        "title": "Data: Reverse",
+        "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.convertToSet",
+        "title": "Data: Convert to Set",
+        "when": "open.data-visualizer"
+      }
+    ],
+    "menus": [
+      {
+        "menu": "search",
+        "command": "dataviz.sort"
+      },
+      {
+        "menu": "search",
+        "command": "dataviz.reverse"
+      },
+      {
+        "menu": "search",
+        "command": "dataviz.convertToSet"
+      },
+      {
+        "menu": "search",
+        "command": "dataviz.delete"
+      },
+      {
+        "menu": "search",
+        "command": "dataviz.replay"
+      }
     ]
   }
 }

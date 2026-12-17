@@ -5,9 +5,17 @@
  *
  * An editor whose Plugin is not loaded yet shows "Loading…" while the Plugin loads, then starts from its saved state.
  */
-import type { EditorContext, EditorInstance, RegionId } from '@chimerikal/plugin-api';
+import type { AreaShape, EditorContext, EditorInstance, RegionId } from '@chimerikal/plugin-api';
 import type { EditorInfo } from '@chimerikal/core';
 import type { EditorRef } from '@chimerikal/layout-core';
+
+/** An Area's shape (plugin-api `AreaShape`): one rule for every editor, so they switch layouts together. */
+export function areaShape(w: number, h: number): AreaShape {
+  if (!w || !h) return 'regular';
+  if (w >= 3 * h && h < 240) return 'wide';
+  if (h >= 3 * w && w < 240) return 'tall';
+  return 'regular';
+}
 
 export type InstStatus = 'ok' | 'loading' | 'failed' | 'missing';
 
@@ -21,7 +29,7 @@ export interface EditorSource {
   /** Let a Plugin that failed try again. */
   retry(type: string): void;
   /** The Plugin a saved Editor type came from, when it is not installed now. */
-  missingPlugin?(type: string): { id: string; name: string } | undefined;
+  missingPlugin?(type: string): { id: string; name: string; off?: boolean } | undefined;
 }
 
 export interface Inst {
@@ -43,7 +51,7 @@ export class Instances {
 
   constructor(
     private source: EditorSource,
-    private makeContext: (key: string) => EditorContext,
+    private makeContext: (key: string, type: string) => EditorContext,
     private onChange: (key: string) => void,
     /** The window the editors are drawn in: its frames and resize events drive them. */
     private view: Window = window,
@@ -100,6 +108,11 @@ export class Instances {
     }
   }
 
+  /** Dispose the editors of these types; their last state stays in the caller's Layout (`stateOf` first). */
+  drop(types: Set<string>) {
+    for (const inst of [...this.map.values()]) if (types.has(inst.type)) this.dispose(inst);
+  }
+
   disposeAll() {
     for (const inst of this.map.values()) this.dispose(inst);
   }
@@ -117,8 +130,8 @@ export class Instances {
       const p = this.source.missingPlugin?.(ref.type);
       showProblem(
         inst,
-        p ? `This Area needs the plugin “${p.name}”, which is not installed.` : `No editor called “${ref.type}” is installed.`,
-        `${p ? `Plugin ${p.id}, editor type ${ref.type}. ` : ''}The Area keeps its saved state, so it comes back when the plugin is installed.`,
+        p ? `This Area needs the plugin “${p.name}”, which is ${p.off ? 'turned off' : 'not installed'}.` : `No editor called “${ref.type}” is installed.`,
+        `${p ? `Plugin ${p.id}, editor type ${ref.type}. ` : ''}${p?.off ? 'Turn it on in Edit › Preferences › Plugins. ' : ''}The Area keeps its saved state, so it comes back when the plugin is ${p?.off ? 'on' : 'installed'}.`,
       );
       return inst;
     }
@@ -134,7 +147,7 @@ export class Instances {
       return inst;
     }
     try {
-      inst.impl = type.create(this.makeContext(ref.key), (ref.state ?? undefined) as never);
+      inst.impl = type.create(this.makeContext(ref.key, ref.type), (ref.state ?? undefined) as never);
       inst.impl.mount(regions);
     } catch (e) {
       this.fail(inst, e);
@@ -149,8 +162,10 @@ export class Instances {
         frame = 0;
         const { clientWidth: w, clientHeight: h } = regions.main;
         if (inst.status !== 'ok') return;
+        const shape = areaShape(w, h);
+        for (const el of Object.values(regions)) if (el && el.dataset.shape !== shape) el.dataset.shape = shape;
         try {
-          inst.impl?.resize?.({ w, h });
+          inst.impl?.resize?.({ w, h, shape });
         } catch (e) {
           this.fail(inst, e);
         }

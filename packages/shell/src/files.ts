@@ -1,6 +1,6 @@
 /**
  * Folders on disk for the browser and the desktop app's webview, through the File System Access API
- * (Chromium: Chrome, Edge, and WebView2 on Windows). Opened folders are remembered in IndexedDB, so they can be
+ * (Chromium: Chrome and Edge; the desktop app passes its own, through Rust, as `ShellOptions.files`). Opened folders are remembered in IndexedDB, so they can be
  * reopened after a reload; the browser asks the user again before a remembered folder can be read, and asks
  * separately before its files can be changed. A file is written whole: the browser writes a copy and swaps it in
  * when it is complete.
@@ -36,6 +36,8 @@ const STORE = 'folders';
 export interface HostFiles extends FilesService {
   /** Open a folder from a handle the host already has: a dropped folder, or one made for a test. */
   adopt(handle: unknown): Promise<FolderInfo>;
+  /** Resolves once the remembered folders are known (they are read from IndexedDB at start). */
+  ready(): Promise<void>;
 }
 
 type Picker = (o?: object) => Promise<DirHandle>;
@@ -78,7 +80,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
   };
 
   // Remembered folders come back as soon as IndexedDB answers.
-  void tx('readonly', s => s.getAll()).then(async rows => {
+  const loaded = tx('readonly', s => s.getAll()).then(async rows => {
     for (const r of (rows as Saved[] | undefined) ?? []) {
       if (saved.has(r.id)) continue;
       saved.set(r.id, r);
@@ -120,7 +122,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
   return {
     available: !!pickFolder,
     async pick(o) {
-      if (!pickFolder) throw new Error('This browser cannot open folders. Use Chrome or Edge, or the desktop app on Windows.');
+      if (!pickFolder) throw new Error('This browser cannot open folders. Use Chrome or Edge, or the desktop app.');
       try {
         return await add(await (pickerOf(viewOf()) ?? pickFolder)({ mode: o?.write ? 'readwrite' : 'read' }), o?.write);
       } catch (e) {
@@ -129,6 +131,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
       }
     },
     adopt: h => add(h as DirHandle),
+    ready: () => loaded,
     folders: () => [...saved.values()].sort((a, b) => b.opened - a.opened).map(info),
     async reopen(folder) {
       const s = saved.get(folder);

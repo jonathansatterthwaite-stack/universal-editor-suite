@@ -21,12 +21,12 @@ const TARGETS: { id: Live; label: string; detail: string }[] = [
 ];
 
 const CSS = `
-.pr-target { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 8px; border-radius: 4px; white-space: nowrap; color: var(--text) !important; background: #3b4049 !important; }
-.pr-target:hover { background: #454b55 !important; }
+.pr-target { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 8px; border-radius: 4px; white-space: nowrap; color: var(--text) !important; background: var(--button-bg) !important; }
+.pr-target:hover { background: var(--button-hover) !important; }
 .pr-target .chev { color: var(--text-dim); font-size: 10px; }
 .pr-pin { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--text-dim) !important; flex: none; margin-left: 2px; }
-.pr-pin:hover { background: #3b4049 !important; color: var(--text) !important; }
-.pr-pin.on { background: var(--accent) !important; color: #fff !important; }
+.pr-pin:hover { background: var(--button-bg) !important; color: var(--text) !important; }
+.pr-pin.on { background: var(--accent) !important; color: var(--on-accent) !important; }
 .pr-scroll { position: absolute; inset: 0; overflow: auto; }
 `;
 let styled = false;

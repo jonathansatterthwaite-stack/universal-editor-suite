@@ -79,6 +79,11 @@ export class Settings implements SettingsService {
     return errors;
   }
 
+  /** Take settings out (their Plugin was turned off). The user's values are kept for when they come back. */
+  undeclare(keys: string[]) {
+    for (const k of keys) this.specs.delete(k);
+  }
+
   list(): SettingInfo[] {
     return [...this.specs.values()];
   }

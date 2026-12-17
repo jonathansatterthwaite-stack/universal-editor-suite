@@ -12,6 +12,7 @@
   "dependencies": {
     "@chimerikal/data-visualizer": "*",
     "@chimerikal/demo-editors": "*",
+    "@chimerikal/example-documents": "*",
     "@chimerikal/layout-core": "*",
     "@chimerikal/outliner": "*",
     "@chimerikal/plugin-api": "*",

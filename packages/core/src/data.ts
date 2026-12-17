@@ -76,6 +76,29 @@ export class DataStore {
     this.undo?.push({ label: 'Rename Document', doc, undo: () => put(before), redo: () => put(name) });
   }
 
+  /** Add a Document as one Undo step (New, Duplicate): undoing it closes the Document again. */
+  create(doc: { id?: string; kind: string; name: string }, data: Json, label = 'New Document'): string {
+    const id = this.add(doc, data);
+    const info = { ...this.need(id).info };
+    const copy = structuredClone(data);
+    this.undo?.push({ label, doc: id, undo: () => this.remove(id), redo: () => void this.add(info, copy) });
+    return id;
+  }
+
+  /** Delete a Document as one Undo step: undoing it brings it back with its id, data and Selection. */
+  delete(doc: string, label = 'Delete Document') {
+    const d = this.need(doc);
+    const was = { info: { ...d.info }, data: d.data, selection: { ...d.selection, items: [...d.selection.items] } };
+    const active = this.activeDoc === doc;
+    const back = () => {
+      this.docs.set(was.info.id, { info: { ...was.info }, data: was.data, selection: { ...was.selection, items: [...was.selection.items] } });
+      this.emit({ type: 'documents' });
+      if (active) this.setActive(was.info.id);
+    };
+    this.remove(doc);
+    this.undo?.push({ label, doc, undo: back, redo: () => this.remove(doc) });
+  }
+
   /** Close a Document. Not an Undo step: the caller clears Undo steps that would bring it back (opening a Project does). */
   remove(doc: string) {
     if (!this.docs.delete(doc)) return;
@@ -124,6 +147,14 @@ export class DataStore {
     this.need(doc).data = data;
     this.emit({ type: 'data', doc, cause, label });
   }
+  /**
+   * Say that what is known about the Documents changed though they did not: a kind's code loaded, so their Items
+   * can now be named and listed.
+   */
+  kindsChanged() {
+    if (this.docs.size) this.emit({ type: 'documents' });
+  }
+
   private emit(e: DataEvent) {
     for (const f of this.subs) {
       try {

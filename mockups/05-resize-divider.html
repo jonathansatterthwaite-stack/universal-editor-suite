@@ -5,13 +5,13 @@
 window.MOCK = {
   eyebrow: 'Mockup 05',
   title: 'Resize along a Divider',
-  sub: 'Dragging any <b>Edge</b> moves its whole <b>Divider</b>: every connected, collinear Edge. Here, dragging above the Text Editor also moves the Edge above the Console, because both line up into one Divider.',
+  sub: 'Dragging any <b>Edge</b> moves its whole <b>Divider</b>: every connected, collinear Edge. Here, dragging above the Text Editor also moves the Edge above the Undo History, because both line up into one Divider.',
   areas: [
     { id: 'outliner', editor: 'outliner', rect: [0, 0, .18, .45] },
     { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
     { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .56] },
     { id: 'text', editor: 'text', rect: [.18, .56, .5, .44] },
-    { id: 'console', editor: 'console', rect: [.68, .56, .32, .44] },
+    { id: 'history', editor: 'history', rect: [.68, .56, .32, .44] },
   ],
   statusOp: true,
   status: `<span class="opname">Resize</span><span class="hk"><span class="kbd">LMB</span>Release to confirm</span><span class="hk"><span class="kbd">RMB</span><span class="kbd">Esc</span>Cancel</span>
@@ -26,7 +26,7 @@ window.MOCK = {
     api.cursor(cx - 10, y - 10, 'ns');
     api.add(`<div class="pill-label" id="size-top" style="left:${cx + 24}px;top:${y - 34}px">Canvas · 392 px</div>`);
     api.add(`<div class="pill-label" id="size-bot" style="left:${cx + 24}px;top:${y + 38}px">Text Editor · 306 px</div>`);
-    api.add(`<div class="pill-label" style="left:${Math.round(api.lx(.80))}px;top:${y + 38}px">Console · 306 px</div>`);
+    api.add(`<div class="pill-label" style="left:${Math.round(api.lx(.80))}px;top:${y + 38}px">Undo History · 306 px</div>`);
     api.add(`<div class="pill-label" id="was" style="left:${Math.round(api.lx(.56))}px;top:${y0 - 12}px;color:var(--text-dim)">previous position</div>`);
     const ly = Math.round(api.ly(.45));
     api.add(`<i class="ov" id="leftedge" style="left:${Math.round(api.lx(.09))}px;top:${ly}px"></i>`);

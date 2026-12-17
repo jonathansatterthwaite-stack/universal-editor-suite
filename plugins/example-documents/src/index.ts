@@ -1,0 +1,28 @@
+/**
+ * The Example Documents Plugin: Documents to try the editors with. Each one is a Document file in `project/`, so the
+ * examples are data, not code: open that folder as the Project (File › Open Folder…), change them in the app and
+ * Save. The host app adds this Plugin only to development builds (apps/desktop/src/main.ts), so a release has none.
+ */
+import type { DocumentTemplate, Json } from '@chimerikal/plugin-api';
+import basics from '../project/Basics.data.json';
+import nested from '../project/Nested data.data.json';
+import creatures from '../project/Creature evolutions.data.json';
+import skills from '../project/RPG skill tree.data.json';
+import courses from '../project/Course prerequisites.data.json';
+import orders from '../project/Order states.data.json';
+import scene from '../project/Sample scene.scene.json';
+import notes from '../project/Notes.text.json';
+
+/** A template from a Document file: each Document made from it gets its own copy of the data. */
+const from = (id: string, file: { data: unknown }): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json });
+
+export const templates: DocumentTemplate[] = [
+  from('examples.basics', basics),
+  from('examples.nested', nested),
+  from('examples.creatures', creatures),
+  from('examples.skills', skills),
+  from('examples.courses', courses),
+  from('examples.orders', orders),
+  from('examples.scene', scene),
+  from('examples.notes', notes),
+];

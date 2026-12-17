@@ -148,7 +148,11 @@ export function readSession(raw: unknown, problems: string[] = []): Session | un
     if (isObj(data.project.docs))
       for (const [id, x] of Object.entries(data.project.docs))
         if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}) };
-    project = { ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}), docs };
+    project = {
+      ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}),
+      docs,
+      ...(Array.isArray(data.project.removed) ? { removed: data.project.removed.filter((p): p is string => typeof p === 'string') } : {}),
+    };
   }
   return {
     version: SESSION_VERSION,

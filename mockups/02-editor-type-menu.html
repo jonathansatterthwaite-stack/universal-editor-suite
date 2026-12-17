@@ -11,7 +11,7 @@ window.MOCK = {
     { id: 'props', editor: 'properties', rect: [0, .45, .18, .55] },
     { id: 'canvas', editor: 'canvas', rect: [.18, 0, .82, .66], btnClass: 'open' },
     { id: 'text', editor: 'text', rect: [.18, .66, .5, .34] },
-    { id: 'console', editor: 'console', rect: [.68, .66, .32, .34] },
+    { id: 'history', editor: 'history', rect: [.68, .66, .32, .34] },
   ],
   after(api) {
     const i = api.icon, L = api.layout.getBoundingClientRect(), b = document.querySelector('#area-canvas .editor-type-btn').getBoundingClientRect();
@@ -19,9 +19,9 @@ window.MOCK = {
     api.add(`<div class="menu" id="etm" style="left:${x}px;top:${y}px;width:318px">
       <div class="msearch">${i('search', 13)}Search editor types…</div>
       <div class="mh" id="mh-general">General</div>
-      <div class="mi" id="mi-canvas">${i('canvas')}Canvas<span class="r"><span class="sub">core.canvas-demo</span>${i('check', 13)}</span></div>
-      <div class="mi hl" id="mi-text">${i('text')}Text Editor<span class="r"><span class="sub">core.text-editor</span></span></div>
-      <div class="mi">${i('console')}Console<span class="r"><span class="sub">core.console</span></span></div>
+      <div class="mi" id="mi-canvas">${i('canvas')}Canvas<span class="r"><span class="sub">core.canvas</span>${i('check', 13)}</span></div>
+      <div class="mi hl" id="mi-text">${i('text')}Text Editor<span class="r"><span class="sub">demo.editors</span></span></div>
+      <div class="mi">${i('history')}Undo History<span class="r"><span class="sub">core.undo-history</span></span></div>
       <div class="mh">Data</div>
       <div class="mi">${i('outliner')}Outliner<span class="r"><span class="sub">core.outliner</span></span></div>
       <div class="mi">${i('props')}Properties<span class="r"><span class="sub">core.properties</span></span></div>
@@ -32,17 +32,17 @@ window.MOCK = {
     </div>`);
     const t = document.getElementById('mi-text').getBoundingClientRect();
     api.add(`<div class="hint" id="remember" style="left:${x + 326}px;top:${t.top - L.top - 1}px;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;width:250px">
-      <b>Text Editor</b><span class="dim">This Area showed it before. It will reopen <span style="color:#fff">index.ts</span> at line 10, and the Canvas's zoom and selection are kept for later.</span></div>`);
+      <b>Text Editor</b><span class="dim">This Area showed it before. It will reopen <span style="color:#fff">Plugin sketch</span> at line 9, and the Canvas's zoom and selection are kept for later.</span></div>`);
   },
   callouts: [
     { sel: '#area-canvas .editor-type-btn', at: 'tl', dx: -2, dy: -2, label: 'Editor-type menu (open)', desc: 'The button at the left of every Area header.' },
-    { sel: '#etm .msearch', at: 'r', dx: -18, label: 'Search', desc: 'Filters the list by name as you type. It is useful once many Plugins are installed.' },
-    { sel: '#mh-general', at: 'r', dx: -40, label: 'Category', desc: 'Each Manifest sets the category its Editor types appear under.' },
+    { sel: '#etm .msearch', at: 'r', dx: -18, label: 'Search (planned)', desc: 'Filters the list by name as you type. It is useful once many Plugins are installed.' },
+    { sel: '#mh-general', at: 'r', dx: -40, label: 'Category (planned)', desc: 'Each Manifest sets the category its Editor types appear under.' },
     { sel: '#mi-canvas .ic:last-child', at: 'r', dx: 16, label: 'Current Editor type', desc: 'The editor this Area shows now.' },
     { sel: '#mi-text .sub', at: 'l', dx: -16, label: 'Providing Plugin', desc: 'The id of the Plugin that contributes this Editor type.' },
     { sel: '#remember', at: 'tr', dx: -4, dy: 2, label: 'Remembered state', desc: 'Each Area keeps state for every Editor type it has shown, so switching back loses nothing.' },
     { sel: '#mi-node', at: 'r', dx: 16, label: 'Third-party Editor type', desc: 'Listed in the same way as built-in editors. Its Plugin runs for the first time when picked.' },
-    { sel: '#mi-more', at: 'r', dx: -40, label: 'Get more editors', desc: 'Opens Preferences › Plugins (see mockup 11).' },
+    { sel: '#mi-more', at: 'r', dx: -40, label: 'Get more editors (planned)', desc: 'Opens Preferences › Plugins (see mockup 11).' },
   ],
 };
 </script>

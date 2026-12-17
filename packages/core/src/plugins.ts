@@ -8,7 +8,7 @@
  * runs, or a Document of one of its kinds is open. A Command declared in the manifest runs as a stand-in until
  * then: it loads the Plugin and runs the real Command with the same arguments.
  */
-import type { DocumentKind, EditorType, MenusService, Plugin, PluginContext, PluginManifest, PluginModule, RegionSpec, SettingSpec, TopBarMenu } from '@chimerikal/plugin-api';
+import type { DocumentKind, DocumentTemplate, EditorType, MenusService, Plugin, PluginContext, PluginManifest, PluginModule, RegionSpec, SettingSpec, MenuId } from '@chimerikal/plugin-api';
 import type { Command, CommandRegistry } from './commands';
 import type { Keymap } from './keymap';
 import { checkSetting, type Settings } from './settings';
@@ -34,6 +34,16 @@ export interface KindInfo extends DocumentKind {
   transient?: boolean;
   /** Its Documents are saved in the Project as files with this ending. */
   extension?: string;
+}
+
+/** A Document to start from (the manifest's `templates`). */
+export interface TemplateInfo {
+  id: string;
+  kind: string;
+  title: string;
+  /** Made when the app starts with no saved session. */
+  open?: boolean;
+  plugin: string;
 }
 
 export interface PluginInfo {
@@ -68,10 +78,20 @@ interface Entry {
   started?: Promise<void>;
   editors: Map<string, EditorType>;
   kinds: Map<string, DocumentKind>;
+  templates: Map<string, DocumentTemplate>;
   deactivate?: () => void;
+  /** Undo what the Plugin added to the app: its Commands, keys, menu items and settings. */
+  off: (() => void)[];
 }
 
-const MENUS: TopBarMenu[] = ['file', 'edit', 'view', 'window', 'help'];
+const MENUS: MenuId[] = ['file', 'edit', 'view', 'window', 'help', 'search'];
+/**
+ * What a Plugin may ask for in `permissions`. Plugins run in the app's own page (§6.4), so a permission is the
+ * user's consent, shown before installing, and the host API checks it: without `files`, `ctx.files` refuses.
+ */
+export const PERMISSIONS: Record<string, string> = {
+  files: 'Open folders on disk, and read and change the files in them.',
+};
 const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown) => typeof v === 'string' && v.trim() !== '';
@@ -89,6 +109,8 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
   if (!str(m.apiVersion) || !validRange(m.apiVersion as string)) bad('its apiVersion must be a range such as ^0.8.0.');
   else if (!satisfies(apiVersion, m.apiVersion as string)) bad(`it needs Plugin API ${m.apiVersion}, and this app has ${apiVersion}.`);
   if (m.permissions !== undefined && (!Array.isArray(m.permissions) || !m.permissions.every(str))) bad('permissions must be a list of names.');
+  else for (const p of (m.permissions as string[] | undefined) ?? []) if (!(p in PERMISSIONS)) bad(`it asks for a permission called “${p}”, which does not exist (there is ${Object.keys(PERMISSIONS).join(', ')}).`);
+  if (m.main !== undefined && !str(m.main)) bad('main must be the path of its code.');
   const c = m.contributes;
   if (c === undefined) return errs;
   if (!isObj(c)) return bad('contributes must be an object.'), errs;
@@ -113,9 +135,10 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
           ? 'has an extension that is not like ".scene.json"'
           : undefined),
   );
+  list('templates', x => idTitle(x) ?? (!str(x.kind) ? 'has no kind' : x.open !== undefined && typeof x.open !== 'boolean' ? 'has an open that is not true or false' : undefined));
   list('commands', x => idTitle(x) ?? (x.when !== undefined && typeof x.when !== 'string' ? 'has a when that is not text' : undefined));
   list('keymap', x => (!str(x.key) ? 'has no key' : !str(x.command) ? 'has no command' : undefined));
-  list('menus', x => (!MENUS.includes(x.menu as TopBarMenu) ? `has no menu (one of ${MENUS.join(', ')})` : !str(x.command) ? 'has no command' : undefined));
+  list('menus', x => (!MENUS.includes(x.menu as MenuId) ? `has no menu (one of ${MENUS.join(', ')})` : !str(x.command) ? 'has no command' : undefined));
   if (c.settings !== undefined) {
     if (!isObj(c.settings)) bad('contributes.settings must be an object.');
     else
@@ -135,6 +158,7 @@ export class PluginRegistry {
   private editorOwner = new Map<string, { plugin: string; info: Omit<EditorInfo, 'type' | 'plugin'> }>();
   private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string }>();
   private commandOwner = new Map<string, { plugin: string; title: string; when?: string }>();
+  private templateOwner = new Map<string, TemplateInfo>();
   private standIns = new Map<string, Command>();
 
   constructor(private host: PluginHost) {}
@@ -149,25 +173,71 @@ export class PluginRegistry {
     if (this.entries.has(m.id)) errs.push(`Plugin ${m.id} is already added.`);
     for (const e of c.editors ?? []) taken('Editor type', e.id, this.editorOwner.get(e.id)?.plugin);
     for (const k of c.documentKinds ?? []) taken('Document kind', k.id, this.kindOwner.get(k.id)?.plugin);
+    for (const t of c.templates ?? []) taken('template', t.id, this.templateOwner.get(t.id)?.plugin);
     for (const x of c.commands ?? []) taken('Command', x.id, this.commandOwner.get(x.id)?.plugin ?? (this.host.commands.get(x.id) ? 'the app' : undefined));
     for (const k of Object.keys(c.settings ?? {})) taken('setting', k, this.host.settings.info(k)?.owner);
     if (errs.length) return errs;
 
-    const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map() };
+    const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map(), templates: new Map(), off: [] };
     this.entries.set(m.id, entry);
     for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize } });
     for (const k of c.documentKinds ?? [])
       this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}) });
+    for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });
     for (const x of c.commands ?? []) {
       this.commandOwner.set(x.id, { plugin: m.id, title: x.title, when: x.when });
       const c: Command = { id: x.id, title: x.title, module: m.name, when: x.when, run: args => this.standIn(entry, x.id, args) };
       this.standIns.set(x.id, c);
-      this.host.commands.register(c);
+      entry.off.push(this.host.commands.register(c));
     }
-    if (c.keymap?.length) this.host.keymap.add(...c.keymap);
-    for (const e of c.menus ?? []) this.host.menus.add(e);
+    if (c.keymap?.length) entry.off.push(this.host.keymap.add(...c.keymap));
+    for (const e of c.menus ?? []) entry.off.push(this.host.menus.add(e));
+    const keys = Object.keys(c.settings ?? {});
     errs.push(...this.host.settings.declare(m.name, c.settings ?? {}));
+    entry.off.push(() => this.host.settings.undeclare(keys.filter(k => this.host.settings.info(k)?.owner === m.name)));
     return errs;
+  }
+
+  /**
+   * Take a Plugin out of the app while it runs (turned off, removed, or about to be loaded again): deactivate it and
+   * remove everything it added. Areas showing its Editor types become Placeholders (the host redraws them); its
+   * Documents stay open. Returns its Editor types, or undefined if it was not added.
+   */
+  remove(id: string): string[] | undefined {
+    const e = this.entries.get(id);
+    if (!e) return undefined;
+    if (e.status === 'active') {
+      try {
+        e.deactivate?.();
+      } catch (err) {
+        console.error(`Plugin ${id} failed to deactivate`, err);
+      }
+    }
+    for (const f of e.off.splice(0).reverse()) f();
+    const c = e.manifest.contributes ?? {};
+    for (const x of c.editors ?? []) this.editorOwner.delete(x.id);
+    for (const x of c.documentKinds ?? []) this.kindOwner.delete(x.id);
+    for (const x of c.templates ?? []) this.templateOwner.delete(x.id);
+    for (const x of c.commands ?? []) {
+      this.commandOwner.delete(x.id);
+      this.standIns.delete(x.id);
+    }
+    this.entries.delete(id);
+    // Anything still waiting for it (a stand-in, a loading Area) sees it is gone.
+    e.status = 'failed';
+    e.error = 'It was turned off.';
+    this.host.changed(id);
+    return (c.editors ?? []).map(x => x.id);
+  }
+
+  /** The Plugin's manifest. */
+  manifest(id: string): PluginManifest | undefined {
+    return this.entries.get(id)?.manifest;
+  }
+
+  /** What the Plugin asked for in its manifest (`PERMISSIONS`). */
+  permissions(id: string): string[] {
+    return this.entries.get(id)?.manifest.permissions ?? [];
   }
 
   list(): PluginInfo[] {
@@ -201,6 +271,17 @@ export class PluginRegistry {
     const out = new Map<string, KindInfo>();
     for (const [id, o] of this.kindOwner) out.set(id, { ...this.entries.get(o.plugin)?.kinds.get(id), ...o, id });
     return out;
+  }
+
+  /** Every template, in the order the Plugins were added. */
+  templates(): TemplateInfo[] {
+    return [...this.templateOwner.values()];
+  }
+
+  /** A template's code, once its Plugin is active. */
+  template(id: string): DocumentTemplate | undefined {
+    const o = this.templateOwner.get(id);
+    return o && this.entries.get(o.plugin)?.templates.get(id);
   }
 
   /** The Plugin that contributes this Editor type, Document kind or Command. */
@@ -278,6 +359,8 @@ export class PluginRegistry {
 
   private start(e: Entry, mod: PluginModule) {
     const m = e.manifest;
+    // Taken out while its code was loading: leave it out.
+    if (this.entries.get(m.id) !== e) return;
     const declared = (list: { id: string }[] | undefined, id: string) => (list ?? []).some(x => x.id === id);
     const problems: string[] = [];
     for (const t of mod?.editors ?? []) {
@@ -288,14 +371,32 @@ export class PluginRegistry {
       if (declared(m.contributes?.documentKinds, k.id)) e.kinds.set(k.id, k);
       else problems.push(`its code has a Document kind ${k.id} that the manifest does not declare`);
     }
+    for (const t of mod?.templates ?? []) {
+      if (declared(m.contributes?.templates, t.id)) e.templates.set(t.id, t);
+      else problems.push(`its code has a template ${t.id} that the manifest does not declare`);
+    }
     for (const x of m.contributes?.editors ?? []) if (!e.editors.has(x.id)) problems.push(`its code has no Editor type ${x.id}`);
+    for (const x of m.contributes?.templates ?? []) if (!e.templates.has(x.id)) problems.push(`its code has no template ${x.id}`);
+    // What the Plugin adds while it runs is taken away with it (`remove`), even if its deactivate forgets.
+    const track = (off: () => void) => {
+      let done = false;
+      const once = () => {
+        if (done) return;
+        done = true;
+        off();
+      };
+      e.off.push(once);
+      return once;
+    };
+    const host = this.host.context({ id: m.id, name: m.name });
     const ctx: PluginContext = {
-      ...this.host.context({ id: m.id, name: m.name }),
+      ...host,
+      menus: { add: x => track(host.menus.add(x)) },
       plugin: { id: m.id, name: m.name },
       commands: {
         register: c => {
           const d = this.commandOwner.get(c.id);
-          return this.host.commands.register({ id: c.id, title: c.title ?? d?.title ?? c.id, module: m.name, when: c.when ?? d?.when, run: (a: unknown) => c.run(a as never) });
+          return track(this.host.commands.register({ id: c.id, title: c.title ?? d?.title ?? c.id, module: m.name, when: c.when ?? d?.when, run: (a: unknown) => c.run(a as never) }));
         },
         run: (id, a) => this.host.commands.run(id, a).ran,
       },

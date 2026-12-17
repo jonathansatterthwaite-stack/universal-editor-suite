@@ -17,19 +17,24 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, Keymap, PluginRegistry, Settings, UndoStack, type Command, type KeyBinding, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type DataService, type EditorContext, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
+import { API_VERSION, type DataService, type EditorContext, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
-import { createProperties } from './properties';
+import { createProperties, type HostField, type HostPanel } from './properties';
 import { createFiles, type HostFiles } from './files';
 import { Rich } from './rich';
 import { openPopup } from './windows';
+import { installTooltips, setTooltip, type TipOptions } from './tooltip';
+import { openSearch, type SearchItem } from './search';
+import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
-import { openTextFile, saveTextFile } from './textfile';
+import { browserTextFiles, type TextFiles } from './textfile';
 import { createProject } from './project';
+import { mountSelector } from './docselector';
+import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
 
-/** Where the app keeps its files: `userprefs.json`, `session.json` and `startup.json`. */
+/** Where the app keeps its files: `userprefs.json`, `theme.json`, `keymap.json`, `session.json`, `startup.json` and `plugins.json`. */
 export interface ShellStorage {
   /** Undefined if the file does not exist. */
   read(name: string): Promise<string | undefined>;
@@ -37,8 +42,15 @@ export interface ShellStorage {
 }
 
 export interface ShellOptions {
-  /** The Plugins: their manifests are read now, their code is loaded when first needed. */
+  /** The Plugins built into the app: their manifests are read now, their code is loaded when first needed. */
   plugins: Plugin[];
+  /**
+   * The Plugins folder, where the user installs Plugins. Defaults to the browser's private storage for the site;
+   * `null`: none, so nothing can be installed (Plugins can still be linked from a folder).
+   */
+  pluginStore?: PluginStore | null;
+  /** How often to look for changes in linked Plugin folders, in ms (default 1000; 0: never). */
+  watchPlugins?: number;
   /**
    * The app's factory Workspaces: what a first session starts with (unless the user saved Default workspaces), what
    * Load Factory Settings brings back, and the templates the + button offers. Defaults to one Area.
@@ -57,6 +69,23 @@ export interface ShellOptions {
   title?: string;
   /** Smallest Area in pixels, before any editor asks for more. */
   minAreaPx?: { w: number; h: number };
+  /**
+   * Zoom every window of the app, as a browser's own zoom does (the desktop app's webviews). With it, Preferences
+   * have Resolution Scale; without it, the browser's zoom does the same job. Called again when a window opens.
+   */
+  zoom?: (scale: number) => unknown;
+  /**
+   * Folders on disk (`ctx.files`, the Project, linked Plugins). Defaults to the browser's File System Access API,
+   * which only Chromium has; the desktop app passes its own, through the system's dialogs.
+   */
+  files?: HostFiles;
+  /**
+   * The host's own windows, when closing a pop-up from the page does not close the window itself (the desktop app's).
+   * `list` gives an id for each window; the one a new pop-up adds is the one `destroy` closes.
+   */
+  windows?: { list(): Promise<string[]>; destroy(id: string): unknown };
+  /** Saving and opening one text file (Workspace and theme files). Defaults to the browser's dialogs. */
+  textFiles?: TextFiles;
 }
 
 export interface ShellApi {
@@ -71,6 +100,8 @@ export interface ShellApi {
   menus: MenusService;
   /** The Plugins, and their Editor types and Document kinds. */
   plugins: PluginRegistry;
+  /** Installed and linked Plugins, and which are turned off. */
+  pluginManager: PluginManager;
   /** The user's Preferences. */
   settings: Settings;
   /** The first window's layout, with every editor's state read just now. */
@@ -101,6 +132,7 @@ const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Mod+Z', command: 'screen.undo', when: '!inputFocused' },
   { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!inputFocused' },
   { key: 'Ctrl+Y', command: 'screen.redo', when: '!inputFocused' },
+  { key: 'F3', command: 'app.search' },
 ];
 
 /** The app's own settings, shown first in Preferences. */
@@ -111,6 +143,37 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
     options: [{ value: 'system', label: 'Same as system' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   'app.undoSteps': { type: 'number', default: 200, title: 'Undo Steps', description: 'How many steps Undo keeps.', min: 10, max: 1000, step: 10 },
+  'app.tooltips': { type: 'boolean', default: true, title: 'Tooltips', description: 'Show a tooltip when the pointer rests on a button or other control.' },
+  'app.tooltipDelay': { type: 'number', default: 500, title: 'Tooltip Delay', description: 'How long the pointer rests before the first tooltip shows. Moving on to the next control shows its tooltip at once.', min: 0, max: 2000, step: 50, unit: 'ms' },
+  'app.commandTooltips': { type: 'boolean', default: false, title: 'Command Tooltips', description: 'Show the id of the Command a control runs, for writing Plugins and scripts (Blender’s Python Tooltips).' },
+};
+
+/** The Area corner's tooltip: a diagram in the theme's colours of a corner being dragged to split an Area. */
+const CORNER_TIP = {
+  title: 'Split or join Areas',
+  text: 'Drag a corner into its Area to split it in two, or out over the Area next to it to join them. Shift+drag opens a copy of the Area in a new window.',
+  media: {
+    alt: 'A corner dragged to the left splits the Area with a vertical line.',
+    width: 200,
+    height: 100,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+  <rect x="1.5" y="1.5" width="197" height="97" rx="5" style="fill:var(--area-bg);stroke:var(--field-border)"/>
+  <path d="M1.5 18V6.5a5 5 0 0 1 5-5h187a5 5 0 0 1 5 5V18z" style="fill:var(--header-bg)"/>
+  <rect y="2" height="96" style="fill:var(--accent-soft)">
+    <animate attributeName="x" values="112;112;197;112" keyTimes="0;.3;.4;1" dur="2.8s" repeatCount="indefinite"/>
+    <animate attributeName="width" values="85;85;0;85" keyTimes="0;.3;.4;1" dur="2.8s" repeatCount="indefinite"/>
+  </rect>
+  <line y1="2" y2="98" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:5 3">
+    <animate attributeName="x1" values="112;112;197;112" keyTimes="0;.3;.4;1" dur="2.8s" repeatCount="indefinite"/>
+    <animate attributeName="x2" values="112;112;197;112" keyTimes="0;.3;.4;1" dur="2.8s" repeatCount="indefinite"/>
+  </line>
+  <path d="M188 4h8v8" style="fill:none;stroke:var(--text-dim);stroke-width:1.5"/>
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="-85 0;-85 0;0 0;-85 0" keyTimes="0;.3;.4;1" dur="2.8s" repeatCount="indefinite"/>
+    <path d="M192 44l0 15 4-4 3 7 2.5-1-3-7h5.5z" style="fill:var(--text);stroke:var(--app-bg);stroke-width:1"/>
+  </g>
+</svg>`,
+  },
 };
 /** The editor that shows Preferences (Edit > Preferences…), in a window of its own as in Blender. */
 const PREFERENCES_EDITOR = 'properties';
@@ -126,7 +189,29 @@ const localStorageFiles = (): ShellStorage => ({
   },
 });
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+/**
+ * The Items of a Document whose kind has no code to list them: each field of its data, by JSON Pointer (the item
+ * ids Properties reads too), a few levels deep.
+ */
+function deriveItems(data: Json, base = '', depth = 0): OutlineItem[] {
+  if (!data || typeof data !== 'object' || depth > 3) return [];
+  const entries: [string, Json][] = Array.isArray(data) ? data.map((v, i) => [String(i), v]) : Object.entries(data);
+  return entries.slice(0, 200).map(([k, v]) => {
+    const id = `${base}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+    const named = v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { name?: unknown }).name === 'string' ? (v as { name: string }).name : undefined;
+    const children = deriveItems(v, id, depth + 1);
+    return {
+      id,
+      name: named ?? (Array.isArray(data) ? `[${k}]` : k),
+      type: Array.isArray(v) ? 'list' : v === null ? 'null' : typeof v === 'object' ? 'record' : typeof v,
+      ...(children.length ? { children } : {}),
+    };
+  });
+}
+
+const isMac = isMacPlatform();
+/** A chord as this platform shows it (⇧⌘Z on a Mac). */
+const keyLabel = (c: string | undefined) => (c ? chordLabel(c, isMac) : c);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 // By tag name, not instanceof: an element in another window may come from that window's classes.
 const isTextInput = (el: Element | null) =>
@@ -157,6 +242,8 @@ interface Win {
   showWorkspace(id: string): void;
   /** Start every editor again, with its state (after the Documents were replaced). */
   remount(): void;
+  /** Close the editors of these types, keeping their state; the function returned opens them again. */
+  restart(types: Set<string>): () => void;
   titleOf(key: string): string;
   size(): { w: number; h: number };
   current(): Layout;
@@ -168,6 +255,8 @@ interface Win {
   pickSplit(dir: SplitDir): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
   popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[]): void;
+  /** Open Command search in this window, or focus it if it is open. */
+  search(): void;
   barButton(menu: TopBarMenu): HTMLElement | undefined;
   statusBar(): boolean;
   setStatusBar(on: boolean): void;
@@ -199,7 +288,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return undefined;
     }
   };
-  const [prefsSaved, sessionSaved, startupSaved] = await Promise.all(['userprefs.json', 'session.json', 'startup.json'].map(readFile));
+  const [prefsSaved, sessionSaved, startupSaved, themeSaved, keysSaved] = await Promise.all(['userprefs.json', 'session.json', 'startup.json', 'theme.json', 'keymap.json'].map(readFile));
+  const pluginState = readFile('plugins.json');
   const session = opts.restore === false ? undefined : readSession(sessionSaved, problems);
   let userDefaults = readDefaults(startupSaved, problems);
   const writeFile = (name: string, text: string) =>
@@ -212,7 +302,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const baseMin = opts.minAreaPx ?? { w: 48, h: 30 };
   const undo = new UndoStack(undefined, () => commands.running);
   const store = new DataStore(undo);
-  const files = createFiles(() => activeWin?.view ?? window);
+  const files = opts.files ?? createFiles(() => activeWin?.view ?? window);
+  const textFiles = opts.textFiles ?? browserTextFiles;
   if (session) {
     for (const d of session.documents) {
       store.add(d, d.data);
@@ -222,7 +313,22 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   } else for (const d of opts.documents ?? []) store.add(d, d.data);
   const keymap = new Keymap(isMac);
   keymap.add(...DEFAULT_KEYS, ...(opts.keymap ?? []));
+  // The user's changes to the keys (Preferences › Keymap), over every binding the app and Plugins make.
+  keymap.setUser(readKeyChanges(keysSaved));
+  const setKeys = (changes: KeyChange[]) => {
+    keymap.setUser(changes);
+    void writeFile('keymap.json', JSON.stringify({ version: KEYMAP_VERSION, changes: keymap.userChanges() }, null, 1));
+    properties.refresh();
+  };
   const settings = new Settings(prefsSaved, p => void writeFile('userprefs.json', JSON.stringify(p, null, 1)));
+  // ---- the theme (§7.4): not a Preference value, since the user's colours are a set of tokens; kept in theme.json ----
+  let theme: ThemeState = readThemeState(themeSaved);
+  function setTheme(s: ThemeState) {
+    theme = s;
+    void writeFile('theme.json', JSON.stringify(themeStateJSON(s), null, 1));
+    for (const w of wins.values()) applyTheme(w.view, s);
+    properties.refresh();
+  }
   const appTitle = opts.title ?? 'Chimerikal';
 
   // ---- windows ----
@@ -245,10 +351,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const properties = createProperties(store, () => registry.kinds(), settings, msg => activeWin.notify(msg, { kind: 'error' }), (id, a) => run(id, a), owner => {
     const i = owner.indexOf('/');
     return wins.get(owner.slice(0, i))?.titleOf(owner.slice(i + 1)) ?? 'Editor';
-  });
+  }, () => pluginPreferences());
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
-  const dataApi: Omit<DataService, 'show'> = {
+  const dataApi: Omit<DataService, 'show' | 'selector'> = {
     documents: () => store.documents(),
     info: d => store.info(d),
     get: d => store.get(d),
@@ -261,6 +367,32 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     active: () => store.active(),
     setActive: d => store.setActive(d),
     onChange: f => store.onChange(f),
+    kinds: () =>
+      [...registry.kinds().values()].map(k => ({
+        id: k.id,
+        title: k.title,
+        ...(k.extension ? { extension: k.extension } : {}),
+        ...(k.transient ? { transient: true } : {}),
+        templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
+      })),
+    items: d => {
+      const info = store.info(d);
+      if (!info) return [];
+      const k = registry.kinds().get(info.kind);
+      const data = store.get(d) ?? null;
+      if (k?.items) {
+        try {
+          return k.items(data);
+        } catch (e) {
+          console.error(`The ${k.title} Document kind could not list its Items`, e);
+          return [];
+        }
+      }
+      if (!k) return deriveItems(data);
+      // A kind that names its Items its own way but cannot list them, or whose code is not loaded yet: none to show.
+      if (k.describe || k.itemName || registry.status(k.plugin) !== 'active') return [];
+      return deriveItems(data);
+    },
   };
 
   // ---- the Project: the folder on disk the Documents are saved in ----
@@ -303,7 +435,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     for (const e of list) {
       if (out.length && (e.group ?? '') !== group) out.push('sep');
       group = e.group ?? '';
-      const keys = keymap.chordsFor(e.command)[0];
+      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]);
       out.push({
         label: e.label ?? commands.get(e.command)!.title,
         ...(keys ? { keys } : {}),
@@ -313,6 +445,45 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       });
     }
     if (!out.length) out.push({ label: 'Nothing here yet', disabled: true });
+    return out;
+  }
+
+  /** The Commands of the last runs from Command search, the newest first. */
+  const recentSearch: string[] = [];
+  /**
+   * What Command search offers: every item of every menu, once (the `search` menu has no button and is only here).
+   * A menu item runs as it is, so nothing here needs arguments it cannot have.
+   */
+  function searchItems(): SearchItem[] {
+    const seen = new Set<string>();
+    const out: SearchItem[] = [];
+    for (const e of entries) {
+      const c = commands.get(e.command);
+      const id = e.command + JSON.stringify(e.args ?? null);
+      if (!c || seen.has(id)) continue;
+      seen.add(id);
+      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]);
+      const path = TOP_MENUS.find(m => m.id === e.menu)?.label;
+      out.push({
+        id,
+        label: e.label ?? c.title,
+        ...(path ? { path } : {}),
+        command: e.command,
+        ...(e.args !== undefined ? { args: e.args } : {}),
+        ...(keys ? { keys } : {}),
+        disabled: !commands.enabled(e.command),
+        run: () => {
+          const w = activeWin;
+          try {
+            const r = commands.run(e.command, e.args === undefined ? undefined : structuredClone(e.args));
+            if (!r.ran) w.notify(`“${e.label ?? c.title}” cannot run now.`, { kind: 'error' });
+            else if (r.result instanceof Promise) r.result.catch(err => w.notify(err instanceof Error ? err.message : String(err), { kind: 'error' }));
+          } catch (err) {
+            w.notify(err instanceof Error ? err.message : String(err), { kind: 'error' });
+          }
+        },
+      });
+    }
     return out;
   }
 
@@ -333,6 +504,48 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     id: 'data.set', title: 'Set Value', run: a => store.set(a.doc, a.path, a.value, a.label),
   });
   command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, a.name) });
+  // New, Duplicate and Delete are Undo steps; the new Document becomes the active one.
+  const docNames = () => store.documents().map(d => d.name);
+  command<{ kind?: string; template?: string; name?: string; data?: Json }>({
+    id: 'data.new', title: 'New Document',
+    run: a => {
+      const t = a?.template !== undefined ? registry.templates().find(x => x.id === a.template) : undefined;
+      if (a?.template !== undefined && !t) return activeWin.notify(`There is no template called “${a.template}”.`, { kind: 'error' }), false;
+      const k = registry.kinds().get(t?.kind ?? a?.kind ?? '');
+      if (!k) return activeWin.notify(`There is no kind of Document called “${t?.kind ?? a?.kind}”.`, { kind: 'error' }), false;
+      // What a new one holds comes from code (the template's Plugin, or the kind's): load it first, then run again,
+      // so the call in the Undo History is the one the user made.
+      const owner = t ? t.plugin : a.data === undefined ? k.plugin : undefined;
+      const st = owner && registry.status(owner);
+      if (owner && st !== 'active' && st !== 'failed') return registry.activate(owner).then(() => commands.run('data.new', a).result);
+      const data = t ? registry.template(t.id)?.data() : (a.data ?? k.create?.() ?? {});
+      if (data === undefined) return false;
+      const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
+      store.setActive(id);
+      return id;
+    },
+  });
+  command<{ doc: string; name?: string }>({
+    id: 'data.duplicate', title: 'Duplicate Document',
+    run: a => {
+      const info = store.info(a?.doc);
+      if (!info) return false;
+      const id = store.create({ kind: info.kind, name: uniqueName(a.name ?? info.name, docNames()) }, store.get(info.id) ?? null, `Duplicate “${info.name}”`);
+      store.setActive(id);
+      return id;
+    },
+  });
+  command<{ doc: string }>({
+    id: 'data.delete', title: 'Delete Document',
+    run: a => {
+      const info = store.info(a?.doc);
+      if (!info) return false;
+      const file = project.pathOf(info.id);
+      store.delete(info.id, `Delete “${info.name}”`);
+      if (file) activeWin.notify(`Deleted “${info.name}”. Save removes <b>${file}</b> from the Project; Undo brings it back.`);
+      return true;
+    },
+  });
   // A command that works out its Area from the pointer or focus runs itself again with the Area named, so the
   // call in the Undo History says everything.
   command<W & { area?: string; dir?: SplitDir; factor?: number; side?: 'start' | 'end' }>({
@@ -402,8 +615,25 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (!run(call.command, structuredClone(call.args))) activeWin.notify(`${call.command} cannot run now.`, { kind: 'error' });
     },
   });
+  command<W>({ id: 'app.search', title: 'Command Search…', run: a => winOf(a)?.search() });
   command<W>({ id: 'screen.statusbar', title: 'Status Bar', run: a => winOf(a)?.setStatusBar(!winOf(a)!.statusBar()) });
-  command<W>({ id: 'window.new', title: 'New Window', run: a => openWindow(winOf(a), false) });
+  // With an Area, a copy of it (Blender's Duplicate Area into New Window); without, the biggest Area's editor.
+  command<W & { area?: string }>({
+    id: 'window.new', title: 'New Window',
+    run: a => {
+      const w = winOf(a);
+      if (a?.area && !w?.current().areas[a.area]) return activeWin.notify(`There is no Area “${a.area}” in that window.`, { kind: 'error' }), false;
+      return openWindow(w, false, a?.area ? { area: a.area } : {});
+    },
+  });
+  command<W & { area?: string }>({
+    id: 'screen.area.window', title: 'Duplicate Area into New Window',
+    run: a => {
+      const w = winOf(a);
+      if (!w) return false;
+      return run('window.new', withWin(w, { area: w.targetArea(a?.area) }));
+    },
+  });
   command<W>({ id: 'window.new.main', title: 'New Main Window', run: a => openWindow(winOf(a), true) });
   command<W>({ id: 'window.close', title: 'Close Window', when: 'window.closable', run: a => winOf(a)?.close() });
   command<W>({
@@ -431,45 +661,332 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     },
   });
 
+  // Plugins: not Undo steps, as in Blender. Install, Link and Allow access open the system's folder picker, so they
+  // run from a click.
+  type PluginArg = { id: string };
+  command({ id: 'plugins.install', title: 'Install Plugin…', run: () => pluginManager.install() });
+  command({ id: 'plugins.link', title: 'Link Plugin Folder…', run: () => pluginManager.link() });
+  command<PluginArg & { on: boolean }>({ id: 'plugins.enable', title: 'Turn Plugin On or Off', run: a => pluginManager.setEnabled(a.id, a.on !== false) });
+  command<PluginArg>({ id: 'plugins.remove', title: 'Remove Plugin', run: a => pluginManager.remove(a.id) });
+  command<PluginArg>({ id: 'plugins.reload', title: 'Reload Plugin', run: a => pluginManager.reload(a.id) });
+  command<PluginArg>({ id: 'plugins.reconnect', title: 'Allow Access to Plugin Folder', run: a => pluginManager.reconnect(a.id) });
+
+  // Themes: Preferences, so not Undo steps.
+  command<{ theme: string }>({
+    id: 'theme.set', title: 'Set Theme',
+    run: a => {
+      if (!THEMES[a?.theme]) return activeWin.notify(`There is no theme called “${a?.theme}”.`, { kind: 'error' }), false;
+      setTheme({ base: a.theme, tokens: {} });
+    },
+  });
+  command<{ token: string; value?: string }>({
+    id: 'theme.color', title: 'Set Theme Colour',
+    run: a => {
+      const t = TOKENS.find(x => x.key === a?.token);
+      if (!t) return activeWin.notify(`There is no theme colour called “${a?.token}”.`, { kind: 'error' }), false;
+      const tokens = { ...theme.tokens };
+      const same = a.value === undefined || a.value.trim() === '' || THEMES[theme.base]!.tokens[t.key] === a.value.trim();
+      if (same) delete tokens[t.key];
+      else {
+        const v = a.value!.trim();
+        if (!CSS.supports('color', v)) return activeWin.notify(`“${v}” is not a colour.`, { kind: 'error' }), false;
+        tokens[t.key] = v;
+      }
+      const { name: _n, ...rest } = theme;
+      setTheme({ ...rest, tokens });
+    },
+  });
+  // Keys: Preferences, so not Undo steps. A binding is named by its Command, arguments and the chord it came with.
+  type KeyArg = { command: string; args?: Json; from?: string };
+  const sameKey = (c: KeyChange, a: KeyArg) =>
+    c.command === a.command && JSON.stringify(c.args ?? null) === JSON.stringify(a.args ?? null) && (c.from ?? '') === (a.from ? keymap.normalize(a.from) : '');
+  command<KeyArg & { key?: string }>({
+    id: 'keymap.set', title: 'Set Key',
+    run: a => {
+      if (!a?.command) return false;
+      const rest = keymap.userChanges().filter(c => !sameKey(c, a));
+      const key = a.key?.trim() ? keymap.normalize(a.key) : undefined;
+      const from = a.from ? keymap.normalize(a.from) : undefined;
+      if (key && !/[^+]$|\+\+$/.test(key)) return activeWin.notify(`“${a.key}” is only modifier keys.`, { kind: 'error' }), false;
+      // Back to the chord it came with: no change to keep.
+      if (from && key === from) return setKeys(rest);
+      if (!from && !key) return setKeys(rest);
+      setKeys([...rest, { command: a.command, ...(a.args !== undefined ? { args: a.args } : {}), ...(from ? { from } : {}), ...(key ? { key } : {}) }]);
+    },
+  });
+  command<KeyArg>({ id: 'keymap.reset', title: 'Reset Key', run: a => setKeys(keymap.userChanges().filter(c => !sameKey(c, a))) });
+  command({ id: 'keymap.resetAll', title: 'Reset Keymap', run: () => setKeys([]) });
+  command({ id: 'theme.reset', title: 'Reset Theme Colours', run: () => setTheme({ base: theme.base, tokens: {} }) });
+  command<W>({
+    id: 'theme.export', title: 'Export Theme…',
+    run: async a => {
+      const w = winOf(a);
+      if (!w) return false;
+      const name = theme.name ?? (Object.keys(theme.tokens).length ? `My ${THEMES[theme.base]!.title}` : THEMES[theme.base]!.title);
+      const ok = await textFiles.save(w.view, `${name}.theme.json`, JSON.stringify(themeFile(theme, name), null, 1), 'Theme');
+      if (ok) w.notify(`Exported the theme <b>${name}</b>.`);
+    },
+  });
+  command<W>({
+    id: 'theme.import', title: 'Import Theme…',
+    run: async a => {
+      const w = winOf(a);
+      if (!w) return false;
+      const f = await textFiles.open(w.view, 'Theme');
+      if (!f) return false;
+      const r = readThemeFile(f.text);
+      if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
+      setTheme(r);
+      w.notify(`The theme is now <b>${r.name ?? f.name}</b>.`);
+    },
+  });
+
   for (const e of [
     { menu: 'file', command: 'window.close', order: 90, group: 'close' },
     { menu: 'edit', command: 'screen.undo', order: 10, group: 'undo' },
     { menu: 'edit', command: 'screen.redo', order: 11, group: 'undo' },
     { menu: 'edit', command: 'screen.undo.history', order: 12, group: 'undo' },
     { menu: 'edit', command: 'screen.repeat', order: 20, group: 'repeat' },
+    { menu: 'edit', command: 'app.search', order: 30, group: 'search' },
     { menu: 'edit', command: 'app.preferences', order: 90, group: 'prefs' },
     { menu: 'view', command: 'screen.area.maximize', order: 10, group: 'area' },
     { menu: 'view', command: 'screen.area.split.interactive', args: { dir: 'vertical' }, label: 'Vertical Split', order: 11, group: 'area' },
     { menu: 'view', command: 'screen.area.split.interactive', args: { dir: 'horizontal' }, label: 'Horizontal Split', order: 12, group: 'area' },
+    { menu: 'view', command: 'screen.area.window', order: 20, group: 'window' },
     { menu: 'view', command: 'screen.statusbar', order: 80, group: 'bars', checked: () => activeWin.statusBar() },
     { menu: 'window', command: 'window.new', order: 10, group: 'new' },
     { menu: 'window', command: 'window.new.main', order: 11, group: 'new' },
     { menu: 'window', command: 'window.fullscreen', order: 20, group: 'screen', checked: () => !!activeWin.view.document.fullscreenElement },
     { menu: 'help', command: 'app.about', order: 90, group: 'about' },
+    ...Object.entries(THEMES).map(([id, t]) => ({ menu: 'search' as const, command: 'theme.set', args: { theme: id }, label: `Theme: ${t.title}` })),
+    { menu: 'search', command: 'theme.import' },
+    { menu: 'search', command: 'theme.export' },
+    { menu: 'search', command: 'theme.reset' },
+    { menu: 'search', command: 'keymap.resetAll' },
   ] satisfies MenuEntry[]) menus.add(e);
 
   // ---- settings and Plugins ----
   problems.push(...settings.declare('App', APP_SETTINGS));
+  // Resolution Scale, as Blender calls it: page zoom, so every editor's pointer and size sums stay right.
+  const zoom = opts.zoom;
+  const applyScale = () => {
+    if (!zoom) return;
+    try {
+      void Promise.resolve(zoom(settings.get<number>('app.scale'))).catch(e => console.error('Resolution Scale could not be set', e));
+    } catch (e) {
+      console.error('Resolution Scale could not be set', e);
+    }
+  };
+  if (zoom) {
+    problems.push(...settings.declare('App', {
+      'app.scale': { type: 'number', default: 1, title: 'Resolution Scale', description: 'Make everything in every window larger or smaller.', min: 0.5, max: 2, step: 0.05, unit: '×' },
+    }));
+    settings.onChange(k => k === 'app.scale' && applyScale());
+  }
   const applyUndoSteps = () => undo.setLimit(settings.get<number>('app.undoSteps'));
   applyUndoSteps();
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
   const registry = new PluginRegistry({
     apiVersion: API_VERSION, commands, keymap, menus, settings,
-    context: () => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files, project, history }),
+    context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), project, history }),
     error: m => (activeWin ? activeWin.notify(m, { kind: 'error' }) : problems.push(m)),
     // A Document kind's code arrived: Properties can describe its Items now.
-    changed: () => properties.refresh(),
+    changed: id => {
+      properties.refresh();
+      // Its kinds' code is in: views that list Items (the Outliner) read them again.
+      if (registry.status(id) === 'active' && registry.manifest(id)?.contributes?.documentKinds?.length) store.kindsChanged();
+    },
   });
-  for (const p of opts.plugins) problems.push(...registry.add(p));
+  /** The folders on disk, for a Plugin that asked for the `files` permission; one that did not is refused. */
+  const filesFor = (plugin: string | undefined): FilesService => {
+    if (!plugin || registry.permissions(plugin).includes('files')) return files;
+    const no = () => {
+      throw new Error(`The plugin “${registry.pluginOf(plugin)?.name ?? plugin}” cannot use files: its plugin.json does not ask for the “files” permission.`);
+    };
+    const later = async () => no();
+    return { available: false, pick: later, allowWrite: later, read: later, write: later, remove: later, reopen: later, list: later, stat: later, folders: no, forget: no, onChange: () => () => {} };
+  };
+  /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
+  const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
+  const pluginManager = createPluginManager({
+    registry,
+    builtIn: opts.plugins,
+    store: opts.pluginStore === null ? undefined : opts.pluginStore ?? opfsPluginStore(),
+    files,
+    read: () => pluginState,
+    write: text => writeFile('plugins.json', text),
+    notify: (m, o) => (activeWin ? activeWin.notify(m, o) : problems.push(m)),
+    confirm: m => (activeWin ? activeWin.view.confirm(m) : false),
+    // Preferences are shown by this editor: without it they could not be turned on again.
+    required: () => opts.plugins.filter(p => p.manifest?.contributes?.editors?.some(e => e.id === PREFERENCES_EDITOR)).map(p => p.manifest.id),
+    restart: types => {
+      const set = new Set(types);
+      const reopen = [...wins.values()].map(w => w.restart(set));
+      return () => reopen.forEach(f => f());
+    },
+    forget: m => {
+      for (const e of m.contributes?.editors ?? []) editorPlugins[e.id] = { id: m.id, name: m.name };
+    },
+    watch: opts.watchPlugins ?? 1000,
+  });
+  problems.push(...(await pluginManager.start()));
+  // A fresh start (no saved session): open the templates that ask to be, as Blender's startup file opens a scene.
+  // Not Undo steps, like any Document the user did not make.
+  if (!session) {
+    for (const t of registry.templates().filter(x => x.open)) {
+      await registry.activate(t.plugin);
+      const code = registry.template(t.id);
+      if (!code || !registry.kinds().has(t.kind)) continue;
+      try {
+        store.add({ kind: t.kind, name: uniqueName(t.title, store.documents().map(d => d.name)) }, code.data());
+      } catch (e) {
+        console.error(`The template ${t.id} could not be opened`, e);
+      }
+    }
+  }
+  pluginManager.onChange(() => properties.refresh());
+  /** The Plugins Panel in Preferences: each Plugin with a switch, where it comes from, and what can be done with it. */
+  function pluginPreferences(): HostPanel[] {
+    const FROM = { app: 'comes with the app', installed: 'installed', linked: 'linked' } as const;
+    const STATE: Record<string, string> = { active: 'loaded', loading: 'loading', failed: 'failed', broken: 'cannot be added', access: 'needs access', off: 'off', idle: '' };
+    const fields = pluginManager.rows().map((r): HostField => {
+      const actions: NonNullable<HostField['actions']> = [];
+      if (r.status === 'access') actions.push({ label: 'Allow Access', run: () => run('plugins.reconnect', { id: r.id }), title: `Let the app read “${r.folder ?? r.name}” again.` });
+      else if (r.source === 'linked' && r.status !== 'off') actions.push({ label: 'Reload', run: () => run('plugins.reload', { id: r.id }), title: 'Read its folder again and start it again. This also happens by itself when its files change.' });
+      if (r.source !== 'app') actions.push({ label: r.source === 'linked' ? 'Unlink' : 'Remove', run: () => run('plugins.remove', { id: r.id }) });
+      const state = STATE[r.status] ?? '';
+      return {
+        label: r.name,
+        type: 'boolean',
+        value: r.enabled,
+        ...(r.required ? { actionsOnly: true } : { set: v => void run('plugins.enable', { id: r.id, on: v === true }) }),
+        note: [r.version, FROM[r.source] + (r.folder ? ` from “${r.folder}”` : ''), r.required ? 'always on: Preferences need it' : state].filter(Boolean).join(' · '),
+        actions,
+        hint: [r.description, `${r.id}${r.version ? ' ' + r.version : ''}`, r.permissions.length ? `Permissions: ${r.permissions.join(', ')}` : 'No permissions', r.error].filter(Boolean).join('\n'),
+      };
+    });
+    const where = opts.pluginStore === null ? undefined : (opts.pluginStore ?? undefined)?.where;
+    fields.push({
+      label: 'Add',
+      actionsOnly: true,
+      note: where ? `Plugins folder: ${where}` : '',
+      hint: 'Install copies a plugin folder (plugin.json and its code) into the Plugins folder. Link runs it from where it is and loads it again whenever its files change, for writing plugins.',
+      actions: [
+        ...(opts.pluginStore === null ? [] : [{ label: 'Install Plugin…', run: () => void run('plugins.install') }]),
+        { label: 'Link Plugin Folder…', run: () => void run('plugins.link') },
+      ],
+    });
+    return [...themePreferences(), keymapPreferences(), { title: 'Plugins', fields }];
+  }
+  /**
+   * The Keymap Panel in Preferences: every binding the app and Plugins make, and everything Command search offers
+   * that has no key yet, each with its key. Click one and press keys to change it.
+   */
+  function keymapPreferences(): HostPanel {
+    const items = searchItems();
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const nameOf = (command: string, args?: unknown) => {
+      const it = items.find(i => i.command === command && same(i.args, args)) ?? (args === undefined ? undefined : items.find(i => i.command === command && i.args === undefined));
+      return it ? (it.path ? `${it.path} › ${it.label}` : it.label) : (commands.get(command)?.title ?? command);
+    };
+    const entries = keymap.entries();
+    type Row = { name: string; field: HostField };
+    const rows: Row[] = entries.map(e => {
+      const arg: KeyArg = { command: e.command, ...(e.args !== undefined ? { args: e.args as Json } : {}), ...(e.default ? { from: e.default } : {}) };
+      // Others on the same chord: the one added last wins where both apply.
+      const clash = e.chord ? entries.filter(o => o !== e && o.chord === e.chord && (!o.when || !e.when || o.when === e.when)).map(o => nameOf(o.command, o.args)) : [];
+      return {
+        name: nameOf(e.command, e.args),
+        field: {
+          label: nameOf(e.command, e.args),
+          type: 'text',
+          keys: true,
+          value: e.chord ?? '',
+          set: v => void run('keymap.set', { ...arg, key: String(v) }),
+          note: [e.changed ? (e.default ? (e.chord ? `was ${keyLabel(e.default)}` : `off, was ${keyLabel(e.default)}`) : 'added') : '', clash.length ? `also ${clash.join(', ')}` : ''].filter(Boolean).join(' · '),
+          actions: e.changed ? [{ label: 'Reset', run: () => void run('keymap.reset', arg), title: e.default ? `Put back ${keyLabel(e.default)}.` : 'Take this key off.' }] : [],
+          hint: [e.command + (e.args !== undefined ? ` ${JSON.stringify(e.args)}` : ''), e.when ? `When: ${e.when}` : ''].filter(Boolean).join('\n'),
+        },
+      };
+    });
+    for (const it of items) {
+      if (!it.command || entries.some(e => e.command === it.command && same(e.args, it.args))) continue;
+      const arg: KeyArg = { command: it.command, ...(it.args !== undefined ? { args: it.args as Json } : {}) };
+      rows.push({
+        name: nameOf(it.command, it.args),
+        field: { label: nameOf(it.command, it.args), type: 'text', keys: true, value: '', set: v => void run('keymap.set', { ...arg, key: String(v) }), note: '', actions: [], hint: it.command + (it.args !== undefined ? ` ${JSON.stringify(it.args)}` : '') },
+      });
+    }
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+    const changed = keymap.userChanges().length;
+    return {
+      title: 'Keymap',
+      closed: true,
+      fields: [
+        {
+          label: 'Keymap',
+          actionsOnly: true,
+          note: changed ? `${changed} change${changed > 1 ? 's' : ''}` : 'Click a key, then press the new one. Backspace takes it off; Esc keeps it.',
+          actions: changed ? [{ label: 'Reset All', run: () => void run('keymap.resetAll'), title: 'Put back every key the app and Plugins set.' }] : [],
+        },
+        ...rows.map(r => r.field),
+      ],
+    };
+  }
+  /** The Theme Panels in Preferences: the theme to start from, its file, and every colour. */
+  function themePreferences(): HostPanel[] {
+    const changed = Object.keys(theme.tokens).length;
+    const { tokens } = resolveTheme(theme);
+    return [
+      {
+        title: 'Theme',
+        fields: [
+          {
+            label: 'Theme',
+            type: 'choice',
+            value: theme.base,
+            options: Object.entries(THEMES).map(([value, t]) => ({ value, label: t.title })),
+            set: v => void run('theme.set', { theme: v }),
+            note: theme.name ? `from “${theme.name}”` : changed ? `${changed} colour${changed > 1 ? 's' : ''} changed` : '',
+            hint: 'The colours to start from. Choosing one puts back all its colours.',
+          },
+          {
+            label: 'File',
+            actionsOnly: true,
+            actions: [
+              { label: 'Import…', run: () => void run('theme.import'), title: 'Use a theme file (.theme.json).' },
+              { label: 'Export…', run: () => void run('theme.export'), title: 'Save the colours as a theme file, to share or keep.' },
+              ...(changed ? [{ label: 'Reset Colours', run: () => void run('theme.reset'), title: 'Put back every colour of the theme.' }] : []),
+            ],
+            hint: 'A theme file holds every colour, so it looks the same wherever it is imported.',
+          },
+        ],
+      },
+      {
+        title: 'Theme Colours',
+        closed: true,
+        fields: TOKENS.map((t): HostField => {
+          const own = t.key in theme.tokens;
+          return {
+            label: t.label,
+            type: t.type,
+            value: tokens[t.key] ?? '',
+            set: v => void run('theme.color', { token: t.key, value: String(v) }),
+            note: '',
+            actions: own ? [{ label: 'Reset', run: () => void run('theme.color', { token: t.key }), title: `Put back the ${THEMES[theme.base]!.title} theme's colour.` }] : [],
+            hint: `${t.group}: ${t.hint}\n${t.key}`,
+          };
+        }),
+      },
+    ];
+  }
   const editorSource: EditorSource = {
     info: t => registry.editor(t),
     load: t => registry.activateFor('editor', t),
     failure: t => registry.failure(registry.ownerOf('editor', t) ?? ''),
     retry: t => registry.retry(registry.ownerOf('editor', t) ?? ''),
-    missingPlugin: t => editorPlugins[t],
+    missingPlugin: t => (p => p && { ...p, off: pluginManager.isOff(p.id) })(editorPlugins[t]),
   };
-  /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
-  const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
   // A Document of a Plugin's kind is open: load the Plugin, so its Items are described.
   const needKinds = () => store.documents().forEach(d => void registry.activateFor('kind', d.kind));
   store.onChange(e => e.type === 'documents' && needKinds());
@@ -625,7 +1142,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: async a => {
       const w = winOf(a), ws = needWs(a?.workspace ?? w?.workspaceId());
       if (!w || !ws) return false;
-      const ok = await saveTextFile(w.view, `${ws.name}.workspace.json`, JSON.stringify(workspaceFile({ name: ws.name, layout: layoutOf(ws) }), null, 1));
+      const ok = await textFiles.save(w.view, `${ws.name}.workspace.json`, JSON.stringify(workspaceFile({ name: ws.name, layout: layoutOf(ws) }), null, 1), 'Workspace');
       if (ok) w.notify(`Exported <b>${ws.name}</b>.`);
     },
   });
@@ -634,7 +1151,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: async a => {
       const w = winOf(a);
       if (!w) return false;
-      const f = await openTextFile(w.view);
+      const f = await textFiles.open(w.view, 'Workspace');
       if (!f) return false;
       const r = readWorkspaceFile(f.text);
       if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
@@ -651,18 +1168,26 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   });
   /** One Undo step that replaces every Workspace, and the Preferences too for Load Factory Settings. */
   const resetTo = (label: string, list: { name: string; layout: Layout }[], prefs: boolean) => {
-    const before = { list: snapshotWorkspaces(), show: first.workspaceId(), prefs: settings.toJSON() };
+    const before = { list: snapshotWorkspaces(), show: first.workspaceId(), prefs: settings.toJSON(), theme, keys: keymap.userChanges() };
     const after = makeWorkspaces(list);
     const apply = () => {
       replaceWorkspaces(after, after[0]?.id);
-      if (prefs) settings.restore({ version: 1, values: {} });
+      if (prefs) {
+        settings.restore({ version: 1, values: {} });
+        setTheme(readThemeState(undefined));
+        setKeys([]);
+      }
     };
     apply();
     undo.push({
       label,
       undo: () => {
         replaceWorkspaces(before.list, before.show);
-        if (prefs) settings.restore(before.prefs);
+        if (prefs) {
+          settings.restore(before.prefs);
+          setTheme(before.theme);
+          setKeys(before.keys);
+        }
       },
       redo: apply,
     });
@@ -749,11 +1274,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   async function openWindow(
     from: Win | undefined,
     main: boolean,
-    o: { layout?: Layout; workspace?: string; size?: { w: number; h: number }; bounds?: SavedWindow['bounds']; statusBar?: boolean; parent?: string; quiet?: boolean } = {},
+    o: { layout?: Layout; area?: string; workspace?: string; size?: { w: number; h: number }; bounds?: SavedWindow['bounds']; statusBar?: boolean; parent?: string; quiet?: boolean } = {},
   ): Promise<Win | false> {
     if (!from) return false;
     const fv = from.view;
     let layout = o.layout, workspace = o.workspace, w = o.size?.w ?? fv.outerWidth, h = o.size?.h ?? fv.outerHeight;
+    let at: { x: number; y: number } | undefined;
     if (main) {
       workspace ??= workspaces.find(x => !shownIn(x.id))?.id;
       if (!workspace) {
@@ -767,23 +1293,40 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const cur = from.capture();
       const px = toPixels(cur, from.size());
       const area = (id: string) => (px[id]?.w ?? 0) * (px[id]?.h ?? 0);
-      const big = Object.values(cur.areas).sort((x, y) => area(y.id) - area(x.id))[0]!;
+      const big = (o.area && cur.areas[o.area]) || Object.values(cur.areas).sort((x, y) => area(y.id) - area(x.id))[0]!;
       layout = createLayout({ type: big.editor.type, state: big.editor.state });
       w = Math.max(480, (px[big.id]?.w ?? 600) + 16);
       h = Math.max(360, (px[big.id]?.h ?? 400) + 64);
+      // A copy of one Area opens over where that Area is. Both windows have the same frame, so the frame cancels out.
+      const top = fv.document.querySelector('.ck-screen')?.getBoundingClientRect();
+      if (o.area && px[big.id]) at = { x: fv.screenX + (top?.left ?? 0) + px[big.id]!.x, y: fv.screenY + (top?.top ?? 32) + px[big.id]!.y };
     }
-    const b = o.bounds ?? { x: fv.screenX + 40, y: fv.screenY + 40, w, h };
+    const b = o.bounds ?? { x: at?.x ?? fv.screenX + 40, y: at?.y ?? fv.screenY + 40, w, h };
     // Opened by the first window, which holds the app: the desktop app allows new windows only from it.
+    const before = await opts.windows?.list().catch(() => undefined);
     const p = await openPopup(first.view, { title: appTitle, left: b.x, top: b.y, width: b.w, height: b.h });
+    const native = before && p ? (await opts.windows!.list().catch(() => [])).find(id => !before.includes(id)) : undefined;
     if (!p) {
       if (!o.quiet) from.notify('The new window was blocked. Allow pop-ups for this site, then try again.', { kind: 'error' });
       return false;
     }
-    const win = mountWindow(p.view, p.root, layout!, { main, workspace, statusBar: o.statusBar, parent: main ? undefined : o.parent ?? (from.main ? from.id : from.parent), onClose: p.stop });
+    const win = mountWindow(p.view, p.root, layout!, { main, workspace, statusBar: o.statusBar, parent: main ? undefined : o.parent ?? (from.main ? from.id : from.parent), onClose: () => (p.stop(), native && opts.windows!.destroy(native)) });
     focusWindow(win);
     wsChanged();
     return win;
   }
+
+  /** Tooltips follow the Preferences, and Reduced Motion as the window's system reports it. */
+  const tipOptions = (view: Window): TipOptions => ({
+    enabled: () => settings.get<boolean>('app.tooltips') !== false,
+    delay: () => settings.get<number>('app.tooltipDelay') ?? 500,
+    commandIds: () => settings.get<boolean>('app.commandTooltips') === true,
+    reducedMotion: () => {
+      const v = settings.get<string>('app.reducedMotion');
+      return v === 'on' || (v !== 'off' && view.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    },
+    shortcut: id => keyLabel(keymap.chordsFor(id)[0]),
+  });
 
   /** Draw a window of the app into `rootEl`, in the window `view`. */
   function mountWindow(
@@ -793,6 +1336,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     o: { main: boolean; first?: boolean; workspace?: string; statusBar?: boolean; parent?: string; onClose?: () => void },
   ): Win {
     const wid = `w${++winSeq}`;
+    applyTheme(view, theme);
     let wsId = o.main ? o.workspace : undefined;
     // Plain mirrors of reactive state, for event handlers (signal reads lag writes until the next microtask).
     let current: Layout = startLayout;
@@ -827,17 +1371,18 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       // The Project's name, and a dot while anything is unsaved, as most editors show it.
       const projNow = () => {
         const f = project.folder();
-        const dirty = store.documents().some(d => !registry.kinds().get(d.kind)?.transient && project.unsaved(d.id));
+        const dirty = store.documents().some(d => !registry.kinds().get(d.kind)?.transient && project.unsaved(d.id)) || project.removed().length > 0;
         return { name: f?.name ?? 'Unsaved', dirty, saved: !!f };
       };
-      const [proj, setProj] = createSignal(projNow());
+      const proj0 = projNow();
+      const [proj, setProj] = createSignal(proj0);
       const titleFor = (p: ReturnType<typeof projNow>) => (view.document.title = `${p.dirty ? '● ' : ''}${p.name} — ${appTitle}`);
       const offProj = project.onChange(() => {
         const p = projNow();
         setProj(p);
         titleFor(p);
       });
-      titleFor(proj());
+      titleFor(proj0);
       const [toasts, setToasts] = createSignal<Toast[]>([]);
       const [titles, setTitles] = createSignal<Record<string, string>>({});
       let screenEl!: HTMLDivElement;
@@ -851,6 +1396,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ?? (current.maximized && Object.values(current.maximized.saved.areas).find(a => a.editor.key === key)?.id);
       /** Which Document each editor (by key) shows; focusing its Area makes that Document active. */
       const shownDoc = new Map<string, string | undefined>();
+      /** Document selectors to tell when their editor shows another Document. */
+      const shownSubs = new Map<string, Set<() => void>>();
       const titleOf = (key: string) => {
         const t = instances.get(key)?.type;
         return (t && registry.editor(t)?.title) || 'Editor';
@@ -867,7 +1414,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       }
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })));
-      const makeContext = (key: string): EditorContext => ({
+      const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
           register: c => commands.register({ id: c.id, title: c.title ?? commands.get(c.id)?.title ?? c.id, module: titleOf(key), when: c.when, run: (a: unknown) => c.run(a as never) }),
@@ -879,13 +1426,27 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           show: d => {
             shownDoc.set(key, d);
             if (d && (activeKey() === key || !store.active())) store.setActive(d);
+            shownSubs.get(key)?.forEach(f => f());
+          },
+          selector: (el, o) => {
+            const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
+            return mountSelector(el, o, {
+              store,
+              title: k => registry.kinds().get(k)?.title ?? k,
+              templates: k => registry.templates().filter(t => t.kind === k).map(t => ({ id: t.id, title: t.title })),
+              current: () => shownDoc.get(key),
+              onShown: f => (subs.add(f), () => void subs.delete(f)),
+              run: (id, a) => commands.run(id, a).result,
+              popup: (anchor, items) => popup(anchor, items),
+            });
           },
         },
         project,
         properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(ownerOf(wid, key), p) },
         history,
-        files,
+        files: filesFor(registry.ownerOf('editor', type)),
         settings,
+        tooltips: { set: setTooltip },
         menu: { open: openMenu },
         menus,
         area: {
@@ -1071,6 +1632,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         if (e.button !== 0 || current.maximized) return;
         e.preventDefault();
         e.stopPropagation();
+        if (e.shiftKey) return startDuplicate(e, id);
         const L0 = current;
         const r = rectOf(L0, L0.areas[id]!);
         const sx = e.clientX, sy = e.clientY;
@@ -1109,6 +1671,24 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               if (mode.ok) wrun('screen.area.join', { keep: mode.keep, remove: mode.remove });
               else notify('Can’t join: <b>the Areas must share a full edge</b>.', { kind: 'error' });
             }
+          },
+          cancel() {},
+        });
+      }
+
+      /** Shift+drag from a corner: a copy of the Area in a new window, as in Blender. */
+      function startDuplicate(e: PointerEvent, id: string) {
+        const sx = e.clientX, sy = e.clientY;
+        let far = false;
+        gesture({
+          hint: 'Drag out to open a copy of this Area in a <b>new window</b> · <b>Esc</b> cancels',
+          cursor: 'copy',
+          move(ev) {
+            far = Math.hypot(ev.clientX - sx, ev.clientY - sy) > 24;
+            setHint(far ? 'Release to open a copy of this Area in a <b>new window</b> · <b>Esc</b> cancels' : 'Drag out to open a copy of this Area in a <b>new window</b> · <b>Esc</b> cancels');
+          },
+          up() {
+            if (far) wrun('window.new', { area: id });
           },
           cancel() {},
         });
@@ -1238,6 +1818,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           setActive(undefined);
           show(fit(l));
         },
+        restart: types => {
+          if (closed || !instances.keys().some(k => types.has(instances.get(k)!.type))) return () => {};
+          const l = capture(current);
+          instances.drop(types);
+          return () => !closed && show(fit(l));
+        },
         titleOf,
         size: () => sizeNow,
         current: () => current,
@@ -1249,6 +1835,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         pickSplit,
         notify,
         popup,
+        search: showSearch,
         barButton: m => barEls[m],
         statusBar: () => statusNow,
         setStatusBar: on => {
@@ -1350,7 +1937,54 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const key = createMemo(() => area()?.editor.key);
         const inst = createMemo(() => (instTick(), instances.get(key())));
         const status = createMemo(() => (instTick(), instances.get(key())?.status));
-        let hslot!: HTMLDivElement, body!: HTMLDivElement;
+        let hslot!: HTMLDivElement, body!: HTMLDivElement, header!: HTMLDivElement;
+        // A header whose editor's buttons do not fit folds: » opens it over the Area on as many rows as it needs,
+        // and the mouse wheel scrolls it sideways, as in Blender. The buttons are the editor's own, so they are
+        // never moved or copied, only laid out again.
+        const [folded, setFolded] = createSignal(false);
+        const [unfolded, setUnfolded] = createSignal(false);
+        let open = false, check = () => {};
+        createEffect(
+          () => unfolded(),
+          u => {
+            open = u;
+            hslot.scrollLeft = 0;
+            if (!u) check();
+          },
+        );
+        onSettled(() => {
+          const V = view as Window & typeof globalThis;
+          let frame = 0;
+          check = () => {
+            if (frame) return;
+            frame = V.requestAnimationFrame(() => {
+              frame = 0;
+              // Laid out on rows, it fits by design: keep the button until it closes.
+              if (!open) setFolded(hslot.scrollWidth > hslot.clientWidth + 1);
+            });
+          };
+          const ro = new V.ResizeObserver(check);
+          ro.observe(hslot);
+          const mo = new V.MutationObserver(check);
+          mo.observe(hslot, { childList: true, subtree: true, characterData: true, attributes: true });
+          const wheel = (e: WheelEvent) => {
+            if (open || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || hslot.scrollWidth <= hslot.clientWidth) return;
+            e.preventDefault();
+            hslot.scrollLeft += e.deltaY;
+          };
+          hslot.addEventListener('wheel', wheel, { passive: false });
+          const outside = (e: Event) => {
+            if (open && !header.contains(e.target as Node)) setUnfolded(false);
+          };
+          V.document.addEventListener('pointerdown', outside, true);
+          check();
+          return () => {
+            ro.disconnect();
+            mo.disconnect();
+            V.cancelAnimationFrame(frame);
+            V.document.removeEventListener('pointerdown', outside, true);
+          };
+        });
         createEffect(
           () => inst(),
           i => {
@@ -1380,7 +2014,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             onPointerEnter={() => (hoverId = p.id)}
             style={{ left: (rect()?.x ?? 0) + 1 + 'px', top: (rect()?.y ?? 0) + 1 + 'px', width: Math.max(0, (rect()?.w ?? 0) - 2) + 'px', height: Math.max(0, (rect()?.h ?? 0) - 2) + 'px' }}
           >
-            <div class="ck-area-header">
+            <div
+              class={['ck-area-header', { unfolded: unfolded() }]}
+              ref={header}
+              onKeyDown={e => {
+                if (e.key === 'Escape' && unfolded()) setUnfolded(false);
+              }}
+            >
               <button
                 type="button"
                 class={['editor-type-btn', { warn: status() !== 'ok', open: menu()?.owner === p.id }]}
@@ -1392,6 +2032,17 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               </button>
               <Show when={titles()[key() ?? '']}>{t => <span class="ck-area-title">{t()}</span>}</Show>
               <div class="ck-hslot" ref={hslot} />
+              <Show when={folded()}>
+                <button
+                  type="button"
+                  class={['hbtn', 'ck-fold', { on: unfolded() }]}
+                  title={unfolded() ? 'Fold the header again (Esc)' : 'Show the whole header; the mouse wheel also scrolls it'}
+                  aria-expanded={unfolded() ? 'true' : 'false'}
+                  onClick={() => void setUnfolded(u => !u)}
+                >
+                  »
+                </button>
+              </Show>
               <button
                 type="button"
                 class={['hbtn', { on: !!layout().maximized }]}
@@ -1401,6 +2052,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
                 {layout().maximized ? '⤡' : '⤢'}
               </button>
             </div>
+            <Show when={unfolded()}>
+              <div class="ck-hspacer" />
+            </Show>
             <div class="ck-area-body" ref={body} />
             <div class="ck-toasts">
               <For each={toasts().filter(t => t.area === p.id)}>
@@ -1409,7 +2063,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             </div>
             <Show when={!layout().maximized}>
               <For each={['tl', 'tr', 'bl', 'br'] as Corner[]}>
-                {c => <div class={['ck-corner', c]} title="Drag to split or join" onPointerDown={e => startCorner(e, p.id, c)} />}
+                {c => <div class={['ck-corner', c]} ref={el => setTooltip(el, CORNER_TIP)} onPointerDown={e => startCorner(e, p.id, c)} />}
               </For>
             </Show>
           </div>
@@ -1618,7 +2272,27 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     };
 
     const disposeRender = render(() => <App />, rootEl);
+    const stopTips = installTooltips(view, rootEl, tipOptions(view));
+    let searchBox: ReturnType<typeof openSearch> | undefined;
+    function showSearch() {
+      if (searchBox) return searchBox.focus();
+      searchBox = openSearch({
+        view,
+        parent: rootEl.querySelector<HTMLElement>('.ck-app') ?? rootEl,
+        items: searchItems,
+        recent: () => recentSearch,
+        ran: it => {
+          const i = recentSearch.indexOf(it.id);
+          if (i >= 0) recentSearch.splice(i, 1);
+          recentSearch.unshift(it.id);
+          recentSearch.length = Math.min(recentSearch.length, 20);
+        },
+        onClose: () => (searchBox = undefined),
+      });
+    }
     wins.set(wid, win);
+    // A new window starts at the webview's own zoom.
+    applyScale();
     if (!first) first = win;
     view.addEventListener('focus', () => focusWindow(win));
     view.addEventListener('pointerdown', () => focusWindow(win), true);
@@ -1637,7 +2311,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       closed = true;
       wins.delete(wid);
       for (const c of [...wins.values()]) if (c.parent === wid) c.close();
+      searchBox?.close();
       disposeRender();
+      stopTips();
       o.onClose?.();
       if (!o.first && !view.closed) view.close();
       if (activeWin === win) activeWin = first;
@@ -1685,7 +2361,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     })();
 
   return {
-    commands, keymap, undo, data: store, files, menus, plugins: registry, settings,
+    commands, keymap, undo, data: store, files, menus, plugins: registry, pluginManager, settings,
     getLayout: () => firstWin.capture(),
     setLayout: l => firstWin.setLayout(l),
     windows: () => [...wins.values()].map(w => ({ id: w.id, main: w.main, ...(w.parent ? { parent: w.parent } : {}), ...(w.workspaceId() ? { workspace: w.workspaceId() } : {}), layout: w.capture() })),
@@ -1701,6 +2377,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       window.removeEventListener('pageshow', onShow);
       closeAll();
       firstWin.dispose();
+      pluginManager.dispose();
       registry.dispose();
     },
   };

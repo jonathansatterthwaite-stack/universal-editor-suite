@@ -1,0 +1,8 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "text",
+  "data": {
+    "text": "Notes\n\nThis Area is a plain <textarea> editing a Text Document. Split, swap or maximize it:\nthe text stays, because editors are moved, not re-created.\n"
+  }
+}

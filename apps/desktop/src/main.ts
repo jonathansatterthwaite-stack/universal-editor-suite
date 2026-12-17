@@ -1,19 +1,22 @@
 /**
  * Reference host app: the shell, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
  * Its factory Workspaces are Data and Shapes; `?layout=shapes` starts on Shapes. The session is saved in the
- * browser's local storage, or in the app-data folder in the desktop app (`src-tauri/src/lib.rs`).
+ * browser's local storage, or in the app-data folder in the desktop app (`src-tauri/src/lib.rs`), which also holds
+ * the Plugins folder there (in the browser it is the site's private storage).
  *
  * Each Plugin is its manifest, read now, and a dynamic import of its code, which the bundler splits into a file
  * of its own: it is fetched only when the Plugin is first needed (docs/PLAN.md §6.3).
  */
 import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
-import { mountShell, type ShellApi, type ShellStorage } from '@chimerikal/shell';
+import { mountShell, type PluginStore, type ShellApi, type ShellStorage } from '@chimerikal/shell';
+import { nativeFiles, nativeTextFiles } from './native';
 import type { Plugin, PluginManifest } from '@chimerikal/plugin-api';
 import dataVisualizer from '@chimerikal/data-visualizer/plugin.json';
 import outliner from '@chimerikal/outliner/plugin.json';
 import properties from '@chimerikal/properties/plugin.json';
 import undoHistory from '@chimerikal/undo-history/plugin.json';
 import demoEditors from '@chimerikal/demo-editors/plugin.json';
+import examples from '@chimerikal/example-documents/plugin.json';
 
 // Manifests are data: the registry checks them, so they need no checking here.
 const plugin = (manifest: object, load: Plugin['load']): Plugin => ({ manifest: manifest as PluginManifest, load });
@@ -23,6 +26,9 @@ const PLUGINS = [
   plugin(properties, () => import('@chimerikal/properties')),
   plugin(undoHistory, () => import('@chimerikal/undo-history')),
   plugin(demoEditors, () => import('@chimerikal/demo-editors')),
+  // Example Documents, for trying the app: development builds only (or VITE_EXAMPLES=1). In a release build the
+  // condition is false, so the bundler leaves the Plugin and its data out.
+  ...(import.meta.env.DEV || import.meta.env.VITE_EXAMPLES === '1' ? [plugin(examples, () => import('@chimerikal/example-documents'))] : []),
 ];
 
 type Step = (l: Layout) => ReturnType<typeof splitArea>;
@@ -76,6 +82,21 @@ const appDataFiles = (t: TauriGlobal): ShellStorage => ({
   write: (name, text) => t.core.invoke('store_write', { name, text }),
 });
 
+/**
+ * The Plugins folder, `plugins` in the app-data folder, through the `plugins_*` commands. A Plugin's folder can be
+ * dropped there by hand too; it is found at the next start.
+ */
+const appDataPlugins = (t: TauriGlobal): PluginStore => {
+  const store: PluginStore = {
+    list: () => t.core.invoke<string[]>('plugins_list'),
+    read: async (dir, path) => (await t.core.invoke<string | null>('plugin_read', { dir, path })) ?? undefined,
+    write: (dir, files) => t.core.invoke('plugin_write', { dir, files }),
+    remove: dir => t.core.invoke('plugin_remove', { dir }),
+  };
+  void t.core.invoke<string>('plugins_where').then(w => (store.where = w), () => {});
+  return store;
+};
+
 const params = new URLSearchParams(location.search);
 const which = params.get('layout');
 mountShell(document.getElementById('app')!, {
@@ -85,7 +106,15 @@ mountShell(document.getElementById('app')!, {
     { name: 'Shapes', layout: LAYOUTS.shapes!() },
   ],
   ...(which ? { start: which[0]!.toUpperCase() + which.slice(1) } : {}),
-  ...(tauri ? { storage: appDataFiles(tauri) } : {}),
+  // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).
+  ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
+    // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.
+    files: nativeFiles((c, a) => tauri.core.invoke(c, a)), textFiles: nativeTextFiles((c, a) => tauri.core.invoke(c, a)),
+    // A pop-up closed from the page stays in the taskbar: the window itself is closed from Rust.
+    windows: {
+      list: () => tauri.core.invoke<string[]>('window_labels'),
+      destroy: (label: string) => tauri.core.invoke('window_destroy', { label }).catch(() => {}),
+    } } : {}),
   // `?fresh` starts from the factory Workspaces without reading the last session (it is still saved over).
   restore: !params.has('fresh'),
   title: 'Chimerikal',

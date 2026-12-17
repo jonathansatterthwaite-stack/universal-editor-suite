@@ -1,0 +1,887 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "dataviz.data",
+  "data": {
+    "vars": [
+      {
+        "id": "co1",
+        "kind": "dict",
+        "items": [
+          {
+            "id": "co2",
+            "k": "cs101",
+            "v": {
+              "id": "co3",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co4",
+                  "k": "title",
+                  "v": "Intro to Programming"
+                },
+                {
+                  "id": "co5",
+                  "k": "code",
+                  "v": "CS101"
+                },
+                {
+                  "id": "co6",
+                  "k": "year",
+                  "v": 1
+                },
+                {
+                  "id": "co7",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co8",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "co9",
+            "k": "math101",
+            "v": {
+              "id": "coa",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "cob",
+                  "k": "title",
+                  "v": "Calculus I"
+                },
+                {
+                  "id": "coc",
+                  "k": "code",
+                  "v": "MA101"
+                },
+                {
+                  "id": "cod",
+                  "k": "year",
+                  "v": 1
+                },
+                {
+                  "id": "coe",
+                  "k": "dept",
+                  "v": "MATH"
+                },
+                {
+                  "id": "cof",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "cog",
+            "k": "phys101",
+            "v": {
+              "id": "coh",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "coi",
+                  "k": "title",
+                  "v": "Mechanics"
+                },
+                {
+                  "id": "coj",
+                  "k": "code",
+                  "v": "PH101"
+                },
+                {
+                  "id": "cok",
+                  "k": "year",
+                  "v": 1
+                },
+                {
+                  "id": "col",
+                  "k": "dept",
+                  "v": "PHYS"
+                },
+                {
+                  "id": "com",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "con",
+            "k": "cs201",
+            "v": {
+              "id": "coo",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "cop",
+                  "k": "title",
+                  "v": "Data Structures"
+                },
+                {
+                  "id": "coq",
+                  "k": "code",
+                  "v": "CS201"
+                },
+                {
+                  "id": "cor",
+                  "k": "year",
+                  "v": 2
+                },
+                {
+                  "id": "cos",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "cot",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "cou",
+            "k": "cs202",
+            "v": {
+              "id": "cov",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "cow",
+                  "k": "title",
+                  "v": "Computer Systems"
+                },
+                {
+                  "id": "cox",
+                  "k": "code",
+                  "v": "CS202"
+                },
+                {
+                  "id": "coy",
+                  "k": "year",
+                  "v": 2
+                },
+                {
+                  "id": "coz",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co10",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "co11",
+            "k": "math201",
+            "v": {
+              "id": "co12",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co13",
+                  "k": "title",
+                  "v": "Linear Algebra"
+                },
+                {
+                  "id": "co14",
+                  "k": "code",
+                  "v": "MA201"
+                },
+                {
+                  "id": "co15",
+                  "k": "year",
+                  "v": 2
+                },
+                {
+                  "id": "co16",
+                  "k": "dept",
+                  "v": "MATH"
+                },
+                {
+                  "id": "co17",
+                  "k": "credits",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "co18",
+            "k": "math202",
+            "v": {
+              "id": "co19",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co1a",
+                  "k": "title",
+                  "v": "Probability"
+                },
+                {
+                  "id": "co1b",
+                  "k": "code",
+                  "v": "MA202"
+                },
+                {
+                  "id": "co1c",
+                  "k": "year",
+                  "v": 2
+                },
+                {
+                  "id": "co1d",
+                  "k": "dept",
+                  "v": "MATH"
+                },
+                {
+                  "id": "co1e",
+                  "k": "credits",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "co1f",
+            "k": "cs301",
+            "v": {
+              "id": "co1g",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co1h",
+                  "k": "title",
+                  "v": "Algorithms"
+                },
+                {
+                  "id": "co1i",
+                  "k": "code",
+                  "v": "CS301"
+                },
+                {
+                  "id": "co1j",
+                  "k": "year",
+                  "v": 3
+                },
+                {
+                  "id": "co1k",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co1l",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "co1m",
+            "k": "cs302",
+            "v": {
+              "id": "co1n",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co1o",
+                  "k": "title",
+                  "v": "Machine Learning"
+                },
+                {
+                  "id": "co1p",
+                  "k": "code",
+                  "v": "CS302"
+                },
+                {
+                  "id": "co1q",
+                  "k": "year",
+                  "v": 3
+                },
+                {
+                  "id": "co1r",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co1s",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          },
+          {
+            "id": "co1t",
+            "k": "phys301",
+            "v": {
+              "id": "co1u",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co1v",
+                  "k": "title",
+                  "v": "Computational Physics"
+                },
+                {
+                  "id": "co1w",
+                  "k": "code",
+                  "v": "PH301"
+                },
+                {
+                  "id": "co1x",
+                  "k": "year",
+                  "v": 3
+                },
+                {
+                  "id": "co1y",
+                  "k": "dept",
+                  "v": "PHYS"
+                },
+                {
+                  "id": "co1z",
+                  "k": "credits",
+                  "v": 3
+                }
+              ]
+            }
+          },
+          {
+            "id": "co20",
+            "k": "cs401",
+            "v": {
+              "id": "co21",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co22",
+                  "k": "title",
+                  "v": "Capstone Project"
+                },
+                {
+                  "id": "co23",
+                  "k": "code",
+                  "v": "CS401"
+                },
+                {
+                  "id": "co24",
+                  "k": "year",
+                  "v": 4
+                },
+                {
+                  "id": "co25",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co26",
+                  "k": "credits",
+                  "v": 6
+                }
+              ]
+            }
+          },
+          {
+            "id": "co27",
+            "k": "cs402",
+            "v": {
+              "id": "co28",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co29",
+                  "k": "title",
+                  "v": "Deep Learning"
+                },
+                {
+                  "id": "co2a",
+                  "k": "code",
+                  "v": "CS402"
+                },
+                {
+                  "id": "co2b",
+                  "k": "year",
+                  "v": 4
+                },
+                {
+                  "id": "co2c",
+                  "k": "dept",
+                  "v": "CS"
+                },
+                {
+                  "id": "co2d",
+                  "k": "credits",
+                  "v": 4
+                }
+              ]
+            }
+          }
+        ],
+        "name": "courses",
+        "area": "a"
+      },
+      {
+        "id": "co2e",
+        "kind": "list",
+        "items": [
+          {
+            "id": "co2f",
+            "v": {
+              "id": "co2g",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co2h",
+                  "k": "before",
+                  "v": "cs101"
+                },
+                {
+                  "id": "co2i",
+                  "k": "after",
+                  "v": "cs201"
+                },
+                {
+                  "id": "co2j",
+                  "k": "when",
+                  "v": {
+                    "id": "co2k",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co2l",
+                        "k": "grade",
+                        "v": "C"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co2m",
+            "v": {
+              "id": "co2n",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co2o",
+                  "k": "before",
+                  "v": "cs101"
+                },
+                {
+                  "id": "co2p",
+                  "k": "after",
+                  "v": "cs202"
+                },
+                {
+                  "id": "co2q",
+                  "k": "when",
+                  "v": {
+                    "id": "co2r",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co2s",
+                        "k": "grade",
+                        "v": "C"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co2t",
+            "v": {
+              "id": "co2u",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co2v",
+                  "k": "before",
+                  "v": "cs201"
+                },
+                {
+                  "id": "co2w",
+                  "k": "after",
+                  "v": "cs202"
+                },
+                {
+                  "id": "co2x",
+                  "k": "direction",
+                  "v": "two-way"
+                },
+                {
+                  "id": "co2y",
+                  "k": "concurrent",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "co2z",
+            "v": {
+              "id": "co30",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co31",
+                  "k": "before",
+                  "v": "math101"
+                },
+                {
+                  "id": "co32",
+                  "k": "after",
+                  "v": "math201"
+                }
+              ]
+            }
+          },
+          {
+            "id": "co33",
+            "v": {
+              "id": "co34",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co35",
+                  "k": "before",
+                  "v": "math101"
+                },
+                {
+                  "id": "co36",
+                  "k": "after",
+                  "v": "math202"
+                }
+              ]
+            }
+          },
+          {
+            "id": "co37",
+            "v": {
+              "id": "co38",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co39",
+                  "k": "before",
+                  "v": "phys101"
+                },
+                {
+                  "id": "co3a",
+                  "k": "after",
+                  "v": "phys301"
+                },
+                {
+                  "id": "co3b",
+                  "k": "when",
+                  "v": {
+                    "id": "co3c",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co3d",
+                        "k": "grade",
+                        "v": "B"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co3e",
+            "v": {
+              "id": "co3f",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co3g",
+                  "k": "before",
+                  "v": "math101"
+                },
+                {
+                  "id": "co3h",
+                  "k": "after",
+                  "v": "phys301"
+                },
+                {
+                  "id": "co3i",
+                  "k": "recommended",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "co3j",
+            "v": {
+              "id": "co3k",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co3l",
+                  "k": "before",
+                  "v": "cs201"
+                },
+                {
+                  "id": "co3m",
+                  "k": "after",
+                  "v": "cs301"
+                },
+                {
+                  "id": "co3n",
+                  "k": "when",
+                  "v": {
+                    "id": "co3o",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co3p",
+                        "k": "grade",
+                        "v": "B"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co3q",
+            "v": {
+              "id": "co3r",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co3s",
+                  "k": "before",
+                  "v": "math202"
+                },
+                {
+                  "id": "co3t",
+                  "k": "after",
+                  "v": "cs301"
+                },
+                {
+                  "id": "co3u",
+                  "k": "recommended",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "co3v",
+            "v": {
+              "id": "co3w",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co3x",
+                  "k": "before",
+                  "v": "cs201"
+                },
+                {
+                  "id": "co3y",
+                  "k": "after",
+                  "v": "cs302"
+                },
+                {
+                  "id": "co3z",
+                  "k": "requires",
+                  "v": {
+                    "id": "co40",
+                    "kind": "list",
+                    "items": [
+                      {
+                        "id": "co41",
+                        "v": "math201"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co42",
+            "v": {
+              "id": "co43",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co44",
+                  "k": "before",
+                  "v": "math202"
+                },
+                {
+                  "id": "co45",
+                  "k": "after",
+                  "v": "cs302"
+                },
+                {
+                  "id": "co46",
+                  "k": "when",
+                  "v": {
+                    "id": "co47",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co48",
+                        "k": "grade",
+                        "v": "B"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co49",
+            "v": {
+              "id": "co4a",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co4b",
+                  "k": "before",
+                  "v": "cs301"
+                },
+                {
+                  "id": "co4c",
+                  "k": "after",
+                  "v": "cs401"
+                }
+              ]
+            }
+          },
+          {
+            "id": "co4d",
+            "v": {
+              "id": "co4e",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co4f",
+                  "k": "before",
+                  "v": "cs302"
+                },
+                {
+                  "id": "co4g",
+                  "k": "after",
+                  "v": "cs401"
+                },
+                {
+                  "id": "co4h",
+                  "k": "waivable",
+                  "v": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "co4i",
+            "v": {
+              "id": "co4j",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co4k",
+                  "k": "before",
+                  "v": "cs302"
+                },
+                {
+                  "id": "co4l",
+                  "k": "after",
+                  "v": "cs402"
+                },
+                {
+                  "id": "co4m",
+                  "k": "when",
+                  "v": {
+                    "id": "co4n",
+                    "kind": "dict",
+                    "items": [
+                      {
+                        "id": "co4o",
+                        "k": "grade",
+                        "v": "B"
+                      },
+                      {
+                        "id": "co4p",
+                        "k": "term",
+                        "v": "spring"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "co4q",
+            "v": {
+              "id": "co4r",
+              "kind": "dict",
+              "items": [
+                {
+                  "id": "co4s",
+                  "k": "before",
+                  "v": "phys301"
+                },
+                {
+                  "id": "co4t",
+                  "k": "after",
+                  "v": "cs402"
+                },
+                {
+                  "id": "co4u",
+                  "k": "recommended",
+                  "v": true
+                }
+              ]
+            }
+          }
+        ],
+        "name": "prerequisites",
+        "area": "e"
+      },
+      {
+        "id": "co4v",
+        "kind": "set",
+        "items": [
+          {
+            "id": "co4w",
+            "v": "cs101"
+          },
+          {
+            "id": "co4x",
+            "v": "math101"
+          }
+        ],
+        "name": "completed",
+        "area": "c"
+      }
+    ],
+    "pins": [],
+    "schemas": {}
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "scene",
+  "data": {
+    "width": 640,
+    "height": 400,
+    "background": "#1f2329",
+    "shapes": [
+      {
+        "id": "sun",
+        "name": "Sun",
+        "shape": "circle",
+        "x": 130,
+        "y": 110,
+        "size": 70,
+        "color": "#f0b43c",
+        "visible": true
+      },
+      {
+        "id": "house",
+        "name": "House",
+        "shape": "square",
+        "x": 330,
+        "y": 250,
+        "size": 110,
+        "color": "#4a8cff",
+        "visible": true
+      },
+      {
+        "id": "roof",
+        "name": "Roof",
+        "shape": "triangle",
+        "x": 330,
+        "y": 160,
+        "size": 80,
+        "color": "#ff6b6b",
+        "visible": true
+      },
+      {
+        "id": "tree",
+        "name": "Tree",
+        "shape": "circle",
+        "x": 520,
+        "y": 230,
+        "size": 60,
+        "color": "#5ccf8a",
+        "visible": true
+      }
+    ]
+  }
+}

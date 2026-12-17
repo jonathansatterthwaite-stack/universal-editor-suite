@@ -1,7 +1,28 @@
 {
   "name": "@chimerikal/plugin-api",
-  "version": "0.0.0",
+  "version": "0.10.4",
   "private": true,
+  "description": "Types for writing Chimerikal plugins: the manifest, the editor contract and the services the host gives a plugin.",
+  "license": "UNLICENSED",
   "type": "module",
-  "exports": { ".": "./src/index.ts" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  }
 }

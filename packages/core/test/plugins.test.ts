@@ -117,9 +117,9 @@ function setup() {
     apiVersion: '0.8.0',
     commands,
     keymap: new Keymap(),
-    menus: { add: e => (menus.push(e), () => {}) },
+    menus: { add: e => (menus.push(e), () => void menus.splice(menus.indexOf(e), 1)) },
     settings,
-    context: () => ({}) as never,
+    context: () => ({ menus: { add: (e: MenuEntry) => (menus.push(e), () => void menus.splice(menus.indexOf(e), 1)) } }) as never,
     error: m => errors.push(m),
     changed: id => changed.push(id),
   });
@@ -235,8 +235,78 @@ describe('plugin registry', () => {
     expect(reg.list()).toHaveLength(1);
   });
 
+  it('takes a Plugin out while it runs, and can add it again', () => {
+    const { reg, commands, menus, settings } = setup();
+    const off = vi.fn();
+    const load = () => ({ ...module(), activate: (ctx: Parameters<NonNullable<PluginModule['activate']>>[0]) => {
+      ctx.commands.register<{ text: string }>({ id: 'notes.add', run: a => added.push(a.text) });
+      ctx.menus.add({ menu: 'view', command: 'notes.add' });
+      return off;
+    } });
+    reg.add({ manifest: manifest(), load });
+    settings.set('notes.font', 20);
+    reg.activate('test.notes');
+    expect(menus).toHaveLength(2);
+    expect(reg.remove('test.notes')).toEqual(['notes']);
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(commands.get('notes.add')).toBeUndefined();
+    expect(menus).toEqual([]);
+    expect(settings.info('notes.font')).toBeUndefined();
+    expect(reg.editor('notes')).toBeUndefined();
+    expect(reg.kinds().has('notes.page')).toBe(false);
+    expect(reg.list()).toEqual([]);
+    expect(reg.remove('test.notes')).toBeUndefined();
+    // Back again: the user's value for its setting was kept.
+    expect(reg.add({ manifest: manifest(), load })).toEqual([]);
+    expect(settings.get('notes.font')).toBe(20);
+    added.length = 0;
+    expect(commands.run('notes.add', { text: 'again' }).ran).toBe(true);
+    expect(added).toEqual(['again']);
+  });
+
+  it('leaves out a Plugin taken out while its code was loading', async () => {
+    const { reg, commands } = setup();
+    let done!: (m: PluginModule) => void;
+    reg.add({ manifest: manifest(), load: () => new Promise<PluginModule>(r => (done = r)) });
+    const p = reg.activate('test.notes');
+    reg.remove('test.notes');
+    done(module());
+    await p;
+    expect(commands.get('notes.add')).toBeUndefined();
+  });
+
+  it('knows the permissions, and refuses unknown ones', () => {
+    const { reg } = setup();
+    reg.add({ manifest: manifest({ permissions: ['files'] }), load: module });
+    expect(reg.permissions('test.notes')).toEqual(['files']);
+    expect(validateManifest(manifest({ permissions: ['network'] }), '0.8.0').join()).toMatch(/permission called “network”, which does not exist/);
+  });
+
   it('refuses a Plugin for another Plugin API', () => {
     const { reg } = setup();
     expect(reg.add({ manifest: manifest({ apiVersion: '^1.0.0' }), load: module } as Plugin)[0]).toMatch(/needs Plugin API \^1\.0\.0, and this app has 0\.8\.0/);
+  });
+
+  it('offers templates from the manifest, of any Plugin’s kind, with their data from the code', async () => {
+    const { reg, errors } = setup();
+    reg.add({ manifest: manifest(), load: module } as Plugin);
+    const examples = {
+      id: 'examples',
+      name: 'Examples',
+      version: '1.0.0',
+      apiVersion: '^0.8.0',
+      contributes: { templates: [{ id: 'ex.page', kind: 'notes.page', title: 'Shopping list', open: true }] },
+    } as PluginManifest;
+    const load = vi.fn((): PluginModule => ({ templates: [{ id: 'ex.page', data: () => ({ items: ['milk'] }) }] }));
+    expect(reg.add({ manifest: examples, load })).toEqual([]);
+    expect(reg.templates()).toEqual([{ id: 'ex.page', kind: 'notes.page', title: 'Shopping list', open: true, plugin: 'examples' }]);
+    expect(reg.template('ex.page')).toBeUndefined();
+    expect(load).not.toHaveBeenCalled();
+    await reg.activate('examples');
+    expect(reg.template('ex.page')?.data()).toEqual({ items: ['milk'] });
+    expect(errors).toEqual([]);
+    reg.remove('examples');
+    expect(reg.templates()).toEqual([]);
+    expect(validateManifest({ ...examples, contributes: { templates: [{ id: 'x', title: 'X' }] } }, '0.8.0')[0]).toMatch(/templates\[0\] has no kind/);
   });
 });

@@ -11,7 +11,7 @@ Labelled mockups of most of these terms are in [docs/DESIGN.md](docs/DESIGN.md).
 **Window**:
 An OS-level window of the app. It shows exactly one Workspace at a time. Every Window shows the same Documents and shares one Undo history; each has its own Layout. There are two kinds, as in Blender:
 - A **Main window** has the Top bar. **Window › New Main Window** opens one with a copy of the current window's Layout. Closing it does not close the others, except that the first window holds the app, so closing it quits.
-- A **Child window** has no Top bar. **Window › New Window** opens one showing the biggest Area's Editor. It closes with the Main window it came from.
+- A **Child window** has no Top bar. **Window › New Window** opens one showing the biggest Area's Editor; **View › Duplicate Area into New Window**, or Shift+drag from an Area's corner, opens one with a copy of that Area. It closes with the Main window it came from.
 _Avoid_: Screen, frame, popup, tab
 
 **Workspace**:
@@ -43,12 +43,16 @@ The grab zone at each corner of an Area. The user drags from it to Split or Join
 _Avoid_: Action zone, handle, grip
 
 **Top bar**:
-The strip across the top of a Main window. It holds the **Top bar menus** (File, Edit, View, Window and Help), Undo and Redo, and later the Workspace tabs and Command search. Each menu item runs a Command, and Plugins add items to the menus (`ctx.menus`), as Blender add-ons do.
+The strip across the top of a Main window. It holds the **Top bar menus** (File, Edit, View, Window and Help), Undo and Redo, and the Workspace tabs; Edit › Command Search… opens Command search. Each menu item runs a Command, and Plugins add items to the menus (`ctx.menus`), as Blender add-ons do.
 _Avoid_: Title bar, menubar, toolbar, ribbon
 
 **Status bar**:
 The strip across the bottom of a Window. It shows input hints for the current gesture and the app's status.
 _Avoid_: Footer
+
+**Tooltip**:
+What shows when the pointer rests on a control. The shell draws every one in the theme, from a plain `title` or from a rich tooltip a Plugin sets (`ctx.tooltips.set`): a title, text, a shortcut, code, and media (images, GIFs, or SVG diagrams drawn in the theme's colours).
+_Avoid_: Hint, popover, help bubble
 
 **Notification**:
 A short message the Host app shows in a standard place and then fades out, such as why an Operation was rejected. Feedback about an Area appears at the bottom of its Main region; anything else appears in the Status bar. Editors ask the host for one; they never draw their own.
@@ -60,8 +64,12 @@ _Avoid_: Toast (an implementation word), popup, alert, snackbar
 A named part of an Area: header, toolbar or main. The Editor type decides which Regions exist, and the user can show, hide and resize them. There is no sidebar or footer Region: an Area shows one thing, and details go to Properties as **Editor panels**.
 _Avoid_: Panel, section, pane
 
+**Area shape**:
+How an Area is shaped: wide (a low strip), tall (a thin column) or regular. The shell works it out with one rule for every editor and tells each one, so an editor can show the same content in another layout, as the Undo History becomes a row of steps in a wide Area.
+_Avoid_: Breakpoint, size class, responsive mode
+
 **Area header**:
-The Region along the top of every Area. It holds the Editor-type menu, the Editor's own menus and the Maximize button.
+The Region along the top of every Area. It holds the Editor-type menu, the Editor's own menus and the Maximize button. When the Editor's buttons do not fit, the header **folds**: a » button opens it over the Area's top, with the buttons on as many rows as they need, and the mouse wheel scrolls it sideways.
 _Avoid_: Title bar, toolbar
 
 **Editor-type menu**:
@@ -111,11 +119,11 @@ The Editor type that shows the Fields of one target, picked from the target menu
 _Avoid_: Inspector, property editor, details pane
 
 **Outliner**:
-The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. The first is **Files**: the Project's Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Files that hold Documents are marked, with a dot while unsaved, and clicking one makes its Document active; Documents not saved yet are listed above the files. Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
+The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. **Documents** (the default) lists every open Document and its Items as its Document kind lists them; clicking an Item selects it, and Documents can be made, renamed and deleted there. **Files** shows the Project's Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Files that hold Documents are marked, with a dot while unsaved, and clicking one makes its Document active; Documents not saved yet are listed above the files. Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
 _Avoid_: Explorer, file tree, project panel
 
 **Display mode**:
-What an Outliner shows. Only Files exists so far; other modes (Documents, the Layout) can be added without a new Editor type.
+What an Outliner shows: Documents or Files. Others (the Layout) can be added without a new Editor type.
 _Avoid_: View, tab, source
 
 **Undo History**:
@@ -171,11 +179,11 @@ A key or mouse combination bound to a Command.
 _Avoid_: Hotkey, keybinding, accelerator
 
 **Keymap**:
-The full set of Shortcuts, together with the Context in which each one applies.
+The full set of Shortcuts, together with the Context in which each one applies. The app and Plugins set Shortcuts; the user changes, turns off or adds them in Preferences › Keymap, and those changes are kept on top, so each can be reset on its own.
 _Avoid_: Bindings, key config
 
 **Command search**:
-A searchable list of every Command available in the current Context, opened from the Top bar.
+A box that finds and runs anything the menus offer, by its name, its menu or its Command's id, as Blender's F3 Menu Search does. It lists every item of every Top bar menu, and the items Plugins put in the `search` menu, which has no button; what cannot run now is shown dim. Opened with F3 or Edit › Command Search….
 _Avoid_: Command palette, operator search, quick open
 
 **Context**:
@@ -191,6 +199,14 @@ _Avoid_: Transaction, history entry
 **Document**:
 A unit of the user's data, such as a file, a canvas or a dataset, that Editors show and change. Documents live apart from Editors, so closing an Area never loses data.
 _Avoid_: Data-block, model, asset
+
+**Document selector**:
+The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind, the name (type to rename), **+** (New) and **×** (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
+_Avoid_: Data-block browser, file picker
+
+**Template**:
+A Document to start from, offered under New beside an empty one, such as the Data Visualizer's "Creature evolutions" example. Any Plugin can contribute templates for any Document kind. Some open by themselves when the app starts fresh. The example templates are only in development builds.
+_Avoid_: Preset, example (for the mechanism), starter
 
 **Selection**:
 The items of a Document that the user has picked. All Editors showing that Document share it. One of them is the **active** Item, the one shown where only one can be. Changing the Selection is not an Undo step.
@@ -209,7 +225,7 @@ The Document shown by the most recently focused Area that shows one. Properties 
 _Avoid_: Current file, focused document
 
 **Document kind**:
-What a kind of Document is, contributed by a Plugin: its title, the extension of its files in a Project (`.scene.json`), and, optionally, how its Items are described as Panels of Fields.
+What a kind of Document is, contributed by a Plugin: its title, the extension of its files in a Project (`.scene.json`), and, optionally, what a new one holds, its Items as a tree for the Outliner, and how its Items are described as Panels of Fields.
 _Avoid_: Document type, schema (a Graph schema is something else)
 
 **Field**:
@@ -219,8 +235,16 @@ _Avoid_: Property, widget, input; not a Record's field, though a derived Field o
 ### Plugins
 
 **Plugin**:
-An installable package that adds Editor types, Commands, Shortcuts, menus or settings to the app. Built-in features are Plugins too.
+An installable package that adds Editor types, Commands, Shortcuts, menus or settings to the app. Built-in features are Plugins too. The user can turn any Plugin off in Preferences, except the one that shows Preferences.
 _Avoid_: Add-on, extension, module, mod
+
+**Installed plugin**:
+A Plugin copied into the Plugins folder: a folder with its Manifest and its code, one ES module with no imports. It can be removed again.
+_Avoid_: External plugin, third-party plugin (where it comes from is not the point)
+
+**Plugins folder**:
+Where the Host app keeps Installed plugins, one folder each: `plugins` in the app-data folder in the desktop app, where a Plugin's folder can also be dropped by hand, and the site's private storage in a browser.
+_Avoid_: Add-ons directory, extensions folder
 
 **Built-in plugin**:
 A Plugin that ships with the Host app.
@@ -235,7 +259,7 @@ One thing that a Plugin adds to the app, such as an Editor type, Command or Shor
 _Avoid_: Extension point (that is the slot, not the thing that fills it)
 
 **Permission**:
-Access to something outside the app, such as the user's files or the network. A Plugin must declare it before the Host app allows it.
+Access to something outside the app, such as the user's files or the network. A Plugin must declare it before the Host app allows it. The user sees the list before installing; `files` is the only one so far.
 _Avoid_: Capability, scope, grant
 
 **Plugin API**:
@@ -246,9 +270,9 @@ _Avoid_: SDK, host API, extension API
 The moment a Plugin's code first runs. It happens only when one of the Plugin's Contributions is first used: an Area shows one of its Editor types, one of its Commands runs, or a Document of one of its kinds is open. Until then its Commands exist as stand-ins that activate it.
 _Avoid_: Loading, startup
 
-**Developer mode**:
-A Preference that makes the Host app reload a Plugin whenever the Plugin's files change.
-_Avoid_: Debug mode, hot reload
+**Linked plugin**:
+A Plugin the Host app runs from a folder the user picked, instead of a copy in the Plugins folder, and loads again whenever its files change, keeping each Editor's state. It is how Plugins are written.
+_Avoid_: Developer mode, dev plugin, hot reload (that is what it does, not what it is)
 
 ### Product and customization
 
@@ -293,8 +317,16 @@ Said of a Document kind whose Documents mirror something outside the app, such a
 _Avoid_: Temporary, unsaved
 
 **Theme**:
-A named set of colors, fonts and spacing that the user can pick or edit.
-_Avoid_: Skin, style
+The colours of everything the app draws: a value for each **Theme token**. The app comes with Dark and Light; in Preferences the user picks one and can change any colour, which is kept on top of it. A **theme file** (`.theme.json`) holds every colour, to share or import.
+_Avoid_: Skin, style, color scheme (the browser's word for light or dark only)
+
+**Theme token**:
+One named colour of the Theme, a CSS custom property such as `--accent` or `--panel-bg`. The shell and every editor draw with the tokens, so a Theme reaches all of them.
+_Avoid_: Design variable, CSS variable (in user-facing text)
+
+**Resolution Scale**:
+The Preference that makes everything in every window larger or smaller, as page zoom (Blender's name for it). In the desktop app; in a browser its own zoom does the same.
+_Avoid_: UI scale, zoom level, DPI
 
 ### Data Visualizer
 
@@ -403,12 +435,8 @@ The control strip a Step-through shows at the bottom of the Area's Main region: 
 _Avoid_: Player, transport
 
 **Data source**:
-Where the Data Visualizer's Bindings come from: Scratch, a Document or a Live session.
-_Avoid_: Backend, provider, feed
-
-**Scratch**:
-A Data source for experimenting and learning: a Document that only the Data Visualizer shows (kind `dataviz.data`), not a file.
-_Avoid_: Sandbox, playground
+Where the Data Visualizer's Bindings come from: a Document of its own kind (`dataviz.data`, saved as a `.data.json` file in the Project), later a JSON, YAML or CSV file read as one, or a Live session.
+_Avoid_: Backend, provider, feed, Scratch (the prototype's name for its in-memory data, before it became a Document)
 
 **Live session**:
 A Data source connected through a Plugin to a running program, whose Values it reads and can change.
