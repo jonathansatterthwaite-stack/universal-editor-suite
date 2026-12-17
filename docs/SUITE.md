@@ -177,8 +177,9 @@ them as ordering, not promises.
   editors, the Tauri 2 window, and the Data Visualizer as a first real Editor
   ([PLAN.md §11](PLAN.md)).
 - Built: a workflow that tests and builds the desktop app on Windows, macOS and
-  Linux (PLAN.md §9). To do: try those builds on a Mac and on Linux; a licence
-  check on dependencies.
+  Linux (PLAN.md §9), and CI that checks all three on every push and pull
+  request, with a licence check on every dependency the app ships (PLAN.md §11,
+  milestone 0). To do: try those builds on a Mac and on Linux.
 - Pick the flow-editing library with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese
   input, right-to-left text, screen-reader check.
@@ -286,7 +287,7 @@ universal-editor-suite/
   against reference images.
 - **Performance budgets in CI:** typing latency in a 50-page document, file
   open time, and (Phase 2) recalculation time on a large sheet.
-- **CI on all three OSes** from Phase 0.
+- **CI on all three OSes** from Phase 0 (built: `.github/workflows/ci.yml`).
 
 ---
 
@@ -315,7 +316,7 @@ universal-editor-suite/
 
 ## 9. Next steps
 
-1. CI on three OSes and a licence check.
+1. ~~CI on three OSes and a licence check.~~ Done (2026-12-17).
 2. Editor-library spike (grid embed, IME, right-to-left text, screen reader),
    as a Flow Editor type in this framework.
 3. Crash-safety test of Project saves; `docs/format.md` v0 for Document files.

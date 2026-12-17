@@ -63,6 +63,7 @@ npm test
 npm run typecheck
 npm run tauri:dev    # the native window (stop `npm run dev` first: both use port 5173)
 npm run site         # the public site (demo, mockups, prototypes) into _site/
+npm run licences     # every dependency the app ships has an allowed licence
 ```
 
 On Windows, double-click `run-desktop.bat` to open the native window. It installs

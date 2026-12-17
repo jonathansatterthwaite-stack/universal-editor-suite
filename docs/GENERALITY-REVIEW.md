@@ -860,3 +860,17 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 |---|---|
 | Insert on a node vs dragging from its output | Insert makes a new node one Tier on; the connector links two nodes that already exist. |
 | Input vs output connector | Both start from the node you hold: the output connects it to another node, the input connects another node to it. One connector would need a key to choose the direction. |
+
+# Twenty-third review: CI and the licence check (2026-12-17)
+
+## 94. One licence rule for npm and Rust — Generalize (applied)
+**Found:** SUITE.md asks for a licence check on dependencies. The app ships two kinds: npm packages in the web code and Rust crates in the desktop app. A tool for each (an npm licence checker and `cargo deny`) would mean two lists of allowed licences to keep in step, and two new dependencies.
+
+**Applied:** `scripts/check-licences.mjs` reads both from what the project already has (`package-lock.json` and `cargo metadata`, which lists the crates for every system, not only the one it runs on) and checks them against one list. It reads SPDX expressions (`OR`, `AND`, brackets, `WITH` and the old Rust `MIT/Apache-2.0`), so a package with a choice of licences passes when one choice is allowed. Development tools are not checked, since they do not go into the app; there are no per-package exceptions, only the list.
+
+## Checked and kept (twenty-third review)
+
+| Pair | Why they stay |
+|---|---|
+| CI vs the Desktop workflow | CI checks every push in a few minutes and makes nothing; Desktop makes unsigned installers, which takes much longer, so it runs only by hand or for a `v*` tag. Both run the tests, so an installer is never built from failing code. |
+| CI vs the Pages workflow's tests | Pages runs the tests before it publishes, so a failing push never replaces the public demo; a workflow cannot wait for another without a `workflow_run` chain, which is harder to follow than running the tests twice. |

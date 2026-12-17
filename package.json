@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tauri:dev": "npm run tauri -w @chimerikal/desktop -- dev",
     "tauri:build": "npm run tauri -w @chimerikal/desktop -- build",
-    "site": "node scripts/build-site.mjs"
+    "site": "node scripts/build-site.mjs",
+    "licences": "node scripts/check-licences.mjs"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
