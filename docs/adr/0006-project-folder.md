@@ -38,5 +38,6 @@ document instead, which hides the structure inside a database.
 - The structure on disk is what the Outliner shows, and other tools (Git, a file manager) can work with it.
 - Large binary data (images, pixel layers) will need files of their own next to the JSON, referenced by path.
 - A save of several files is not atomic as a whole: each file is complete, but a failure part-way leaves some
-  Documents saved and others not, and the app says which.
+  Documents saved and others not, and the app says which. The session is written first and knows what the save was
+  doing, so a crash part-way loses nothing and the next save finishes it ([format.md §4](../format.md)).
 - Files changed outside the app while it runs are not read again until the folder is opened again.

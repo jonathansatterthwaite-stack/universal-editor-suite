@@ -73,6 +73,7 @@ packages if needed and reuses a dev server that is already running on port 5173.
 
 - [docs/PLAN.md](docs/PLAN.md): Chimerikal, the framework: its architecture and milestones.
 - [docs/SUITE.md](docs/SUITE.md): the product plan: the three blocks, the phases and the file format.
+- [docs/format.md](docs/format.md): the files in a Project folder, and how a save writes them.
 - [docs/adr/](docs/adr/): architecture decisions.
 - [GLOSSARY.md](GLOSSARY.md): one term per concept.
 - [docs/DATA-VISUALIZER.md](docs/DATA-VISUALIZER.md), [docs/GRAPH-REPRESENTATION.md](docs/GRAPH-REPRESENTATION.md), [docs/DESIGN.md](docs/DESIGN.md), [docs/GENERALITY-REVIEW.md](docs/GENERALITY-REVIEW.md).

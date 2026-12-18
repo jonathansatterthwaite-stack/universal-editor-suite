@@ -41,23 +41,23 @@ describe('planning a save', () => {
       [item({ id: 'a', path: 'art/Scene.scene.json', saved: { path: 'art/Scene.scene.json', text: 'A' } }), item({ id: 'b', name: 'Two', text: 'B', path: 'Two.scene.json', saved: { path: 'Two.scene.json', text: 'old' } })],
       () => new Set(),
     );
-    expect(plan).toEqual({ writes: [{ id: 'b', path: 'Two.scene.json' }], removes: [] });
+    expect(plan).toEqual([{ id: 'b', path: 'Two.scene.json' }]);
   });
   it('puts a new Document in the top folder, never over a file it did not open', () => {
     const plan = planSave([item({ id: 'n' })], dir => new Set(dir === '' ? ['Scene.scene.json'] : []));
-    expect(plan.writes).toEqual([{ id: 'n', path: 'Scene.001.scene.json' }]);
+    expect(plan).toEqual([{ id: 'n', path: 'Scene.001.scene.json' }]);
   });
   it('moves a renamed Document to its new name in the same folder', () => {
     const plan = planSave([item({ id: 'a', name: 'Hall', path: 'art/Scene.scene.json', saved: { path: 'art/Scene.scene.json', text: 'A' } })], dir => new Set(dir === 'art' ? ['Scene.scene.json'] : []));
-    expect(plan).toEqual({ writes: [{ id: 'a', path: 'art/Hall.scene.json' }], removes: ['art/Scene.scene.json'] });
+    expect(plan).toEqual([{ id: 'a', path: 'art/Hall.scene.json' }]);
   });
   it('lets two new Documents with one name both be saved', () => {
     const plan = planSave([item({ id: 'a' }), item({ id: 'b' })], () => new Set());
-    expect(plan.writes.map(w => w.path)).toEqual(['Scene.scene.json', 'Scene.001.scene.json']);
+    expect(plan.map(w => w.path)).toEqual(['Scene.scene.json', 'Scene.001.scene.json']);
   });
   it('gives a saved Document its own name before a new one takes it', () => {
     const plan = planSave([item({ id: 'new' }), item({ id: 'old', path: 'Scene.scene.json', saved: { path: 'Scene.scene.json', text: 'A' } })], () => new Set(['Scene.scene.json']));
-    expect(plan.writes).toEqual([{ id: 'new', path: 'Scene.001.scene.json' }]);
+    expect(plan).toEqual([{ id: 'new', path: 'Scene.001.scene.json' }]);
   });
 });
 

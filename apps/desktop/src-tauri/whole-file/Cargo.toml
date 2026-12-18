@@ -1,0 +1,7 @@
+[package]
+name = "whole-file"
+version = "0.1.0"
+description = "Write a file whole or not at all"
+edition = "2024"
+license = ""
+publish = false

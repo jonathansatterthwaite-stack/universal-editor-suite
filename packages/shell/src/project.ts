@@ -3,7 +3,8 @@
  * named after the Document, with its kind's extension (`Scene.scene.json`); folders inside it are the user's own.
  * Opening a folder reads every file whose name ends with a known extension. Save writes each Document that changed
  * since it was opened or saved: a new one goes in the top folder, a renamed one moves to its new name in the same
- * folder. Files the app did not open are never written over.
+ * folder. Files the app did not open are never written over. docs/format.md says what is on disk, and in which order
+ * a save changes it, so that a crash part-way loses nothing.
  *
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
@@ -44,15 +45,18 @@ export function safeFileName(name: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? `${s}_` : s || 'Untitled';
 }
 
+/** A name or path as Windows and macOS compare them: two that fold the same are one file there. */
+export const foldName = (s: string) => s.normalize('NFC').toLowerCase();
+
 /** `Name.ext`, or `Name.001.ext`… if that is taken (names compared as Windows and macOS do, ignoring case). */
 export function fileNameFor(name: string, ext: string, taken: Iterable<string>): string {
-  const lower = new Set([...taken].map(t => t.toLowerCase()));
+  const lower = new Set([...taken].map(foldName));
   const base = safeFileName(name);
-  if (!lower.has(`${base}${ext}`.toLowerCase())) return `${base}${ext}`;
+  if (!lower.has(foldName(`${base}${ext}`))) return `${base}${ext}`;
   const root = base.replace(/\.\d{3}$/, '');
   for (let n = 1; ; n++) {
     const f = `${root}.${String(n).padStart(3, '0')}${ext}`;
-    if (!lower.has(f.toLowerCase())) return f;
+    if (!lower.has(foldName(f))) return f;
   }
 }
 
@@ -74,41 +78,34 @@ export interface SaveItem {
   /** What was last saved: the file is the app's own only then. */
   saved?: { path: string; text: string };
 }
-export interface SavePlan {
-  writes: { id: string; path: string }[];
-  /** Old files of renamed Documents. */
-  removes: string[];
-}
 
 /**
- * Where each Document goes, and what must be written. `taken(dir)` lists the names in a folder now. A Document
- * keeps its file unless it was renamed; a new name never takes a name already in its folder.
+ * Which Documents must be written, and where. `taken(dir)` lists the names in a folder now. A Document keeps its file
+ * unless it was renamed; a new name never takes a name already in its folder, not even one that another Document is
+ * leaving in this save: until the session knows it has left, that file may be its only copy.
  */
-export function planSave(items: SaveItem[], taken: (dir: string) => Set<string>): SavePlan {
-  const plan: SavePlan = { writes: [], removes: [] };
+export function planSave(items: SaveItem[], taken: (dir: string) => Set<string>): { id: string; path: string }[] {
+  const writes: { id: string; path: string }[] = [];
   const used = new Map<string, Set<string>>();
   const inDir = (dir: string) => {
     let s = used.get(dir);
-    if (!s) used.set(dir, (s = new Set(taken(dir))));
+    if (!s) used.set(dir, (s = new Set([...taken(dir)].map(foldName))));
     return s;
   };
-  // Saved Documents first, so a new one cannot take the name of a file that is staying.
-  const order = [...items].sort((a, b) => Number(!a.saved) - Number(!b.saved));
-  for (const it of order) {
+  // Every file a Document has now, whether or not the folder lists it.
+  for (const it of items) if (it.saved) inDir(parentPath(it.saved.path)).add(foldName(baseOf(it.saved.path)));
+  for (const it of items) {
     const own = it.saved?.path;
     const dir = parentPath(own ?? it.path ?? '');
     const names = inDir(dir);
-    let path: string;
-    if (own && baseOf(own) === `${safeFileName(it.name)}${it.ext}`) path = own;
-    else {
-      if (own) names.delete(baseOf(own));
-      path = joinPath(dir, fileNameFor(it.name, it.ext, names));
-    }
-    names.add(baseOf(path));
-    if (path !== own || it.text !== it.saved?.text) plan.writes.push({ id: it.id, path });
-    if (own && path !== own) plan.removes.push(own);
+    const mine = own && foldName(baseOf(own));
+    if (mine) names.delete(mine);
+    const path = joinPath(dir, own && baseOf(own) === `${safeFileName(it.name)}${it.ext}` ? baseOf(own) : fileNameFor(it.name, it.ext, names));
+    names.add(foldName(baseOf(path)));
+    if (mine) names.add(mine);
+    if (path !== own || it.text !== it.saved?.text) writes.push({ id: it.id, path });
   }
-  return plan;
+  return writes;
 }
 
 // ---- The service ----
@@ -120,14 +117,17 @@ export interface ProjectDeps {
   kinds: () => Map<string, KindInfo>;
   notify: (m: string, o?: { kind?: 'error' | 'info' }) => void;
   confirm: (m: string) => boolean;
+  /** Write the session now. Every save waits for it, so after a crash the session is never older than the files, and it knows which new files the save was writing. */
+  keepSession?: () => Promise<void>;
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
 /** What the session keeps of the Project. */
 export interface SavedProject {
   folder?: string;
-  docs: Record<string, { path?: string; unsaved?: boolean }>;
-  /** Files of deleted Documents, removed at the next Save. */
+  /** `to`: the new file a save is about to write for it. If the app dies, the file may be there or not. */
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string }>;
+  /** Files no Document has any more, removed at the next Save. */
   removed?: string[];
 }
 
@@ -140,16 +140,19 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
   let folderId: string | undefined;
   const paths = new Map<string, string>();
   const saved = new Map<string, { path: string; text: string }>();
-  /** Files left by deleted Documents in an earlier session. */
+  /** New files a save is about to write. After a restart, with what was to be in them. */
+  const moving = new Map<string, { path: string; text?: string }>();
+  /** Files to remove that no Document has any more: a renamed one's old file, or a deleted one's. Kept until they are gone. */
   let leftover: string[] = [];
   /** Files whose Document was deleted (Undo can still bring it back, with its file). Save removes them. */
-  const removed = () => [...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id)).map(([, p]) => p)];
+  const removed = () => [...new Set([...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id)).map(([, p]) => p)])];
   const subs = new Set<() => void>();
   const emit = () => subs.forEach(f => f());
   d.store.onChange(e => (e.type === 'data' || e.type === 'documents') && emit());
   d.files.onChange(emit);
 
   const textOf = (doc: string) => `${d.store.info(doc)?.name}\n${JSON.stringify(d.store.get(doc) ?? null)}`;
+  const fileText = (doc: string) => docFileText(d.store.info(doc)!.kind, d.store.get(doc)!);
   const savable = () => {
     const kinds = d.kinds();
     return d.store.documents().filter(x => !kinds.get(x.kind)?.transient);
@@ -215,6 +218,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     d.undo.clear();
     paths.clear();
     saved.clear();
+    moving.clear();
     leftover = [];
     folderId = f.id;
     for (const l of loaded) {
@@ -230,10 +234,38 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     return true;
   }
 
-  async function writeAll(f: FolderInfo): Promise<boolean> {
-    const docs = savable();
-    const without = docs.filter(x => !extOf(x.kind));
-    const items: SaveItem[] = docs
+  /** A Document is saved in `path` now. The file it had before is to be removed. */
+  function took(id: string, path: string, text: string) {
+    const own = saved.get(id)?.path;
+    if (own && own !== path) leftover.push(own);
+    paths.set(id, path);
+    saved.set(id, { path, text });
+  }
+
+  /** Whether an open Document is saved in this file, also where names that differ only in case are one file. */
+  async function inUse(f: FolderInfo, path: string): Promise<boolean> {
+    const same = [...paths].filter(([id, p]) => d.store.info(id) && foldName(p) === foldName(path)).map(([, p]) => p);
+    if (!same.length || same.includes(path)) return same.length > 0;
+    // Two files only if the folder lists both names.
+    const names = new Set((await d.files.list(f.id, parentPath(path))).map(e => e.name));
+    return !(names.has(baseOf(path)) && same.every(p => names.has(baseOf(p))));
+  }
+
+  /** A save the app died in may have written new files the session calls only planned: take those that are complete. */
+  async function finishMoves(f: FolderInfo) {
+    for (const [id, m] of [...moving]) {
+      moving.delete(id);
+      const doc = d.store.info(id);
+      if (m.text === undefined || !doc) continue;
+      const there = await d.files.read(f.id, m.path).catch(() => undefined);
+      // Only if it holds what the app was writing: anything else is the user's.
+      if (there === m.text) took(id, m.path, there === fileText(id) ? textOf(id) : '');
+    }
+  }
+
+  /** Where each Document should go now. */
+  async function plan(f: FolderInfo) {
+    const items: SaveItem[] = savable()
       .filter(x => extOf(x.kind))
       .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) ? { path: paths.get(x.id)! } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }));
     // What each folder holds now, so a new file never takes the name of one the app did not open.
@@ -245,43 +277,70 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
         listing.set(dir, new Set());
       }
     }
-    const plan = planSave(items, dir => listing.get(dir) ?? new Set());
-    const failed: string[] = [];
-    for (const w of plan.writes) {
-      const doc = d.store.info(w.id)!;
-      try {
-        const text = textOf(w.id);
-        await d.files.write(f.id, w.path, docFileText(doc.kind, d.store.get(w.id)!));
-        paths.set(w.id, w.path);
-        saved.set(w.id, { path: w.path, text });
-      } catch (e) {
-        failed.push(`“${doc.name}”: ${message(e)}`);
-      }
-    }
-    // Deleted Documents: their files go too. The app opened or wrote them, so they are its own to remove.
+    return planSave(items, dir => listing.get(dir) ?? new Set());
+  }
+
+  /**
+   * Save in rounds: say in the session what goes where, write the new files, then remove the old ones. Nearly always
+   * one round does it; Documents that trade names need a second, once the names they leave are free.
+   */
+  async function writeAll(f: FolderInfo): Promise<boolean> {
+    const without = savable().filter(x => !extOf(x.kind));
     const gone = removed();
-    for (const [id] of [...paths]) {
-      if (d.store.info(id)) continue;
-      paths.delete(id);
-      saved.delete(id);
-    }
-    leftover = [];
-    for (const r of [...plan.removes, ...gone]) {
-      // Only once the new file is written: a failed rename keeps the old file.
-      if ([...paths.values()].includes(r)) continue;
-      await d.files.remove(f.id, r).catch(e => {
-        if (!/not ?found|could not be found/i.test(message(e))) failed.push(`${r} could not be removed: ${message(e)}`);
-      });
+    await finishMoves(f);
+    const written = new Set<string>();
+    const failed: string[] = [];
+    for (let round = 0; round < 3 && !failed.length; round++) {
+      const writes = await plan(f);
+      if (round && !writes.length) break;
+      for (const w of writes) if (w.path !== saved.get(w.id)?.path) moving.set(w.id, { path: w.path });
+      await d.keepSession?.();
+      for (const w of writes) {
+        const doc = d.store.info(w.id);
+        if (!doc) continue;
+        try {
+          const text = textOf(w.id);
+          await d.files.write(f.id, w.path, fileText(w.id));
+          took(w.id, w.path, text);
+          written.add(w.id);
+        } catch (e) {
+          failed.push(`“${doc.name}” was not saved: ${message(e)}`);
+        }
+      }
+      moving.clear();
+      // Old files go once the new ones are there. The app opened or wrote them, so they are its own to remove.
+      leftover = removed();
+      for (const [id] of [...paths]) {
+        if (d.store.info(id)) continue;
+        paths.delete(id);
+        saved.delete(id);
+      }
+      for (const r of [...leftover]) {
+        try {
+          if (!(await inUse(f, r))) await d.files.remove(f.id, r);
+          leftover = leftover.filter(x => x !== r);
+        } catch (e) {
+          failed.push(`${r} could not be removed: ${message(e)}`);
+        }
+      }
     }
     emit();
     for (const x of without) d.notify(`“${x.name}” was not saved: its kind of Document has no file type.`, { kind: 'error' });
-    if (failed.length) d.notify(`Some Documents were not saved. ${failed.join(' ')}`, { kind: 'error' });
-    else if (!plan.writes.length && !gone.length) d.notify('Nothing has changed since the last save.');
+    if (failed.length) d.notify(`The save did not finish. ${failed.join(' ')}`, { kind: 'error' });
+    else if (!written.size && !gone.length) d.notify('Nothing has changed since the last save.');
     else {
-      const parts = [plan.writes.length && `saved ${plan.writes.length === 1 ? '1 Document' : `${plan.writes.length} Documents`}`, gone.length && `removed ${gone.length === 1 ? 'the file of 1 deleted Document' : `the files of ${gone.length} deleted Documents`}`].filter(Boolean).join(' and ');
+      const parts = [written.size && `saved ${written.size === 1 ? '1 Document' : `${written.size} Documents`}`, gone.length && `removed ${gone.length === 1 ? 'the file of 1 deleted Document' : `the files of ${gone.length} deleted Documents`}`].filter(Boolean).join(' and ');
       d.notify(`${parts[0]!.toUpperCase()}${parts.slice(1)} in <b>${f.name}</b>.`);
     }
     return !failed.length;
+  }
+
+  /** One save at a time: a second one waits, and then finds what the first one wrote. */
+  let last: Promise<unknown> = Promise.resolve();
+  function inTurn(f: FolderInfo): Promise<boolean> {
+    const next = last.then(() => writeAll(f));
+    last = next.catch(() => {});
+    return next;
   }
 
   async function save(): Promise<boolean> {
@@ -292,7 +351,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
       d.notify(`Changing files in “${f.name}” was not allowed, so nothing was saved.`, { kind: 'error' });
       return false;
     }
-    return writeAll(f);
+    return inTurn(f);
   }
 
   async function saveAs(): Promise<boolean> {
@@ -307,10 +366,11 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     // Everything is new to that folder: keep each Document's place inside it, but own no file there yet.
     if (f.id !== folderId) {
       saved.clear();
+      moving.clear();
       leftover = [];
     }
     folderId = f.id;
-    return writeAll(f);
+    return inTurn(f);
   }
 
   return {
@@ -329,14 +389,17 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     snapshot: () => ({
       ...(folderId ? { folder: folderId } : {}),
       ...(removed().length ? { removed: removed() } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}) }])),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
       folderId = s.folder;
       leftover = Array.isArray(s.removed) ? s.removed.filter(p => typeof p === 'string') : [];
       for (const [id, x] of Object.entries(s.docs)) {
-        if (!d.store.info(id) || !x.path) continue;
+        if (!d.store.info(id)) continue;
+        // The session was written just before the save, so it holds what the save was writing.
+        if (x.to) moving.set(id, { path: x.to, text: fileText(id) });
+        if (!x.path) continue;
         paths.set(id, x.path);
         // An unsaved one still owns its file; its text is unknown, so it never matches.
         saved.set(id, { path: x.path, text: x.unsaved ? '' : textOf(id) });

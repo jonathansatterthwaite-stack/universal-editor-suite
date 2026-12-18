@@ -147,7 +147,7 @@ export function readSession(raw: unknown, problems: string[] = []): Session | un
     const docs: SavedProject['docs'] = {};
     if (isObj(data.project.docs))
       for (const [id, x] of Object.entries(data.project.docs))
-        if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}) };
+        if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}), ...(typeof x.to === 'string' && x.to ? { to: x.to } : {}) };
     project = {
       ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}),
       docs,

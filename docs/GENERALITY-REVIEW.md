@@ -874,3 +874,28 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 |---|---|
 | CI vs the Desktop workflow | CI checks every push in a few minutes and makes nothing; Desktop makes unsigned installers, which takes much longer, so it runs only by hand or for a `v*` tag. Both run the tests, so an installer is never built from failing code. |
 | CI vs the Pages workflow's tests | Pages runs the tests before it publishes, so a failing push never replaces the public demo; a workflow cannot wait for another without a `workflow_run` chain, which is harder to follow than running the tests twice. |
+
+# Twenty-fourth review: crash-safe saving (2026-12-18)
+
+## 95. One way to write a file in the desktop app — Merge (applied)
+**Found:** the app's own files (`store_write`) and the Project's files (`write_whole`) each had their own copy of "write beside it, then rename". Only one of them cleaned up after a failure.
+
+**Applied:** both use `whole_file::write`. It is a crate of its own so that its kill test builds in seconds without the app. Saving a Workspace, theme or keymap file through the Save dialog uses it too.
+
+## 96. One list of files to remove — Merge (applied)
+**Found:** a save removed a renamed Document's old file from its plan, a deleted one's from the open Documents, and one deleted in an earlier session from a third list. If removing failed, or the app died in between, the first two were forgotten and the file came back as a Document the next time the folder was opened.
+
+**Applied:** every such file goes on one list, which the session keeps, and leaves it only when it is gone.
+
+## 97. Recording a move, instead of recognising its result — Generalize (applied)
+**Found:** after a crash the app met files it had written itself but did not know of, and numbered around them (`Hall.001`). Recognising them by name and contents needed a rule for every case (new, renamed, numbered, traded names), and the random tests kept finding another.
+
+**Applied:** the session says where each Document is about to go before anything is written. One rule then covers every case: take that file if it holds what was being written.
+
+## Checked and kept (twenty-fourth review)
+
+| Pair | Why they stay |
+|---|---|
+| The Project's rounds vs one atomic save | Swapping the whole folder would make a save one step, but would replace the user's own files and folders too. |
+| `crash.test.ts` vs `kill.rs` | One tests the order of many files on a made-up disk, thousands of times; the other tests that one file is whole, on the real disk. Neither can show what the other does. |
+| Plugin folders (`plugin_write`) vs `whole-file` | It replaces a folder of files, not one file. A crash in the instant between removing the old folder and renaming the new one loses that Plugin, which can be installed again; no Document is at risk. |

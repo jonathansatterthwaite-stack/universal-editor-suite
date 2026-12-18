@@ -402,6 +402,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     kinds: () => registry.kinds(),
     notify: (m, o) => activeWin.notify(m, o),
     confirm: m => activeWin.view.confirm(m),
+    keepSession: () => save(),
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
   });

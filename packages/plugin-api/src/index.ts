@@ -302,7 +302,7 @@ export interface FilesService {
   read(folder: string, path: string): Promise<string>;
   /** Write a whole file, making the folders on its path. Needs `allowWrite`. */
   write(folder: string, path: string, text: string): Promise<void>;
-  /** Delete a file. Needs `allowWrite`. */
+  /** Delete a file; one that is already gone is no error. Needs `allowWrite`. */
   remove(folder: string, path: string): Promise<void>;
   /** Folders opened in this session or earlier ones, newest first. */
   folders(): FolderInfo[];

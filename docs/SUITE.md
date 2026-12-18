@@ -159,7 +159,7 @@ Built ([ADR-0006](adr/0006-project-folder.md), [PLAN.md §8.1](PLAN.md)):
 - **Crash recovery.** Unsaved changes are kept in the session file, saved every few seconds, so they come back
   after a crash or restart.
 - **Document files** are JSON, `{ format: "chimerikal.document", version, kind, data }`, with a migration for
-  every version bump, specified in `docs/format.md` (to write).
+  every version bump, specified in [format.md](format.md).
 - Import/export converts to and from the object model; it never touches the file format directly.
 - Planned: images and pixel layers as files of their own next to the JSON.
 
@@ -183,8 +183,8 @@ them as ordering, not promises.
 - Pick the flow-editing library with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese
   input, right-to-left text, screen-reader check.
-- Kill-the-process-mid-save test for Project files on all three OSes.
-- `docs/format.md` v0.
+- Built: tests that kill the process in the middle of a save, on all three OSes, and the description of the files on
+  disk, [format.md](format.md) v0.
 
 ### Phase 1: Word processor (first release)
 
@@ -268,7 +268,7 @@ universal-editor-suite/
 │   ├── properties/  undo-history/  outliner/  data-visualizer/  demo-editors/
 │   ├── example-documents/   example Documents as templates; development builds only
 │   └── flow/  grid/  canvas/  present/      planned
-├── docs/                 PLAN.md (framework), SUITE.md (this), adr/, design docs, format.md (planned)
+├── docs/                 PLAN.md (framework), SUITE.md (this), adr/, design docs, format.md (files on disk)
 ├── mockups/  prototypes/ Design records
 └── tests/                planned: corpus/ (files for import/export tests), golden/ (reference renders)
 ```
@@ -280,7 +280,7 @@ universal-editor-suite/
 - **Command-sequence property tests:** random edits followed by undo all return
   to the start; save then open gives the same tree. (The layout engine already
   has these; recorded Command calls make the same possible for Documents.)
-- **Crash-safety tests:** kill the process during save in a loop; the file and
+- **Crash-safety tests** (built, [format.md §4](format.md)): kill the process during save in a loop; the file and
   the recovery file must always open.
 - **Import fuzzing:** every importer parses untrusted files and is fuzzed.
 - **Golden renders:** a corpus of documents is rendered headlessly and compared
@@ -319,6 +319,6 @@ universal-editor-suite/
 1. ~~CI on three OSes and a licence check.~~ Done (2026-12-17).
 2. Editor-library spike (grid embed, IME, right-to-left text, screen reader),
    as a Flow Editor type in this framework.
-3. Crash-safety test of Project saves; `docs/format.md` v0 for Document files.
+3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
 4. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

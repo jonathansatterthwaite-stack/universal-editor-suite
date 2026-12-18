@@ -1,6 +1,6 @@
 mod folders;
 
-use std::{collections::HashMap, fs, io::Write, path::PathBuf};
+use std::{collections::HashMap, fs, path::PathBuf};
 use tauri::Manager;
 
 /// The only files the web side may read or write, all in the app-data folder (docs/PLAN.md §7.3, §8).
@@ -24,20 +24,14 @@ fn store_read(app: tauri::AppHandle, name: String) -> Result<Option<String>, Str
   }
 }
 
-/// Write the whole file: to a temporary file first, then renamed over the old one, so a crash never leaves half a file.
+/// Write the whole file, so a crash never leaves half of one.
 #[tauri::command]
 fn store_write(app: tauri::AppHandle, name: String, text: String) -> Result<(), String> {
   let path = file_path(&app, &name)?;
   if let Some(dir) = path.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
-  let tmp = path.with_extension("json.tmp");
-  {
-    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-    f.sync_all().map_err(|e| e.to_string())?;
-  }
-  fs::rename(&tmp, &path).map_err(|e| e.to_string())
+  whole_file::write(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 // ---- The Plugins folder: `plugins` in the app-data folder, one folder per Plugin (docs/adr/0007) ----

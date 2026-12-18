@@ -183,7 +183,9 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     async remove(folder, path) {
       const { dirPath, name } = split(path);
       if (!writable.has(folder)) throw new Error('Changing files in this folder has not been allowed yet.');
-      await (await dir(folder, dirPath)).removeEntry(name);
+      await (async () => (await dir(folder, dirPath)).removeEntry(name))().catch(e => {
+        if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e;
+      });
     },
     onChange(f) {
       subs.add(f);

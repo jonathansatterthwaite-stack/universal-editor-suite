@@ -8,7 +8,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
   fs,
-  io::Write,
   path::{Component, Path, PathBuf},
   sync::Mutex,
   time::{SystemTime, UNIX_EPOCH},
@@ -80,19 +79,9 @@ fn save(app: &tauri::AppHandle, list: &[Folder]) -> Result<(), String> {
   write_whole(&path, serde_json::to_string_pretty(list).map_err(|e| e.to_string())?.as_bytes())
 }
 
-/// Write to a temporary file beside it, then rename it over the old one, so a crash never leaves half a file.
+/// Write the whole file, so a crash never leaves half of one.
 fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
-  let name = path.file_name().ok_or("no file name")?.to_string_lossy().into_owned();
-  let tmp = path.with_file_name(format!(".{name}.tmp"));
-  {
-    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    f.write_all(bytes).map_err(|e| e.to_string())?;
-    f.sync_all().map_err(|e| e.to_string())?;
-  }
-  fs::rename(&tmp, path).map_err(|e| {
-    let _ = fs::remove_file(&tmp);
-    e.to_string()
-  })
+  whole_file::write(path, bytes).map_err(|e| e.to_string())
 }
 
 /// One name in a `/` path: not empty, not `.` or `..`, nothing a system reads as a drive, root or separator.
@@ -218,8 +207,13 @@ pub fn folder_write(app: tauri::AppHandle, state: State<'_, Folders>, id: String
   write_whole(&p, text.as_bytes())
 }
 
+/// Delete a file. One that is already gone is no error.
 #[tauri::command]
 pub fn folder_remove(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<(), String> {
+  let (root, p) = resolve(&app, &state, &id, &path, false)?;
+  if root.is_dir() && fs::symlink_metadata(&p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+    return Ok(());
+  }
   let (root, p) = resolve(&app, &state, &id, &path, true)?;
   if p == root || p.is_dir() {
     return Err(format!("“{path}” is not a file."));

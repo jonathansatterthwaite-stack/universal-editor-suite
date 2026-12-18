@@ -343,6 +343,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-log",
+ "whole-file",
 ]
 
 [[package]]
@@ -3990,6 +3991,10 @@ dependencies = [
  "windows",
  "windows-core",
 ]
+
+[[package]]
+name = "whole-file"
+version = "0.1.0"
 
 [[package]]
 name = "winapi"
