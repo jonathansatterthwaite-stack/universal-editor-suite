@@ -1,14 +1,26 @@
 /**
  * Documents and their Selections (docs/PLAN.md §3, §7.2): the data lives here, outside every editor, so closing an
  * Area never loses it and every editor showing a Document sees the same data and Selection. Each change replaces
- * the Document's data with a new value and pushes one Undo step.
+ * the Document's data with a new value and pushes one Undo step, which holds only what changed (patch.ts).
  */
 import type { DataEvent, DocumentInfo, Json, Selection } from '@chimerikal/plugin-api';
+import { apply, diff, frozen, invert, plain, type Patch } from './patch';
 import type { UndoStack } from './undo';
+
+/**
+ * One value a Document had. Undo steps know the two they go between. A Patch only fits its own value, so when a
+ * Document leaves one any other way than by such a step (`reload`, closing), the State keeps the value itself, for
+ * the steps that come back to it. A State no step knows is garbage.
+ */
+interface State {
+  data?: Json;
+}
 
 interface Doc {
   info: DocumentInfo;
+  /** Plain JSON, frozen. */
   data: Json;
+  state: State;
   selection: Selection;
 }
 
@@ -24,7 +36,7 @@ export class DataStore {
   add(doc: { id?: string; kind: string; name: string }, data: Json): string {
     let id = doc.id;
     while (!id || this.docs.has(id)) id = `doc${this.nextId++}`;
-    this.docs.set(id, { info: { id, kind: doc.kind, name: doc.name }, data: structuredClone(data), selection: { items: [] } });
+    this.docs.set(id, { info: { id, kind: doc.kind, name: doc.name }, data: frozen(plain(data)), state: {}, selection: { items: [] } });
     this.emit({ type: 'documents' });
     return id;
   }
@@ -41,27 +53,29 @@ export class DataStore {
   }
 
   change(doc: string, label: string, edit: (draft: any) => unknown) {
-    const d = this.need(doc);
-    const before = d.data;
-    const draft = structuredClone(before);
+    const { data } = this.need(doc);
+    const draft = structuredClone(data);
     const out = edit(draft);
-    const after = out === undefined ? draft : (structuredClone(out) as Json);
-    if (JSON.stringify(after) === JSON.stringify(before)) return;
-    this.put(doc, after, 'change', label);
-    this.undo?.push({ label, doc, undo: () => this.put(doc, before, 'undo', label), redo: () => this.put(doc, after, 'redo', label) });
+    this.step(doc, label, diff(data, plain(out === undefined ? draft : out)));
   }
 
   set(doc: string, pointer: string, value: Json, label?: string) {
     const tokens = parsePointer(pointer);
-    if (!tokens.length) throw new Error('Cannot set the whole Document; use change().');
-    this.change(doc, label ?? `Change ${tokens.at(-1)}`, draft => setAt(draft, pointer, value));
+    const last = tokens.pop();
+    if (last === undefined) throw new Error('Cannot set the whole Document; use change().');
+    // Only the container it is in is copied and compared, however big the Document is.
+    const inside = joinPointer(tokens);
+    const was = getAt(this.need(doc).data, inside);
+    const now = Array.isArray(was) ? [...was] : was && typeof was === 'object' ? { ...was } : was;
+    setAt(now ?? null, joinPointer([last]), plain(value), inside);
+    this.step(doc, label ?? `Change ${last}`, diff(was!, now!, tokens));
   }
 
   /** Replace the data from its source (a folder on disk). Not an Undo step. */
   reload(doc: string, data: Json) {
     const d = this.need(doc);
-    if (JSON.stringify(data) === JSON.stringify(d.data)) return;
-    this.put(doc, structuredClone(data), 'reload', 'Reload');
+    const patch = diff(d.data, plain(data));
+    if (patch.length) this.put(doc, {}, frozen(apply(d.data, patch)), 'reload', 'Reload');
   }
 
   rename(doc: string, name: string) {
@@ -80,18 +94,22 @@ export class DataStore {
   create(doc: { id?: string; kind: string; name: string }, data: Json, label = 'New Document'): string {
     const id = this.add(doc, data);
     const info = { ...this.need(id).info };
-    const copy = structuredClone(data);
-    this.undo?.push({ label, doc: id, undo: () => this.remove(id), redo: () => void this.add(info, copy) });
+    const { data: copy, state } = this.need(id);
+    const back = () => {
+      this.docs.set(id, { info: { ...info }, data: copy, state, selection: { items: [] } });
+      this.emit({ type: 'documents' });
+    };
+    this.undo?.push({ label, doc: id, undo: () => this.remove(id), redo: back });
     return id;
   }
 
   /** Delete a Document as one Undo step: undoing it brings it back with its id, data and Selection. */
   delete(doc: string, label = 'Delete Document') {
     const d = this.need(doc);
-    const was = { info: { ...d.info }, data: d.data, selection: { ...d.selection, items: [...d.selection.items] } };
+    const was = { info: { ...d.info }, data: d.data, state: d.state, selection: { ...d.selection, items: [...d.selection.items] } };
     const active = this.activeDoc === doc;
     const back = () => {
-      this.docs.set(was.info.id, { info: { ...was.info }, data: was.data, selection: { ...was.selection, items: [...was.selection.items] } });
+      this.docs.set(was.info.id, { ...was, info: { ...was.info }, selection: { ...was.selection, items: [...was.selection.items] } });
       this.emit({ type: 'documents' });
       if (active) this.setActive(was.info.id);
     };
@@ -101,7 +119,10 @@ export class DataStore {
 
   /** Close a Document. Not an Undo step: the caller clears Undo steps that would bring it back (opening a Project does). */
   remove(doc: string) {
-    if (!this.docs.delete(doc)) return;
+    const d = this.docs.get(doc);
+    if (!d) return;
+    d.state.data = d.data;
+    this.docs.delete(doc);
     if (this.activeDoc === doc) {
       this.activeDoc = undefined;
       this.emit({ type: 'active', doc: undefined });
@@ -143,8 +164,24 @@ export class DataStore {
     if (!d) throw new Error(`No Document called “${doc}”.`);
     return d;
   }
-  private put(doc: string, data: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string) {
-    this.need(doc).data = data;
+  /** Apply a change as one Undo step. An empty one is no step. */
+  private step(doc: string, label: string, patch: Patch) {
+    if (!patch.length) return;
+    const from = this.need(doc).state, to: State = {};
+    const go = (a: State, b: State, p: Patch, cause: 'change' | 'undo' | 'redo') => {
+      const d = this.need(doc);
+      this.put(doc, b, frozen(apply(d.state === a ? d.data : a.data!, p)), cause, label, d.state === a);
+    };
+    go(from, to, patch, 'change');
+    this.undo?.push({ label, doc, undo: () => go(to, from, invert(patch), 'undo'), redo: () => go(from, to, patch, 'redo') });
+  }
+  /** `patched`: a step knows the way back, so the State being left need not keep its value. */
+  private put(doc: string, state: State, data: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string, patched = false) {
+    const d = this.need(doc);
+    if (!patched) d.state.data = d.data;
+    d.state = state;
+    d.data = data;
+    delete state.data;
     this.emit({ type: 'data', doc, cause, label });
   }
   /**
@@ -188,8 +225,8 @@ export function getAt(data: Json | undefined, p: string): Json | undefined {
   return cur;
 }
 
-/** Set a value inside `data` in place. The parent must exist; `-` appends to an array. */
-export function setAt(data: Json, p: string, value: Json) {
+/** Set a value inside `data` in place. The parent must exist; `-` appends to an array. `inside`: where `data` is, for messages. */
+export function setAt(data: Json, p: string, value: Json, inside = '') {
   const tokens = parsePointer(p);
   const last = tokens.pop();
   if (last === undefined) throw new Error('Cannot set the root.');
@@ -197,7 +234,7 @@ export function setAt(data: Json, p: string, value: Json) {
   if (Array.isArray(parent)) {
     if (last === '-') parent.push(value);
     else if (/^\d+$/.test(last) && Number(last) <= parent.length) parent[Number(last)] = value;
-    else throw new Error(`No index ${last} in ${joinPointer(tokens) || 'the root'}.`);
+    else throw new Error(`No index ${last} in ${inside + joinPointer(tokens) || 'the root'}.`);
   } else if (parent && typeof parent === 'object') parent[last] = value;
-  else throw new Error(`Nothing at ${joinPointer(tokens) || 'the root'} to set ${last} on.`);
+  else throw new Error(`Nothing at ${inside + joinPointer(tokens) || 'the root'} to set ${last} on.`);
 }

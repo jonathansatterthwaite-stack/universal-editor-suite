@@ -39,7 +39,7 @@ describe('DataStore', () => {
     expect(getAt(before, '/shapes/0/x')).toBe(1);
     expect(undo.labels.done).toEqual(['Move']);
     undo.undo();
-    expect(store.get(id)).toBe(before);
+    expect(store.get(id)).toEqual(before);
     undo.redo();
     expect(getAt(store.get(id), '/shapes/0/x')).toBe(9);
     expect(events.filter(e => e.type === 'data').map(e => e.type === 'data' && `${e.cause}:${e.label}`)).toEqual(['change:Move', 'undo:Move', 'redo:Move']);

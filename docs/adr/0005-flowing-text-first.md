@@ -44,9 +44,11 @@ child window.
 
 Why ProseMirror:
 
-- **It fits the operation log.** A step is JSON and can be undone by its inverse, which is the "step that stores a
-  change" ADR-0003 still needs. In a test, 18,823 random steps were sent through JSON, replayed and undone, and every
-  document came out equal. One typed word is 98 bytes; the whole 26,000-word Document is 187 KB.
+- **Its changes are small pieces of data.** A step is JSON and can be undone by its inverse. In a test, 18,823 random
+  steps were sent through JSON, replayed and undone, and every document came out equal. One typed word is 98 bytes; the
+  whole 26,000-word Document is 187 KB. Undo does not depend on this: since the same day, the app works out what
+  changed for every kind of Document ([PLAN.md §7.2](../PLAN.md)). It stays useful for sending changes between Areas
+  and keeping carets in place.
 - **It takes changes from outside well.** With Lexical, a change from another Area while a word is being composed put
   that word in the wrong paragraph, and we did not find a fix.
 - **It works in our child windows as it is.** Lexical stays with the window it was first attached to.

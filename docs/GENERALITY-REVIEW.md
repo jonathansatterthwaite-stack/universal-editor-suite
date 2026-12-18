@@ -904,7 +904,7 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 
 The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); none of its code is in the app. These are for the Flow editor when it is built.
 
-## 98. One way to store a change, for every kind of Document — Generalize (open)
+## 98. One way to store a change, for every kind of Document — Generalize (applied in the twenty-sixth review, more simply)
 **Found:** an Undo step keeps the whole Document before and after. For 26,000 words that is another 187 KB for every pause in typing. ProseMirror has small changes with inverses, but using them only for text would give the app a second kind of Undo, and big grids and pixel layers need the same thing.
 
 **Proposed:** `DataStore` takes a change and its inverse beside today's whole-Document edit, and does not know what is in them. The one Undo history stays. Text, grids and pixels each bring their own kind of change.
@@ -922,3 +922,28 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | The library's history vs the app's | Only the app's is used. Two histories would disagree about what Ctrl+Z undoes. |
 | ProseMirror's commands and keymap vs ours | Moving the caret and splitting a paragraph stay inside the library; formatting and inserting become Commands, so they can be searched and rebound. |
 | Text editor vs Flow editor | One edits plain text as it is, the other a structured Document. |
+
+# Twenty-sixth review: Undo steps that hold only what changed (2026-12-18)
+
+## 98 (again). The store works out the change; editors do not describe it — Generalize (applied)
+**Found:** the proposal was that each kind of Document brings its own change and inverse. That is a format, two functions and a new API call per kind, and every editor there is now would have had to be rewritten to gain from it.
+
+**Applied:** `DataStore` compares the data before and after itself (`patch.ts`). One format covers text, lists and objects, every editor gained without a change, and `set`, `change` and `reload` all use it. An editor that knows its own change could hand it over and save the comparison; nothing needs that yet, so there is no call for it.
+
+## 100. One rule for data that is shared — Generalize (applied)
+**Found:** "treat it as read-only" was a comment. Patches make it matter more, since values share their parts, and some callers' objects were kept in the Document as they were passed in.
+
+**Applied:** everything that enters the store becomes plain JSON of its own and is frozen. Editors no longer need a defensive copy to read it.
+
+## 101. The Data Visualizer's own timeline — Merge (open)
+**Found:** for Replay, each Data Visualizer keeps a whole copy of its Document at every step, beside the one Undo history, so a big Document is still held many times there.
+
+**Proposed:** when that editor is next worked on, let Replay read the states from the Undo history.
+
+## Checked and kept (twenty-sixth review)
+
+| Pair | Why they stay |
+|---|---|
+| Patches vs JSON Patch (RFC 6902) | Its operations do not say what they removed, so they cannot be undone by themselves, cannot edit inside a text, and lose the order of keys. |
+| `change` vs `set` | `change` takes any edit and has to compare everything; `set` knows where the value is. Both make the same kind of step. |
+| Data steps vs layout steps | A Layout is small and already shares its parts between versions, so the two values are the cheapest thing to keep. |

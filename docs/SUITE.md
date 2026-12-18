@@ -321,7 +321,7 @@ universal-editor-suite/
 2. ~~Editor-library spike (grid embed, IME, right-to-left text, screen reader),
    as a Flow Editor type in this framework.~~ Done (2026-12-18): ProseMirror ([ADR-0005](adr/0005-flowing-text-first.md)).
 3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
-4. Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
-   editor is built on them.
+4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
+   editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
 5. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

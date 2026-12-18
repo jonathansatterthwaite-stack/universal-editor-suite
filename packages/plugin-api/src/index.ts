@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.4';
+export const API_VERSION = '0.10.5';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -124,16 +124,19 @@ export type DataEvent =
 export interface DataService {
   documents(): DocumentInfo[];
   info(doc: string): DocumentInfo | undefined;
-  /** The Document's data. Treat it as read-only: change it with `change` or `set`. */
+  /**
+   * The Document's data: plain JSON, read-only. Change it with `change` or `set`. Since 0.10.5 it is frozen, so
+   * changing it in place throws, and after a change the parts that stayed the same are the same objects.
+   */
   get(doc: string): Json | undefined;
   /** Add a Document (for example a new scratch Document) and return its id. */
   add(doc: { kind: string; name: string }, data: Json): string;
   /**
    * One Undo step: `edit` changes a copy of the data, which then replaces it. If `edit` returns a value,
-   * that value replaces the data instead.
+   * that value replaces the data instead. The step holds only what differs.
    */
   change(doc: string, label: string, edit: (draft: any) => unknown): void;
-  /** Set one value by JSON Pointer (RFC 6901), as one Undo step. */
+  /** Set one value by JSON Pointer (RFC 6901), as one Undo step. Quick however big the Document is. */
   set(doc: string, pointer: string, value: Json, label?: string): void;
   /**
    * Replace the data with what its source holds now, such as a folder's listing read again from disk. Not an

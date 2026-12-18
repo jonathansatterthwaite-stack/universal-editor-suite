@@ -14,12 +14,11 @@ A file has one writer at a time. Every edit is a Command with arguments and one
 Undo step. No CRDT.
 
 As built (2026-12): the app has one linear Undo history for every Document and
-the layout. A step stores the state before and after it, not an inverse
-operation, and keeps the Command call that made it, so the history doubles as a
+the layout. A step keeps the Command call that made it, so the history doubles as a
 log of calls that can be copied or run again
-([PLAN.md §7.1–7.2](../PLAN.md)). Large Documents (big sheets, pixel layers) will
-need steps that store a change rather than whole states; that is still to do.
-The Flow editor needs them too: its library's changes are already small and can be inverted ([ADR-0005](0005-flowing-text-first.md)).
+([PLAN.md §7.1–7.2](../PLAN.md)). A data step stores what changed, as a Patch that
+goes both ways and that the app works out itself for any JSON; a layout step stores the
+layouts before and after. Pixel layers are not JSON and will need a Patch of their own kind.
 
 ## Consequences
 
