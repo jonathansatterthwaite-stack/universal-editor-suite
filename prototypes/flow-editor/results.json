@@ -1,0 +1,946 @@
+[
+ {
+  "lib": "pm",
+  "test": "undo",
+  "checks": [
+   [
+    true,
+    "typing reaches the Document",
+    null
+   ],
+   [
+    true,
+    "as one step",
+    null
+   ],
+   [
+    true,
+    "the other Area follows",
+    null
+   ],
+   [
+    true,
+    "typing mid-paragraph",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z undoes it",
+    null
+   ],
+   [
+    null,
+    "caret after undo (the change was at 5)",
+    {
+     "block": "Plain text wit",
+     "at": 5,
+     "tag": "P",
+     "active": "DIV"
+    }
+   ],
+   [
+    null,
+    "then typing Q goes",
+    "PlainQ text with bold, italic and an inline image [img] in the line."
+   ],
+   [
+    true,
+    "undo twice more: back to the start",
+    null
+   ],
+   [
+    true,
+    "redo",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "areas",
+  "checks": [
+   [
+    true,
+    "a block added above, in the other Area",
+    null
+   ],
+   [
+    true,
+    "its caret stayed in its word",
+    null
+   ],
+   [
+    true,
+    "its caret moves with the text in the same paragraph",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "grid",
+  "checks": [
+   [
+    true,
+    "a click goes into the cell",
+    null
+   ],
+   [
+    true,
+    "typing reaches the Document",
+    null
+   ],
+   [
+    true,
+    "one step",
+    null
+   ],
+   [
+    true,
+    "the grid was not built again",
+    null
+   ],
+   [
+    true,
+    "focus stayed",
+    null
+   ],
+   [
+    true,
+    "the other Area follows",
+    null
+   ],
+   [
+    true,
+    "Tab goes to the next cell",
+    null
+   ],
+   [
+    true,
+    "Backspace at the start of a cell leaves the grid",
+    null
+   ],
+   [
+    true,
+    "Ctrl+A then typing replaces only the cell",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z in a cell undoes the cell",
+    null
+   ],
+   [
+    true,
+    "and keeps the focus there",
+    null
+   ],
+   [
+    null,
+    "ArrowDown out of the last row",
+    {
+     "block": "After the grid",
+     "at": 0,
+     "tag": "P",
+     "active": "DIV"
+    }
+   ],
+   [
+    true,
+    "typing goes after the grid",
+    null
+   ],
+   [
+    true,
+    "typing in the text did not build the grid again",
+    null
+   ],
+   [
+    true,
+    "ArrowDown then Enter goes in from above",
+    null
+   ],
+   [
+    null,
+    "after deleting a selection over list and grid",
+    [
+     "日本ter the grid."
+    ]
+   ],
+   [
+    true,
+    "it takes the grid with it",
+    null
+   ],
+   [
+    true,
+    "undo brings it back with its cells",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "select",
+  "checks": [
+   [
+    true,
+    "keys: the list and the grid go, and the ends join",
+    null
+   ],
+   [
+    true,
+    "keys: undo brings them back",
+    null
+   ],
+   [
+    true,
+    "mouse: the list and the grid go, and the ends join",
+    null
+   ],
+   [
+    true,
+    "mouse: exactly what was selected",
+    null
+   ],
+   [
+    true,
+    "mouse: undo brings them back",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "ime",
+  "checks": [
+   [
+    true,
+    "in the middle of a line",
+    null
+   ],
+   [
+    true,
+    "one step",
+    null
+   ],
+   [
+    true,
+    "cancelled: nothing is left",
+    null
+   ],
+   [
+    true,
+    "at the end of bold",
+    null
+   ],
+   [
+    true,
+    "right after an inline image",
+    null
+   ],
+   [
+    true,
+    "in an empty paragraph",
+    null
+   ],
+   [
+    true,
+    "in a grid cell",
+    null
+   ],
+   [
+    null,
+    "the Document during a pause in composition",
+    "あい日本語の"
+   ],
+   [
+    true,
+    "composition survives the pause",
+    null
+   ],
+   [
+    true,
+    "composition survives a change elsewhere",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "rtl",
+  "checks": [
+   [
+    true,
+    "each paragraph has its own direction",
+    null
+   ],
+   [
+    true,
+    "ArrowLeft through mixed text moves as the browser does",
+    null
+   ],
+   [
+    true,
+    "ArrowRight through mixed text moves as the browser does",
+    null
+   ],
+   [
+    true,
+    "typing and a new line in Arabic",
+    null
+   ],
+   [
+    true,
+    "the new line is right to left",
+    null
+   ],
+   [
+    true,
+    "Backspace and Delete in Hebrew",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "reader",
+  "checks": [
+   [
+    null,
+    "what a screen reader is told",
+    [
+     "textbox “Document text”",
+     "heading “A flowing document”",
+     "paragraph",
+     "strong",
+     "emphasis",
+     "image “A sun on blue”",
+     "paragraph",
+     "paragraph",
+     "paragraph",
+     "list",
+     "listitem",
+     "paragraph",
+     "listitem",
+     "paragraph",
+     "grid “Table”",
+     "row “Item Cost”",
+     "gridcell “Item”",
+     "textbox “Row 1, column 1”",
+     "gridcell “Cost”",
+     "textbox “Row 1, column 2”",
+     "row “Paper 12”",
+     "gridcell “Paper”",
+     "textbox “Row 2, column 1”",
+     "gridcell “12”",
+     "textbox “Row 2, column 2”",
+     "row “Ink 30”",
+     "gridcell “Ink”",
+     "textbox “Row 3, column 1”",
+     "gridcell “30”",
+     "textbox “Row 3, column 2”",
+     "paragraph"
+    ]
+   ],
+   [
+    true,
+    "text box, heading, list, image, grid and cells",
+    null
+   ],
+   [
+    null,
+    "the text box",
+    [
+     "focusable=true",
+     "editable=richtext",
+     "multiline=true",
+     "readonly=false"
+    ]
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "clipboard",
+  "checks": [
+   [
+    null,
+    "formats",
+    [
+     "text/html",
+     "text/plain"
+    ]
+   ],
+   [
+    true,
+    "copy all and paste: both grids are there",
+    null
+   ],
+   [
+    null,
+    "blocks after",
+    15
+   ],
+   [
+    null,
+    "pasted HTML from elsewhere",
+    [
+     "日本語の入力を確かめる。",
+     "First point|Second point",
+     "[[\"Item\",\"Cost\"],[\"Paper\",\"12\"],[\"Ink\",\"30\"]]",
+     "From a page",
+     "One two three",
+     "a|bAfter the grid."
+    ]
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "window",
+  "checks": [
+   [
+    true,
+    "typing in another window",
+    null
+   ],
+   [
+    true,
+    "IME in another window",
+    null
+   ],
+   [
+    true,
+    "Enter and Ctrl+B",
+    null
+   ],
+   [
+    true,
+    "a grid cell in another window",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z there",
+    null
+   ],
+   [
+    true,
+    "paste HTML there",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "pm",
+  "test": "speed",
+  "checks": [
+   [
+    null,
+    "open 560 blocks, 26,000 words, ms",
+    [
+     58,
+     37,
+     38
+    ]
+   ],
+   [
+    null,
+    "key to painted, ms",
+    {
+     "median": 11.3,
+     "worst": 18.5,
+     "n": 43
+    }
+   ],
+   [
+    null,
+    "a pause in typing, ms",
+    {
+     "getDoc": 0.1,
+     "host change, with two Areas following": 3.5,
+     "show an undo, one Area": 0.7,
+     "KB": 187
+    }
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "undo",
+  "checks": [
+   [
+    true,
+    "typing reaches the Document",
+    null
+   ],
+   [
+    true,
+    "as one step",
+    null
+   ],
+   [
+    true,
+    "the other Area follows",
+    null
+   ],
+   [
+    true,
+    "typing mid-paragraph",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z undoes it",
+    null
+   ],
+   [
+    null,
+    "caret after undo (the change was at 5)",
+    {
+     "block": "Plain text wit",
+     "at": 5,
+     "tag": "P",
+     "active": "DIV"
+    }
+   ],
+   [
+    null,
+    "then typing Q goes",
+    "PlainQ text with bold, italic and an inline image [img] in the line."
+   ],
+   [
+    true,
+    "undo twice more: back to the start",
+    null
+   ],
+   [
+    true,
+    "redo",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "areas",
+  "checks": [
+   [
+    true,
+    "a block added above, in the other Area",
+    null
+   ],
+   [
+    true,
+    "its caret stayed in its word",
+    null
+   ],
+   [
+    true,
+    "its caret moves with the text in the same paragraph",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "grid",
+  "checks": [
+   [
+    true,
+    "a click goes into the cell",
+    null
+   ],
+   [
+    true,
+    "typing reaches the Document",
+    null
+   ],
+   [
+    true,
+    "one step",
+    null
+   ],
+   [
+    true,
+    "the grid was not built again",
+    null
+   ],
+   [
+    true,
+    "focus stayed",
+    null
+   ],
+   [
+    true,
+    "the other Area follows",
+    null
+   ],
+   [
+    true,
+    "Tab goes to the next cell",
+    null
+   ],
+   [
+    true,
+    "Backspace at the start of a cell leaves the grid",
+    null
+   ],
+   [
+    true,
+    "Ctrl+A then typing replaces only the cell",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z in a cell undoes the cell",
+    null
+   ],
+   [
+    true,
+    "and keeps the focus there",
+    null
+   ],
+   [
+    null,
+    "ArrowDown out of the last row",
+    {
+     "block": "After the grid",
+     "at": 0,
+     "tag": "P",
+     "active": "DIV"
+    }
+   ],
+   [
+    true,
+    "typing goes after the grid",
+    null
+   ],
+   [
+    true,
+    "typing in the text did not build the grid again",
+    null
+   ],
+   [
+    true,
+    "ArrowDown then Enter goes in from above",
+    null
+   ],
+   [
+    null,
+    "after deleting a selection over list and grid",
+    [
+     "日本語の入力を確かめる。",
+     "First point|Second point",
+     ">After the grid."
+    ]
+   ],
+   [
+    true,
+    "it takes the grid with it",
+    null
+   ],
+   [
+    true,
+    "undo brings it back with its cells",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "select",
+  "checks": [
+   [
+    true,
+    "keys: the list and the grid go, and the ends join",
+    null
+   ],
+   [
+    true,
+    "keys: undo brings them back",
+    null
+   ],
+   [
+    true,
+    "mouse: the list and the grid go, and the ends join",
+    null
+   ],
+   [
+    true,
+    "mouse: exactly what was selected",
+    null
+   ],
+   [
+    true,
+    "mouse: undo brings them back",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "ime",
+  "checks": [
+   [
+    true,
+    "in the middle of a line",
+    null
+   ],
+   [
+    true,
+    "one step",
+    null
+   ],
+   [
+    true,
+    "cancelled: nothing is left",
+    null
+   ],
+   [
+    true,
+    "at the end of bold",
+    null
+   ],
+   [
+    true,
+    "right after an inline image",
+    null
+   ],
+   [
+    true,
+    "in an empty paragraph",
+    null
+   ],
+   [
+    true,
+    "in a grid cell",
+    null
+   ],
+   [
+    null,
+    "the Document during a pause in composition",
+    "あい日本語の"
+   ],
+   [
+    true,
+    "composition survives the pause",
+    null
+   ],
+   [
+    false,
+    "composition survives a change elsewhere",
+    {
+     "got": [
+      "柿Changed",
+      "藍日本語"
+     ],
+     "want": [
+      "Changed",
+      "藍柿日本"
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "rtl",
+  "checks": [
+   [
+    true,
+    "each paragraph has its own direction",
+    null
+   ],
+   [
+    true,
+    "ArrowLeft through mixed text moves as the browser does",
+    null
+   ],
+   [
+    true,
+    "ArrowRight through mixed text moves as the browser does",
+    null
+   ],
+   [
+    true,
+    "typing and a new line in Arabic",
+    null
+   ],
+   [
+    true,
+    "the new line is right to left",
+    null
+   ],
+   [
+    true,
+    "Backspace and Delete in Hebrew",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "reader",
+  "checks": [
+   [
+    null,
+    "what a screen reader is told",
+    [
+     "textbox “Document text”",
+     "heading “A flowing document”",
+     "paragraph",
+     "strong",
+     "emphasis",
+     "image “A sun on blue”",
+     "paragraph",
+     "paragraph",
+     "paragraph",
+     "list",
+     "listitem",
+     "listitem",
+     "grid “Table”",
+     "row “Item Cost”",
+     "gridcell “Item”",
+     "textbox “Row 1, column 1”",
+     "gridcell “Cost”",
+     "textbox “Row 1, column 2”",
+     "row “Paper 12”",
+     "gridcell “Paper”",
+     "textbox “Row 2, column 1”",
+     "gridcell “12”",
+     "textbox “Row 2, column 2”",
+     "row “Ink 30”",
+     "gridcell “Ink”",
+     "textbox “Row 3, column 1”",
+     "gridcell “30”",
+     "textbox “Row 3, column 2”",
+     "paragraph"
+    ]
+   ],
+   [
+    true,
+    "text box, heading, list, image, grid and cells",
+    null
+   ],
+   [
+    null,
+    "the text box",
+    [
+     "focusable=true",
+     "editable=richtext",
+     "multiline=true",
+     "readonly=false"
+    ]
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "clipboard",
+  "checks": [
+   [
+    null,
+    "formats",
+    [
+     "text/plain",
+     "application/x-lexical-editor",
+     "text/html"
+    ]
+   ],
+   [
+    true,
+    "copy all and paste: both grids are there",
+    null
+   ],
+   [
+    null,
+    "blocks after",
+    15
+   ],
+   [
+    null,
+    "pasted HTML from elsewhere",
+    [
+     "First point|Second point",
+     "[[\"Item\",\"Cost\"],[\"Paper\",\"12\"],[\"Ink\",\"30\"]]",
+     "From a page",
+     "One two three",
+     "a|b",
+     "After the grid."
+    ]
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "window",
+  "checks": [
+   [
+    true,
+    "typing in another window",
+    null
+   ],
+   [
+    true,
+    "IME in another window",
+    null
+   ],
+   [
+    true,
+    "Enter and Ctrl+B",
+    null
+   ],
+   [
+    true,
+    "a grid cell in another window",
+    null
+   ],
+   [
+    true,
+    "Ctrl+Z there",
+    null
+   ],
+   [
+    true,
+    "paste HTML there",
+    null
+   ]
+  ]
+ },
+ {
+  "lib": "lex",
+  "test": "speed",
+  "checks": [
+   [
+    null,
+    "open 560 blocks, 26,000 words, ms",
+    [
+     41,
+     27,
+     26
+    ]
+   ],
+   [
+    null,
+    "key to painted, ms",
+    {
+     "median": 10.8,
+     "worst": 32.7,
+     "n": 43
+    }
+   ],
+   [
+    null,
+    "a pause in typing, ms",
+    {
+     "getDoc": 0.4,
+     "host change, with two Areas following": 6.4,
+     "show an undo, one Area": 1.9,
+     "KB": 279
+    }
+   ]
+  ]
+ }
+]

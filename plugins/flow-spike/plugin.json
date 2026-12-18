@@ -1,0 +1,12 @@
+{ "id": "flow.spike", "name": "Flow spike (PROTOTYPE)", "version": "0.0.1", "apiVersion": "^0.10.4",
+  "description": "PROTOTYPE: one Flow editor on ProseMirror and one on Lexical, to choose between them.", "main": "src/index.ts",
+  "contributes": {
+    "editors": [
+      { "id": "flow-pm", "title": "Flow (ProseMirror)", "regions": [{ "id": "header" }] },
+      { "id": "flow-lex", "title": "Flow (Lexical)", "regions": [{ "id": "header" }] }
+    ],
+    "documentKinds": [
+      { "id": "flow.pm", "title": "Flow PM", "extension": ".pm.json" },
+      { "id": "flow.lex", "title": "Flow Lexical", "extension": ".lex.json" }
+    ]
+  } }

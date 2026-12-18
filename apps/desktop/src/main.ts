@@ -16,6 +16,7 @@ import outliner from '@chimerikal/outliner/plugin.json';
 import properties from '@chimerikal/properties/plugin.json';
 import undoHistory from '@chimerikal/undo-history/plugin.json';
 import demoEditors from '@chimerikal/demo-editors/plugin.json';
+import flowSpike from '../../../plugins/flow-spike/plugin.json';
 import examples from '@chimerikal/example-documents/plugin.json';
 
 // Manifests are data: the registry checks them, so they need no checking here.
@@ -26,6 +27,7 @@ const PLUGINS = [
   plugin(properties, () => import('@chimerikal/properties')),
   plugin(undoHistory, () => import('@chimerikal/undo-history')),
   plugin(demoEditors, () => import('@chimerikal/demo-editors')),
+  plugin(flowSpike, () => import('../../../plugins/flow-spike/src/index')),
   // Example Documents, for trying the app: development builds only (or VITE_EXAMPLES=1). In a release build the
   // condition is false, so the bundler leaves the Plugin and its data out.
   ...(import.meta.env.DEV || import.meta.env.VITE_EXAMPLES === '1' ? [plugin(examples, () => import('@chimerikal/example-documents'))] : []),
@@ -57,6 +59,8 @@ const LAYOUTS: Record<string, () => Layout> = {
       l => switchEditor(l, 'a3', 'undo-history'),
       l => switchEditor(l, 'a4', 'shapes'),
     ]),
+  /** PROTOTYPE: ?layout=flow */
+  flow: () => build('flow-pm', [l => splitArea(l, 'a1', 'vertical', 0.5), l => splitArea(l, 'a1', 'horizontal', 0.55), l => splitArea(l, 'a2', 'horizontal', 0.55), l => switchEditor(l, 'a2', 'flow-lex'), l => switchEditor(l, 'a3', 'flow-pm'), l => switchEditor(l, 'a4', 'flow-lex')]),
   shapes: () =>
     build('text', [
       l => splitArea(l, 'a1', 'vertical', 0.7),
@@ -104,6 +108,7 @@ mountShell(document.getElementById('app')!, {
   workspaces: [
     { name: 'Data', layout: LAYOUTS.data!() },
     { name: 'Shapes', layout: LAYOUTS.shapes!() },
+    { name: 'Flow', layout: LAYOUTS.flow!() },
   ],
   ...(which ? { start: which[0]!.toUpperCase() + which.slice(1) } : {}),
   // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).
