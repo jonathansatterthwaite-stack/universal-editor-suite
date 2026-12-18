@@ -88,7 +88,7 @@ what was being written, and finishes the rest.
 
 A save of several files is not one step: after a crash, some files on disk may be new and others old until the next
 save. Where names that differ only in case are one file (Windows and macOS, usually), a Document renamed from `hall` to
-`Hall` keeps its one file.
+`Hall` keeps its one file, under the new name. (In a browser on macOS the file may keep the old case.)
 
 **How it is tested.** `packages/shell/test/crash.test.ts` kills the app at each step of random saves, up to three times
 in a row, on both kinds of disk, and checks that every Document is there and the user's own files are untouched.

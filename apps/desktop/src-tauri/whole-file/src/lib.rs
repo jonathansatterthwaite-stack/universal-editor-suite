@@ -20,8 +20,22 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     drop(f);
     fs::rename(&tmp, path)
   })();
-  if done.is_err() {
-    let _ = fs::remove_file(&tmp);
+  match done {
+    Ok(()) if cfg!(target_os = "macos") => take_case(path),
+    Ok(()) => {}
+    Err(_) => {
+      let _ = fs::remove_file(&tmp);
+    }
   }
   done
+}
+
+/// macOS keeps the old name when a file is renamed over one whose name differs only in case: saving `Scene` over
+/// `scene` leaves `scene`. The contents are saved by now, so if giving it the new name fails, only the case is old.
+fn take_case(path: &Path) {
+  let Ok(real) = fs::canonicalize(path) else { return };
+  let (Some(is), Some(want)) = (real.file_name(), path.file_name()) else { return };
+  if is != want && is.to_string_lossy().to_lowercase() == want.to_string_lossy().to_lowercase() {
+    let _ = fs::rename(real.with_file_name(is), real.with_file_name(want));
+  }
 }
