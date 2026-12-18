@@ -899,3 +899,26 @@ Preferences exist now, so item 33 was decided: Notation stays Editor state. Two 
 | The Project's rounds vs one atomic save | Swapping the whole folder would make a save one step, but would replace the user's own files and folders too. |
 | `crash.test.ts` vs `kill.rs` | One tests the order of many files on a made-up disk, thousands of times; the other tests that one file is whole, on the real disk. Neither can show what the other does. |
 | Plugin folders (`plugin_write`) vs `whole-file` | It replaces a folder of files, not one file. A crash in the instant between removing the old folder and renaming the new one loses that Plugin, which can be installed again; no Document is at risk. |
+
+# Twenty-fifth review: the Flow editor spike (2026-12-18)
+
+The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); none of its code is in the app. These are for the Flow editor when it is built.
+
+## 98. One way to store a change, for every kind of Document — Generalize (open)
+**Found:** an Undo step keeps the whole Document before and after. For 26,000 words that is another 187 KB for every pause in typing. ProseMirror has small changes with inverses, but using them only for text would give the app a second kind of Undo, and big grids and pixel layers need the same thing.
+
+**Proposed:** `DataStore` takes a change and its inverse beside today's whole-Document edit, and does not know what is in them. The one Undo history stays. Text, grids and pixels each bring their own kind of change.
+
+## 99. One Undo step per pause in typing — Merge (open)
+**Found:** the Text editor waits 700 ms and commits on blur; the spike had to copy that. Every editor with text will need it.
+
+**Proposed:** one helper in plugin-api, used by both, added together with the second real user.
+
+## Checked and kept (twenty-fifth review)
+
+| Pair | Why they stay |
+|---|---|
+| Our grid vs the library's tables | A table in a flow is a grid holding values ([SUITE.md](SUITE.md)), so it is the same component everywhere. The library's tables would be a second kind with its own selection and keys. |
+| The library's history vs the app's | Only the app's is used. Two histories would disagree about what Ctrl+Z undoes. |
+| ProseMirror's commands and keymap vs ours | Moving the caret and splitting a paragraph stay inside the library; formatting and inserting become Commands, so they can be searched and rebound. |
+| Text editor vs Flow editor | One edits plain text as it is, the other a structured Document. |

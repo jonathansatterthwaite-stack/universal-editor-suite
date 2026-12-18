@@ -115,7 +115,7 @@ What falls out of this, with no extra subsystems:
 | App shell | **Tauri 2** (Rust host + the system webview) | Small installers and low memory, with a Rust side for native or heavy work. Each OS has its own webview, so rendering and text input need testing on each. ([ADR-0002](adr/0002-tauri-and-typescript.md)) |
 | Language | **TypeScript** for the app and Plugins; Rust only in the Tauri host | Rust/WASM for hot paths arrives only where profiling demands it (pixel processing). |
 | Shell UI | **SolidJS** | Plugins can use any UI library: an Editor gets plain DOM elements ([PLAN.md §6.2](PLAN.md)). |
-| Flow editing | An existing MIT-licensed rich-text library (ProseMirror, Tiptap or Lexical; chosen by a spike) | Flowing text, not paginated. ([ADR-0005](adr/0005-flowing-text-first.md)) |
+| Flow editing | **ProseMirror** (MIT), used directly; chosen by a spike | Flowing text, not paginated. ([ADR-0005](adr/0005-flowing-text-first.md)) |
 | Document model | Documents in a `DataStore` with one Selection each; every change is a Command with arguments and one Undo step | No CRDT: one writer per file. ([ADR-0003](adr/0003-single-writer-operation-log.md)) |
 | Formulas (Phase 2) | **IronCalc** prebuilt WASM package | Excel-compatible formulas without writing Rust. |
 | Native file | A **Project folder**: one JSON file per Document, in the user's own folders | Readable, diffable, arranged in the Outliner. ([ADR-0006](adr/0006-project-folder.md), which replaces ADR-0004's SQLite file) |
@@ -180,9 +180,10 @@ them as ordering, not promises.
   Linux (PLAN.md §9), and CI that checks all three on every push and pull
   request, with a licence check on every dependency the app ships (PLAN.md §11,
   milestone 0). To do: try those builds on a Mac and on Linux.
-- Pick the flow-editing library with a spike: inline images, an embedded grid
+- Done: the flow-editing library is ProseMirror, picked with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese
-  input, right-to-left text, screen-reader check.
+  input, right-to-left text and the accessibility tree ([ADR-0005](adr/0005-flowing-text-first.md)).
+  To do: the same on macOS and Linux, with a real input method and a real screen reader.
 - Built: tests that kill the process in the middle of a save, on all three OSes, and the description of the files on
   disk, [format.md](format.md) v0.
 
@@ -296,7 +297,7 @@ universal-editor-suite/
 | Risk | Mitigation |
 |---|---|
 | Scope: still five products' worth of features for one person | The three-block model removes whole editors; each phase ships alone; anything not needed for a phase's exit is deferred |
-| Embedding a grid inside a third-party rich-text editor is awkward | Phase 0 spike decides the editor library on exactly this |
+| Embedding a grid inside a third-party rich-text editor is awkward | Tested in the Phase 0 spike: our own grid works inside a ProseMirror node ([ADR-0005](adr/0005-flowing-text-first.md)) |
 | Flowing-text editor can't grow into print layout | Print layout is designed as frames on pages (Phase 5), not as a feature of the editor library |
 | Each OS has a different webview (Tauri), so text input, rendering and printing differ | Test every Editor on all three in CI and by hand; the core has nothing Tauri-specific, so the shell could change |
 | Unsigned builds put users off | Clear install instructions per OS; revisit signing when there are users to justify the cost |
@@ -317,8 +318,10 @@ universal-editor-suite/
 ## 9. Next steps
 
 1. ~~CI on three OSes and a licence check.~~ Done (2026-12-17).
-2. Editor-library spike (grid embed, IME, right-to-left text, screen reader),
-   as a Flow Editor type in this framework.
+2. ~~Editor-library spike (grid embed, IME, right-to-left text, screen reader),
+   as a Flow Editor type in this framework.~~ Done (2026-12-18): ProseMirror ([ADR-0005](adr/0005-flowing-text-first.md)).
 3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
-4. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
+4. Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
+   editor is built on them.
+5. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

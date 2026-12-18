@@ -19,6 +19,7 @@ operation, and keeps the Command call that made it, so the history doubles as a
 log of calls that can be copied or run again
 ([PLAN.md §7.1–7.2](../PLAN.md)). Large Documents (big sheets, pixel layers) will
 need steps that store a change rather than whole states; that is still to do.
+The Flow editor needs them too: its library's changes are already small and can be inverted ([ADR-0005](0005-flowing-text-first.md)).
 
 ## Consequences
 
