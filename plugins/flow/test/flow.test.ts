@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import file from '../../example-documents/project/Field guide.flow.json';
 import type { Json } from '@chimerikal/plugin-api';
-import { changedBlocks, count, describe as panels, edited, emptyFlow, hasMark, headings, markEdit, outline, parse, safeHref, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
+import { changedBlocks, count, describe as panels, edited, emptyFlow, hasMark, headings, imageEdit, images, markEdit, outline, parse, pointerAt, positionOf, safeHref, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
 
 const guide = file.data as unknown as Json;
 const p = (text: string, ...marks: string[]): Json => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', ...(marks.length ? { marks: marks.map(type => ({ type })) } : {}), text }] } : {}) });
@@ -25,20 +25,47 @@ describe('a Flow Document', () => {
   it('lists its headings as a tree, and describes one for Properties', () => {
     const d = guide;
     expect(outline(d).map(h => [h.id, h.name, h.children?.map(c => c.name)])).toEqual([
-      ['/content/0', 'A field guide to small moons', ['What to look for', 'How to note one down', 'Working out the orbit', 'In other scripts']],
+      ['/content/0', 'A field guide to small moons', ['Four moons: the smaller they are, the less round', 'What to look for', 'How to note one down', 'Working out the orbit', 'In other scripts']],
     ]);
     const jump = flow({ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'c' }] }, { type: 'heading', attrs: { level: 1 } });
     expect(outline(jump).map(h => [h.name, h.children])).toEqual([['c', []], ['Heading', []]]);
-    expect(panels(d, '/content/2')[0]!.fields[1]).toMatchObject({ path: '/content/2/attrs/level', type: 'number' });
+    expect(panels(d, '/content/3')[0]!.fields[1]).toMatchObject({ path: '/content/3/attrs/level', type: 'number' });
     expect(panels(d, '/content/1')).toEqual([]);
     // Data this editor did not write must not break the Outliner or Properties.
-    for (const bad of [null, 3, {}, { content: 'x' }, { content: [null, 1, { type: 'heading' }] }] as Json[]) expect(() => [outline(bad), panels(bad), headings(bad), count(bad)]).not.toThrow();
+    for (const bad of [null, 3, {}, { content: 'x' }, { content: [null, 1, { type: 'heading' }] }] as Json[]) expect(() => [outline(bad), panels(bad), headings(bad), count(bad), images(bad)]).not.toThrow();
   });
 
   it('counts words, also where they have no spaces between them', () => {
     expect(count(flow(p('It’s a well-known 3.5 km moon.'), p('')))).toEqual({ words: 6, characters: 30 });
     expect(count(flow({ type: 'bullets', content: [{ type: 'item', content: [p('one')] }, { type: 'item', content: [p('two')] }] })).words).toBe(2);
     expect(count(flow(p('小さな月は丸くない'))).words).toBeGreaterThan(2);
+  });
+});
+
+const pic = (src: string, alt = '', width: number | null = null): Json => ({ type: 'image', attrs: { src, alt, width } });
+describe('pictures', () => {
+  const moon = 'attachment:images/My moon-0123456789ab.png';
+  it('go in the text, in place of the selection, or after a code block', () => {
+    const one = go(flow(p('ab')), 2, 2, imageEdit([{ src: moon, width: 300.4 }, { src: moon }]));
+    expect(one).toEqual(flow({ type: 'paragraph', content: [{ type: 'text', text: 'a' }, pic(moon, '', 300), pic(moon), { type: 'text', text: 'b' }] }));
+    expect(go(flow(p('one'), p('two')), 2, 8, imageEdit([{ src: moon }])).content).toHaveLength(1);
+    const code = { type: 'codeblock', content: [{ type: 'text', text: 'x = 1' }] };
+    expect(go(flow(code), 3, 3, imageEdit([{ src: moon }]))).toEqual(flow(code, { type: 'paragraph', content: [pic(moon)] }));
+    expect(go(flow(p('x')), 1, 1, imageEdit([]))).toEqual(flow(p('x')));
+    expect(() => imageEdit([{ src: 'https://x.y/a.png' }])).toThrow(/attachment/);
+  });
+  it('are Items: in their section, with a name, a description and a width', () => {
+    const d = flow({ type: 'paragraph', content: [pic(moon)] }, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'H' }] }, { type: 'bullets', content: [{ type: 'item', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }, pic(moon, 'A moon')] }] }] });
+    const at = '/content/2/content/0/content/0/content/1';
+    expect(outline(d)).toEqual([{ id: '/content/0/content/0', name: 'My moon.png', type: 'image' }, { id: '/content/1', name: 'H', type: 'heading 1', children: [{ id: at, name: 'A moon', type: 'image' }] }]);
+    expect(panels(d, at)[0]!.fields.map(f => f.path ?? f.value)).toEqual([`${at}/attrs/alt`, `${at}/attrs/width`, 'images/My moon-0123456789ab.png']);
+  });
+  it('have a place in the text for each pointer, and back', () => {
+    const doc = parse(guide);
+    let seen = 0;
+    doc.descendants((_n, pos) => void (seen++, expect(positionOf(doc, pointerAt(doc, pos))).toBe(pos)));
+    expect(seen).toBeGreaterThan(40);
+    for (const bad of ['', '/content', '/content/99', '/content/1/content/99', '/content/x', '/vars/1']) expect(positionOf(doc, bad)).toBeUndefined();
   });
 });
 
@@ -94,6 +121,7 @@ describe('what its Commands do', () => {
       fc.record({ mark: fc.constantFrom('bold', 'code', 'strike' as const), on: fc.boolean() }).map(x => markEdit(x.mark as 'bold', x.on)),
       fc.constantFrom<StyleName[]>('paragraph', 'heading1', 'heading3', 'codeblock').map(styleEdit),
       fc.record({ w: fc.constantFrom<WrapName[]>('bullets', 'numbers', 'quote'), on: fc.boolean() }).map(x => wrapEdit(x.w, x.on)),
+      fc.nat(2).map(n => imageEdit(Array.from({ length: n }, () => ({ src: 'attachment:images/x.png' })))),
     );
     fc.assert(
       fc.property(fc.array(fc.tuple(fc.integer({ min: -5, max: size + 5 }), fc.integer({ min: -5, max: size + 5 }), one), { maxLength: 12 }), edits => {

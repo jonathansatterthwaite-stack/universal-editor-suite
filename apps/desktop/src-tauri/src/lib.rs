@@ -1,7 +1,8 @@
 mod folders;
 
 use std::{collections::HashMap, fs, path::PathBuf};
-use tauri::Manager;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tauri::{webview::NewWindowResponse, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// The only files the web side may read or write, all in the app-data folder (docs/PLAN.md §7.3, §8).
 const FILES: [&str; 6] = ["userprefs.json", "theme.json", "keymap.json", "session.json", "startup.json", "plugins.json"];
@@ -157,6 +158,60 @@ fn window_destroy(app: tauri::AppHandle, label: String) -> Result<(), String> {
   Ok(())
 }
 
+/// What the app's other windows may show: what the main window draws in them, and the project's own pages.
+fn may_open(url: &Url) -> bool {
+  url.as_str() == "about:blank" || (url.scheme() == "https" && url.host_str() == Some("github.com"))
+}
+
+/// The main window, and how it opens the others (docs/PLAN.md §9). Tauri can open them by itself (`onNewWindow` in its
+/// config), but always with its own handler for dropped files, which takes drag and drop away from the page.
+fn open_main(app: &tauri::App) -> tauri::Result<()> {
+  let config = app.config().app.windows.first().expect("tauri.conf.json has a window");
+  let handle = app.handle().clone();
+  let count = AtomicUsize::new(0);
+  WebviewWindowBuilder::from_config(app.handle(), config)?
+    .on_new_window(move |url, features| {
+      if !may_open(&url) {
+        return NewWindowResponse::Deny;
+      }
+      let label = format!("main-created-{}", count.fetch_add(1, Ordering::Relaxed));
+      let blank = WebviewUrl::External("about:blank".parse().expect("a valid address"));
+      let window = WebviewWindowBuilder::new(&handle, label, blank)
+        .window_features(features)
+        .title(url.as_str())
+        .on_document_title_changed(|window, title| {
+          let _ = window.set_title(&title);
+        })
+        .on_navigation(may_open)
+        .disable_drag_drop_handler()
+        .build();
+      match window {
+        Ok(window) => NewWindowResponse::Create { window },
+        Err(e) => {
+          log::error!("could not open a window: {e}");
+          NewWindowResponse::Deny
+        }
+      }
+    })
+    .build()?;
+  Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn other_windows_show_only_the_app_and_its_own_pages() {
+    for ok in ["about:blank", "https://github.com/some/page"] {
+      assert!(may_open(&ok.parse().unwrap()), "{ok}");
+    }
+    for no in ["http://github.com/", "https://github.com.evil.example/", "https://evil.example/github.com", "file:///C:/x", "about:srcdoc", "data:text/html,x"] {
+      assert!(!may_open(&no.parse().unwrap()), "{no}");
+    }
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -170,11 +225,12 @@ pub fn run() {
             .build(),
         )?;
       }
+      open_main(app)?;
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![store_read, store_write, plugins_where, plugins_list, plugin_read, plugin_write, plugin_remove, set_zoom, window_labels, window_destroy,
       folders::folder_pick, folders::folder_saved, folders::folder_forget, folders::folder_entries, folders::folder_stat,
-      folders::folder_read, folders::folder_write, folders::folder_remove, folders::text_save, folders::text_open
+      folders::folder_read, folders::folder_read_bytes, folders::folder_write, folders::folder_write_bytes, folders::folder_remove, folders::text_save, folders::text_open
     ])
     // The other windows are drawn by the main one, so they go with it.
     .on_window_event(|window, event| {

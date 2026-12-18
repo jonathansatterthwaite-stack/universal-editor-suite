@@ -81,7 +81,7 @@ const LAYOUTS: Record<string, () => Layout> = {
 
 /** The desktop app's Tauri bridge (`app.withGlobalTauri`); absent in a browser. */
 interface TauriGlobal {
-  core: { invoke<T>(cmd: string, args?: object): Promise<T> };
+  core: { invoke<T>(cmd: string, args?: object | Uint8Array, options?: { headers: Record<string, string> }): Promise<T> };
   window: { getCurrentWindow(): { onCloseRequested(f: () => Promise<void> | void): Promise<unknown> } };
 }
 const tauri = (window as unknown as { __TAURI__?: TauriGlobal }).__TAURI__;
@@ -120,7 +120,7 @@ mountShell(document.getElementById('app')!, {
   // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).
   ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
     // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.
-    files: nativeFiles((c, a) => tauri.core.invoke(c, a)), textFiles: nativeTextFiles((c, a) => tauri.core.invoke(c, a)),
+    files: nativeFiles((c, a, o) => tauri.core.invoke(c, a, o)), textFiles: nativeTextFiles((c, a) => tauri.core.invoke(c, a)),
     // A pop-up closed from the page stays in the taskbar: the window itself is closed from Rust.
     windows: {
       list: () => tauri.core.invoke<string[]>('window_labels'),

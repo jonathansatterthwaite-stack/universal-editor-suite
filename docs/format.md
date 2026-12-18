@@ -14,6 +14,7 @@ description; the files themselves say `"version": 1`. The decision behind it is
   |---|---|---|
   | `.data.json` | `dataviz.data` | Data Visualizer |
   | `.scene.json` | `scene` | Demo editors |
+  | `.flow.json` | `flow` | Flow editor |
   | `.text.json` | `text` | Demo editors |
 
 - Folders inside are the user's own, up to 8 deep. Names that start with a dot and `node_modules` are skipped.
@@ -47,7 +48,7 @@ The Document's name is not in the file: it is the file's name. Selections, undo 
 either; they belong to the session. Other keys beside these four are ignored, and are gone after the next save.
 
 A change to the envelope raises `version`, with code that reads every earlier version. Nothing versions `data` yet: a
-kind has to go on reading what it wrote before (an open point, §5).
+kind has to go on reading what it wrote before (an open point, §6).
 
 ## 3. What each kind holds
 
@@ -60,6 +61,8 @@ kind has to go on reading what it wrote before (an open point, §5).
   - Text is `{ "type": "text", "text", "marks"? }`, and `{ "type": "break" }` is a line break. A mark is
     `{ "type" }`: `bold`, `italic`, `underline`, `strike`, `code`, or `link` with `attrs.href`. Only `http`, `https`,
     `mailto` and `tel` addresses, and ones without a scheme, are shown as links.
+  - `{ "type": "image", "attrs": { "src", "alt", "width" } }` is a picture among the text. `src` is an attachment (§5),
+    `alt` says what it shows, and `width` is in pixels, or `null` for the picture's own.
 
   A file with a block or mark that is not listed here is kept as it is, and the editor says so instead of showing it.
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
@@ -88,7 +91,7 @@ save of that file replaces it. In a browser, a crash while a *new* file is writt
 1. Decide where each changed Document goes. A new name is always one that no file has, not even a file that another
    Document is leaving in this save.
 2. Write the session, with every open Document in it, and for each one the new file it is about to get (`to`).
-3. Write the new and changed files.
+3. Write the new and changed files. The attachments of a Document (§5) go before the Document itself.
 4. Remove the old files of renamed and deleted Documents. One that cannot be removed is tried again at the next save.
 5. If that set free a name a Document should have had (two that traded names, say), go round again.
 
@@ -101,13 +104,35 @@ save. Where names that differ only in case are one file (Windows and macOS, usua
 `Hall` keeps its one file, under the new name. (In a browser on macOS the file may keep the old case.)
 
 **How it is tested.** `packages/shell/test/crash.test.ts` kills the app at each step of random saves, up to three times
-in a row, on both kinds of disk, and checks that every Document is there and the user's own files are untouched.
+in a row, on both kinds of disk, and checks that every Document is there with its pictures, and the user's own files are untouched.
 `whole-file/tests/kill.rs` kills a real process in the middle of writing, 60 times. CI runs both on Windows, macOS and
 Linux.
 
-## 5. Open points
+## 5. Attachments: pictures and other files of a Document
+
+A file that is not JSON stays a file of its own, and the Document's `data` holds a string that says where it is:
+
+```
+attachment:images/moon-3f2a9c1b0d4e.png
+```
+
+- After `attachment:` comes a path from the folder the Document is in, with `/` between names. `..` is allowed, but
+  not out of the Project.
+- This is the same for every kind. Any string in `data` that starts with `attachment:` is a reference, so the app can
+  save and copy the files without knowing the kind.
+- Files added in the app go in `images/`, or `files/` for anything that is not a picture. Their names end in 12
+  hexadecimal digits made from what they hold. One name therefore always means one content: a picture used twice is
+  stored once, and a save never writes over a file. Files you put in the folder yourself can have any name.
+- Until the first save, added files are kept in the browser's own database, beside the session, so a restart does not
+  lose them.
+- Save As… copies them to the new folder. A file that cannot be found is named in a message, and the reference stays.
+- **The app never deletes these files from the Project.** A picture taken out of a Document stays on the disk, since
+  Undo, or a Document that is not open, may still need it.
+- Addresses on the web are not references, and nothing is loaded from them.
+
+## 6. Open points
 
 - A version for `data`, per kind, with migrations declared by its Plugin.
-- Images and other large binary data as files of their own, referenced by path.
+- A way to list and remove attachments that no Document in the Project refers to.
 - Files changed outside the app are read again only when the folder is opened again. Until then a save writes over such
   a change if the Document was changed in the app too.

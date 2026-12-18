@@ -67,6 +67,7 @@ function memoryFiles() {
       return e.text;
     },
     write: async () => {},
+    readBlob: async () => new Blob(),
     remove: async () => {},
     onChange: () => () => {},
   } satisfies HostFiles;

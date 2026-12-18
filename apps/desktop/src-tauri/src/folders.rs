@@ -190,10 +190,50 @@ pub fn folder_read(app: tauri::AppHandle, state: State<'_, Folders>, id: String,
   fs::read_to_string(&p).map_err(|e| e.to_string())
 }
 
+/// A file's bytes, for one that is not text: they go to the web side as they are.
+#[tauri::command]
+pub fn folder_read_bytes(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<tauri::ipc::Response, String> {
+  let (_, p) = resolve(&app, &state, &id, &path, true)?;
+  fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 /// Write a whole file, making the folders on its path.
 #[tauri::command]
 pub fn folder_write(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String, text: String) -> Result<(), String> {
-  let (root, p) = resolve(&app, &state, &id, &path, false)?;
+  write_in(&app, &state, &id, &path, text.as_bytes())
+}
+
+/// The same for bytes. They are the whole message; the folder and the path (percent-encoded) are in its headers.
+#[tauri::command]
+pub fn folder_write_bytes(app: tauri::AppHandle, state: State<'_, Folders>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+  let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| format!("no {name}"));
+  let (id, path) = (header("folder")?.to_string(), decode(header("path")?)?);
+  match request.body() {
+    tauri::ipc::InvokeBody::Raw(bytes) => write_in(&app, &state, &id, &path, bytes),
+    // Where the webview cannot send bytes, they come as a list of numbers.
+    tauri::ipc::InvokeBody::Json(v) => write_in(&app, &state, &id, &path, &serde_json::from_value::<Vec<u8>>(v.clone()).map_err(|e| e.to_string())?),
+  }
+}
+
+/// Text from JavaScript's `encodeURIComponent`.
+fn decode(s: &str) -> Result<String, String> {
+  let mut out = Vec::with_capacity(s.len());
+  let mut rest = s.as_bytes();
+  while let Some((&c, tail)) = rest.split_first() {
+    rest = tail;
+    if c != b'%' {
+      out.push(c);
+      continue;
+    }
+    let hex = tail.get(..2).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+    out.push(hex.ok_or_else(|| format!("{s} is not a path"))?);
+    rest = &tail[2..];
+  }
+  String::from_utf8(out).map_err(|e| e.to_string())
+}
+
+fn write_in(app: &tauri::AppHandle, state: &State<Folders>, id: &str, path: &str, bytes: &[u8]) -> Result<(), String> {
+  let (root, p) = resolve(app, state, id, path, false)?;
   if p == root {
     return Err(format!("“{path}” is not a file."));
   }
@@ -204,7 +244,7 @@ pub fn folder_write(app: tauri::AppHandle, state: State<'_, Folders>, id: String
   if !fs::canonicalize(dir).map_err(|e| e.to_string())?.starts_with(&real_root) {
     return Err(format!("“{path}” leads outside the folder."));
   }
-  write_whole(&p, text.as_bytes())
+  write_whole(&p, bytes)
 }
 
 /// Delete a file. One that is already gone is no error.
@@ -242,4 +282,18 @@ pub async fn text_open(app: tauri::AppHandle, window: tauri::WebviewWindow, what
   let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
   let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
   Ok(Some(TextFile { name, text }))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::decode;
+
+  #[test]
+  fn decodes_paths() {
+    assert_eq!(decode("images%2Fmoon%20%E5%B0%8F.png").unwrap(), "images/moon 小.png");
+    assert_eq!(decode("plain.png").unwrap(), "plain.png");
+    for bad in ["%", "%2", "a%zz", "%ff", "%é"] {
+      assert!(decode(bad).is_err(), "{bad}");
+    }
+  }
 }

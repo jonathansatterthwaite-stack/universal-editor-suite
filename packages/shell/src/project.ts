@@ -119,14 +119,20 @@ export interface ProjectDeps {
   confirm: (m: string) => boolean;
   /** Write the session now. Every save waits for it, so after a crash the session is never older than the files, and it knows which new files the save was writing. */
   keepSession?: () => Promise<void>;
+  /** Puts the files a Document refers to in the folder it is saved in (attachments.ts). */
+  attachments?: { save(doc: string, data: Json, to: { folder: string; dir: string }): Promise<string[]>; clear(): void };
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
 /** What the session keeps of the Project. */
 export interface SavedProject {
   folder?: string;
-  /** `to`: the new file a save is about to write for it. If the app dies, the file may be there or not. */
-  docs: Record<string, { path?: string; unsaved?: boolean; to?: string }>;
+  /**
+   * `to`: the new file a save is about to write for it. If the app dies, the file may be there or not.
+   * `dir`: the folder a Document with no file yet goes in. `from`: the folder that still holds its attachments, until
+   * Save As has copied them.
+   */
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string }>;
   /** Files no Document has any more, removed at the next Save. */
   removed?: string[];
 }
@@ -136,10 +142,26 @@ const SKIP = (name: string) => name.startsWith('.') || name === 'node_modules';
 const MAX_DEPTH = 8;
 const MAX_ENTRIES = 5000;
 
-export function createProject(d: ProjectDeps): ProjectService & { snapshot(): SavedProject; restore(s: SavedProject): void; saveAs(): Promise<boolean>; removed(): string[] } {
+export interface HostProject extends ProjectService {
+  snapshot(): SavedProject;
+  restore(s: SavedProject): void;
+  saveAs(): Promise<boolean>;
+  removed(): string[];
+  /** Where a Document's attachments are: the folder it is in or will be saved in, then the one Save As takes it from. */
+  homes(doc: string): { folder: string; dir: string }[];
+  /** A new Document made from another goes in the same folder, where its attachments are. */
+  beside(doc: string, other: string): void;
+}
+
+export function createProject(d: ProjectDeps): HostProject {
   let folderId: string | undefined;
   const paths = new Map<string, string>();
   const saved = new Map<string, { path: string; text: string }>();
+  /** The folder a Document without a file goes in, if not the top one. */
+  const dirs = new Map<string, string>();
+  /** The folder on disk Save As takes a Document from, until it is saved in the new one. */
+  const from = new Map<string, string>();
+  const dirOf = (doc: string) => (paths.has(doc) ? parentPath(paths.get(doc)!) : (dirs.get(doc) ?? ''));
   /** New files a save is about to write. After a restart, with what was to be in them. */
   const moving = new Map<string, { path: string; text?: string }>();
   /** Files to remove that no Document has any more: a renamed one's old file, or a deleted one's. Kept until they are gone. */
@@ -220,6 +242,9 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     paths.clear();
     saved.clear();
     moving.clear();
+    dirs.clear();
+    from.clear();
+    d.attachments?.clear();
     leftover = [];
     folderId = f.id;
     for (const l of loaded) {
@@ -241,6 +266,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     if (own && own !== path) leftover.push(own);
     paths.set(id, path);
     saved.set(id, { path, text });
+    from.delete(id);
   }
 
   /** Whether an open Document is saved in this file, also where names that differ only in case are one file. */
@@ -268,7 +294,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
   async function plan(f: FolderInfo) {
     const items: SaveItem[] = savable()
       .filter(x => extOf(x.kind))
-      .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) ? { path: paths.get(x.id)! } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }));
+      .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(dirs.get(x.id)!, 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }));
     // What each folder holds now, so a new file never takes the name of one the app did not open.
     const listing = new Map<string, Set<string>>();
     for (const dir of new Set(items.map(it => parentPath(it.saved?.path ?? it.path ?? '')))) {
@@ -292,6 +318,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     await finishMoves(f);
     const written = new Set<string>();
     const failed: string[] = [];
+    const missing = new Set<string>();
     for (let round = 0; round < 3 && !failed.length; round++) {
       const writes = await plan(f);
       if (round && !writes.length) break;
@@ -302,7 +329,10 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
         if (!doc) continue;
         try {
           const text = textOf(w.id);
-          await d.files.write(f.id, w.path, fileText(w.id));
+          const file = fileText(w.id);
+          // Its attachments first, so no file ever refers to one that is not there.
+          for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (dirOf(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
+          await d.files.write(f.id, w.path, file);
           took(w.id, w.path, text);
           written.add(w.id);
         } catch (e) {
@@ -328,6 +358,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     }
     emit();
     for (const x of without) d.notify(`“${x.name}” was not saved: its kind of Document has no file type.`, { kind: 'error' });
+    if (missing.size) d.notify(`Not found, so not copied: ${[...missing].join(', ')}.`, { kind: 'error' });
     if (failed.length) d.notify(`The save did not finish. ${failed.join(' ')}`, { kind: 'error' });
     else if (!written.size && !gone.length) d.notify('Nothing has changed since the last save.');
     else {
@@ -367,6 +398,8 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
     if (!f) return false;
     // Everything is new to that folder: keep each Document's place inside it, but own no file there yet.
     if (f.id !== folderId) {
+      // Their attachments are still in the old folder, for those that are not on their way from one before it.
+      if (folderId) for (const x of savable()) if (!from.has(x.id)) from.set(x.id, folderId);
       saved.clear();
       moving.clear();
       leftover = [];
@@ -388,10 +421,12 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
       return () => subs.delete(f);
     },
     removed,
+    homes: doc => [...(folderId ? [folderId] : []), ...(from.has(doc) ? [from.get(doc)!] : [])].map(folder => ({ folder, dir: dirOf(doc) })),
+    beside: (doc, other) => void (dirOf(other) && dirs.set(doc, dirOf(other))),
     snapshot: () => ({
       ...(folderId ? { folder: folderId } : {}),
       ...(removed().length ? { removed: removed() } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}) }])),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(from.has(x.id) ? { from: from.get(x.id) } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
@@ -401,6 +436,8 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
         if (!d.store.info(id)) continue;
         // The session was written just before the save, so it holds what the save was writing.
         if (x.to) moving.set(id, { path: x.to, text: fileText(id) });
+        if (x.dir) dirs.set(id, x.dir);
+        if (x.from) from.set(id, x.from);
         if (!x.path) continue;
         paths.set(id, x.path);
         // An unsaved one still owns its file; its text is unknown, so it never matches.

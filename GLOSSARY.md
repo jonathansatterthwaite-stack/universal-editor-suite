@@ -216,6 +216,10 @@ _Avoid_: Preset, example (for the mechanism), starter
 The items of a Document that the user has picked. All Editors showing that Document share it. One of them is the **active** Item, the one shown where only one can be. Changing the Selection is not an Undo step.
 _Avoid_: Active items, focus
 
+**Attachment**:
+A file that belongs to a Document but is not JSON, such as a picture. It is saved beside the Document, whose data holds a reference to it.
+_Avoid_: Asset, resource, media, blob
+
 **Folder**:
 A folder on the user's disk that the user opened. Its listing is a Document (kind Folder) whose Items are the files and folders inside it, by path. Reading it again from disk is not an Undo step. The app remembers opened Folders, but after a restart it must ask the user again before reading one.
 _Avoid_: Directory, workspace folder (a Workspace is a saved Layout)

@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type DataService, type EditorContext, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentTemplate, type EditorContext, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -30,6 +30,7 @@ import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { browserTextFiles, type TextFiles } from './textfile';
+import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
 import { createProject } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -406,11 +407,25 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     kinds: () => registry.kinds(),
     notify: (m, o) => activeWin.notify(m, o),
     confirm: m => activeWin.view.confirm(m),
+    attachments: { save: (doc, data, to) => attachments.save(doc, data, to), clear: () => attachments.clear() },
     keepSession: () => save(),
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
   });
   if (session?.project) project.restore(session.project);
+  const attachments = createAttachments({
+    files,
+    store: browserAttachments(),
+    homes: doc => project.homes(doc),
+    used: () => new Set(store.documents().flatMap(x => [...attachmentsIn(store.get(x.id))])),
+    notify: (m, o) => (activeWin ? activeWin.notify(m, o) : problems.push(m)),
+  });
+  const attachmentsApi: AttachmentsService = { add: attachments.add, get: attachments.get, onChange: attachments.onChange };
+  /** A template's data, with its files where Documents find theirs. */
+  const fromTemplate = (t: DocumentTemplate) => {
+    for (const [ref, file] of Object.entries(t.attachments?.() ?? {})) void attachments.keep(ref, file);
+    return t.data();
+  };
 
   // ---- menus ----
   const entries: MenuEntry[] = [];
@@ -524,7 +539,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const owner = t ? t.plugin : a.data === undefined ? k.plugin : undefined;
       const st = owner && registry.status(owner);
       if (owner && st !== 'active' && st !== 'failed') return registry.activate(owner).then(() => commands.run('data.new', a).result);
-      const data = t ? registry.template(t.id)?.data() : (a.data ?? k.create?.() ?? {});
+      const code = t && registry.template(t.id);
+      const data = t ? code && fromTemplate(code) : (a.data ?? k.create?.() ?? {});
       if (data === undefined) return false;
       const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
       store.setActive(id);
@@ -537,6 +553,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const info = store.info(a?.doc);
       if (!info) return false;
       const id = store.create({ kind: info.kind, name: uniqueName(a.name ?? info.name, docNames()) }, store.get(info.id) ?? null, `Duplicate “${info.name}”`);
+      project.beside(id, info.id);
       store.setActive(id);
       return id;
     },
@@ -794,7 +811,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
   const registry = new PluginRegistry({
     apiVersion: API_VERSION, commands, keymap, menus, settings,
-    context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), project, history }),
+    context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), attachments: attachmentsApi, project, history }),
     error: m => (activeWin ? activeWin.notify(m, { kind: 'error' }) : problems.push(m)),
     // A Document kind's code arrived: Properties can describe its Items now.
     changed: id => {
@@ -810,7 +827,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       throw new Error(`The plugin “${registry.pluginOf(plugin)?.name ?? plugin}” cannot use files: its plugin.json does not ask for the “files” permission.`);
     };
     const later = async () => no();
-    return { available: false, pick: later, allowWrite: later, read: later, write: later, remove: later, reopen: later, list: later, stat: later, folders: no, forget: no, onChange: () => () => {} };
+    return { available: false, pick: later, allowWrite: later, read: later, readBlob: later, write: later, remove: later, reopen: later, list: later, stat: later, folders: no, forget: no, onChange: () => () => {} };
   };
   /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
   const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
@@ -844,7 +861,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const code = registry.template(t.id);
       if (!code || !registry.kinds().has(t.kind)) continue;
       try {
-        store.add({ kind: t.kind, name: uniqueName(t.title, store.documents().map(d => d.name)) }, code.data());
+        store.add({ kind: t.kind, name: uniqueName(t.title, store.documents().map(d => d.name)) }, fromTemplate(code));
       } catch (e) {
         console.error(`The template ${t.id} could not be opened`, e);
       }
@@ -1458,6 +1475,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(ownerOf(wid, key), p) },
         history,
         files: filesFor(registry.ownerOf('editor', type)),
+        attachments: attachmentsApi,
         settings,
         tooltips: { set: setTooltip },
         menu: { open: openMenu },
@@ -2328,6 +2346,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     // A new window starts at the webview's own zoom.
     applyScale();
     if (!first) first = win;
+    // A file dropped where no editor takes it: the browser would open it in place of the app.
+    for (const type of ['dragover', 'drop'] as const)
+      view.addEventListener(type, e => {
+        if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'none';
+      });
     view.addEventListener('focus', () => focusWindow(win));
     view.addEventListener('pointerdown', () => focusWindow(win), true);
     if (!o.first) {

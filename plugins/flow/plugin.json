@@ -2,8 +2,8 @@
   "id": "core.flow",
   "name": "Flow",
   "version": "0.1.0",
-  "apiVersion": "^0.10.6",
-  "description": "The word processor: flowing text with headings, lists, quotes, code and links.",
+  "apiVersion": "^0.10.7",
+  "description": "The word processor: flowing text with headings, lists, quotes, code, links and images.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
@@ -15,6 +15,7 @@
       { "id": "flow.style", "title": "Flow: Set Style" },
       { "id": "flow.wrap", "title": "Flow: List or Quote" },
       { "id": "flow.link", "title": "Flow: Link…", "when": "open.flow" },
+      { "id": "flow.image", "title": "Flow: Image…", "when": "open.flow" },
       { "id": "flow.blocks", "title": "Flow: Replace Blocks" }
     ],
     "keymap": [
@@ -31,6 +32,7 @@
       { "menu": "search", "command": "flow.mark", "args": { "mark": "strike" }, "label": "Flow: Strikethrough" },
       { "menu": "search", "command": "flow.mark", "args": { "mark": "code" }, "label": "Flow: Code" },
       { "menu": "search", "command": "flow.link" },
+      { "menu": "search", "command": "flow.image" },
       { "menu": "search", "command": "flow.style", "args": { "style": "paragraph" }, "label": "Flow: Paragraph" },
       { "menu": "search", "command": "flow.style", "args": { "style": "heading1" }, "label": "Flow: Heading 1" },
       { "menu": "search", "command": "flow.style", "args": { "style": "heading2" }, "label": "Flow: Heading 2" },

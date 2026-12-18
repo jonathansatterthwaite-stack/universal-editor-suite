@@ -8,6 +8,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DataStore, UndoStack, type KindInfo } from '@chimerikal/core';
 import type { FilesService, FolderEntry, Json } from '@chimerikal/plugin-api';
+import { attachmentPath, attachmentsIn, createAttachments, type AttachmentStore } from '../src/attachments';
 import { createProject, docFileText, readDocFile, type SavedProject } from '../src/project';
 
 const EXT = '.scene.json';
@@ -16,6 +17,9 @@ const kinds = new Map<string, KindInfo>([['scene', { id: 'scene', title: 'Scene'
 /** A disk that outlives the app. With `fold`, names that differ only in case are the same file. */
 class Disk {
   files = new Map<string, string>();
+  blobs = new Map<string, Blob>();
+  /** The browser's database: it outlives the app too. */
+  kept = new Map<string, { ref: string; file: Blob; added: number }>();
   constructor(readonly fold: boolean) {}
   key(p: string) {
     return this.fold ? ([...this.files.keys()].find(k => k.toLowerCase() === p.toLowerCase()) ?? p) : p;
@@ -52,7 +56,7 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
     forget() {},
     async list(_f, path) {
       const out = new Map<string, FolderEntry>();
-      for (const p of disk.files.keys()) {
+      for (const p of [...disk.files.keys(), ...disk.blobs.keys()]) {
         if (path && !p.startsWith(`${path}/`)) continue;
         const [head, ...more] = (path ? p.slice(path.length + 1) : p).split('/');
         out.set(head!, { name: head!, kind: more.length ? 'folder' : 'file' });
@@ -65,19 +69,42 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
       if (t === undefined) throw new Error('missing');
       return t;
     },
-    write: (_f, p, t) => step('write', p, () => void disk.files.set(disk.key(p), t)),
+    async readBlob(_f, p) {
+      const b = disk.blobs.get(p);
+      if (!b) throw new Error('missing');
+      return b;
+    },
+    write: (_f, p, t) => step('write', p, () => void (typeof t === 'string' ? disk.files.set(disk.key(p), t) : disk.blobs.set(p, t))),
     remove: (_f, p) => step('remove', p, () => void disk.files.delete(disk.key(p))),
     onChange: () => () => {},
   };
   let session: Saved | undefined = from;
+  const kept: AttachmentStore = {
+    all: async () => [...disk.kept.values()],
+    put: async (ref, file, added) => void disk.kept.set(ref, { ref, file, added }),
+    remove: async ref => void disk.kept.delete(ref),
+  };
   const project = createProject({
+    attachments: { save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
     files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: () => true, replaced() {},
     keepSession: async () => void (session = capture()),
   });
   const capture = (): Saved => structuredClone({ docs: store.documents().map(d => ({ id: d.id, name: d.name, data: store.get(d.id)! })), project: project.snapshot() });
   for (const d of from?.docs ?? []) store.add({ id: d.id, kind: 'scene', name: d.name }, d.data);
   if (from) project.restore(from.project);
-  return { store, project, notes, capture, session: () => session, save: () => Promise.race([project.save(), death]), steps: () => steps };
+  const attachments = createAttachments({
+    files, store: kept, notify: m => notes.push(m), homes: doc => project.homes(doc),
+    used: () => new Set(store.documents().flatMap(d => [...attachmentsIn(store.get(d.id))])),
+  });
+  return { attachments, store, project, notes, capture, session: () => session, save: () => Promise.race([project.save(), death]), steps: () => steps };
+}
+
+/** No Document file on the disk refers to a picture that is not there. */
+function expectPictures(disk: Disk) {
+  for (const [path, text] of disk.files) {
+    const r = readDocFile(text, 'scene');
+    if ('data' in r) for (const ref of attachmentsIn(r.data)) expect(disk.blobs.has(attachmentPath(path.includes('/') ? 'art' : '', ref)!), `${ref} of ${path}`).toBe(true);
+  }
 }
 
 /** Every open Document is complete in its file, and the Project holds nothing else but the user's own files. */
@@ -109,6 +136,7 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
       fc.record({ op: fc.constant('change' as const), i: fc.nat(5) }),
       fc.record({ op: fc.constant('add' as const), name }),
       fc.record({ op: fc.constant('delete' as const), i: fc.nat(5) }),
+      fc.record({ op: fc.constant('picture' as const), i: fc.nat(5), n: fc.nat(2) }),
     );
     await fc.assert(
       fc.asyncProperty(fc.uniqueArray(fc.constantFrom('a', 'b', 'c', 'art/a', 'art/b'), { maxLength: 5 }), fc.array(edit, { minLength: 1, maxLength: 7 }), fc.array(fc.nat(8), { minLength: 1, maxLength: 3 }), fc.boolean(), fc.boolean(), async (start, edits, deaths, late, editAfter) => {
@@ -127,7 +155,10 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
           else if (!d) continue;
           else if (e.op === 'rename') a.store.rename(d.id, e.name);
           else if (e.op === 'change') a.store.change(d.id, 'Edit', () => n++);
-          else a.store.delete(d.id);
+          else if (e.op === 'picture') {
+            const ref = await a.attachments.add(new Blob([`picture ${e.n}`], { type: 'image/png' }), 'p.png');
+            a.store.change(d.id, 'Insert', was => ({ v: was, ref, n: n++ }));
+          } else a.store.delete(d.id);
         }
         let want = a.capture().docs;
         let result = await a.save();
@@ -135,6 +166,7 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
           // The session written last: before the save, or any time during it.
           a = app(disk, late ? a.capture() : a.session(), k < deaths.length ? { dieAt: deaths[k] } : {});
           expect(a.capture().docs).toEqual(want);
+          expectPictures(disk);
           // The user goes on working before saving again.
           const first = a.store.documents()[0];
           if (editAfter && k === 1 && first) {
@@ -145,6 +177,7 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
         }
         expect(result, a.notes.join('\n')).toBe(true);
         expectSaved(a, disk, own);
+        expectPictures(disk);
         for (const p of own) expect(disk.files.get(p)).toBe('mine');
       }),
       { numRuns: 1500 },

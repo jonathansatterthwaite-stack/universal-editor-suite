@@ -12,10 +12,11 @@ import courses from '../project/Course prerequisites.data.json';
 import orders from '../project/Order states.data.json';
 import scene from '../project/Sample scene.scene.json';
 import guide from '../project/Field guide.flow.json';
+import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
 import notes from '../project/Notes.text.json';
 
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
-const from = (id: string, file: { data: unknown }): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json });
+const from = (id: string, file: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json, ...(attachments ? { attachments } : {}) });
 
 export const templates: DocumentTemplate[] = [
   from('examples.basics', basics),
@@ -25,6 +26,6 @@ export const templates: DocumentTemplate[] = [
   from('examples.courses', courses),
   from('examples.orders', orders),
   from('examples.scene', scene),
-  from('examples.flow', guide),
+  from('examples.flow', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
   from('examples.notes', notes),
 ];

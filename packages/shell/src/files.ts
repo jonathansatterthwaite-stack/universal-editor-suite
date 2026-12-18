@@ -6,6 +6,7 @@
  * when it is complete.
  */
 import type { FileStat, FilesService, FolderEntry, FolderInfo } from '@chimerikal/plugin-api';
+import { typeOfFile } from './attachments';
 
 /** The parts of the File System Access API used here; TypeScript's DOM types leave some of them out. */
 interface DirHandle {
@@ -20,7 +21,7 @@ interface DirHandle {
 }
 interface FileHandle {
   getFile(): Promise<File>;
-  createWritable(): Promise<{ write(t: string): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{ write(t: string | Blob): Promise<void>; close(): Promise<void> }>;
 }
 type Mode = 'read' | 'readwrite';
 interface Saved {
@@ -174,10 +175,15 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
       const { dirPath, name } = split(path);
       return (await (await (await dir(folder, dirPath)).getFileHandle(name)).getFile()).text();
     },
-    async write(folder, path, text) {
+    async readBlob(folder, path) {
+      const { dirPath, name } = split(path);
+      const f = await (await (await dir(folder, dirPath)).getFileHandle(name)).getFile();
+      return f.type ? f : f.slice(0, f.size, typeOfFile(name));
+    },
+    async write(folder, path, data) {
       const { dirPath, name } = split(path);
       const w = await (await (await dir(folder, dirPath, true)).getFileHandle(name, { create: true })).createWritable();
-      await w.write(text);
+      await w.write(data);
       await w.close();
     },
     async remove(folder, path) {

@@ -4,9 +4,9 @@
  * browser's File System Access API is Chromium only. The web side never sees a path: a picked folder is an id.
  */
 import type { FileStat, FolderEntry, FolderInfo } from '@chimerikal/plugin-api';
-import type { HostFiles, TextFiles } from '@chimerikal/shell';
+import { typeOfFile, type HostFiles, type TextFiles } from '@chimerikal/shell';
 
-type Invoke = <T>(cmd: string, args?: object) => Promise<T>;
+type Invoke = <T>(cmd: string, args?: object | Uint8Array, options?: { headers: Record<string, string> }) => Promise<T>;
 type Row = FolderInfo & { opened: number };
 
 export function nativeFiles(invoke: Invoke): HostFiles {
@@ -49,7 +49,13 @@ export function nativeFiles(invoke: Invoke): HostFiles {
     list: (folder, path) => invoke<FolderEntry[]>('folder_entries', { id: folder, path }),
     stat: (folder, path) => invoke<FileStat>('folder_stat', { id: folder, path }),
     read: (folder, path) => (split(path), invoke<string>('folder_read', { id: folder, path })),
-    write: async (folder, path, text) => (split(path), invoke<void>('folder_write', { id: folder, path, text })),
+    // Bytes travel as they are: the folder and the path go beside them.
+    readBlob: async (folder, path) => (split(path), new Blob([new Uint8Array(await invoke<ArrayBuffer>('folder_read_bytes', { id: folder, path }))], { type: typeOfFile(path) })),
+    write: async (folder, path, data) => {
+      split(path);
+      if (typeof data === 'string') return invoke<void>('folder_write', { id: folder, path, text: data });
+      return invoke<void>('folder_write_bytes', new Uint8Array(await data.arrayBuffer()), { headers: { folder, path: encodeURIComponent(path) } });
+    },
     remove: async (folder, path) => (split(path), invoke<void>('folder_remove', { id: folder, path })),
     onChange(f) {
       subs.add(f);

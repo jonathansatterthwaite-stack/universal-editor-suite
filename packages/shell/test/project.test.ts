@@ -88,7 +88,8 @@ function memoryFiles(start: Record<string, string>) {
       if (t === undefined) throw new Error('missing');
       return t;
     },
-    write: async (_f, p, t) => void disk.set(p, t),
+    readBlob: async () => { throw new Error('missing'); },
+    write: async (_f, p, t) => void disk.set(p, t as string),
     remove: async (_f, p) => void disk.delete(p),
     onChange: () => () => {},
   };

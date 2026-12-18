@@ -17,6 +17,15 @@ const CSS = `
 .fl-doc pre code { padding: 0; background: none; }
 .fl-doc a { color: var(--accent); text-decoration: underline; }
 .fl-doc hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
+.fl-img { position: relative; display: inline-block; max-width: 100%; vertical-align: baseline; line-height: 0; cursor: default; }
+.fl-img img { max-width: 100%; height: auto; border-radius: 2px; -webkit-user-drag: none; }
+.fl-img.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-img-size { position: absolute; inset-inline-end: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); border: 1px solid var(--area-bg); cursor: nwse-resize; touch-action: none; display: none; }
+.fl-img:dir(rtl) .fl-img-size { cursor: nesw-resize; }
+.fl-img.ProseMirror-selectednode .fl-img-size { display: block; }
+.fl-img-none { display: none; min-width: 120px; padding: 14px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); font-size: 12px; line-height: 1.4; text-align: center; }
+.fl-img.missing img, .fl-img.missing .fl-img-size { display: none; } .fl-img.missing .fl-img-none { display: block; }
+.fl-drop { pointer-events: none; }
 .fl-doc .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-doc img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }
 .fl-doc.fl-empty > p:first-child::before { content: 'Write here. # and a space starts a heading, - a list.'; }

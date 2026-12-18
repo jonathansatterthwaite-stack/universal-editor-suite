@@ -7,7 +7,7 @@ pixel images. Any of these can live in one file and appear inside one another.
 > Status: the application framework is built (**Chimerikal**: a window of Areas like Blender's,
 > Editors as Plugins, Commands, one Undo history, the Properties and Undo History
 > editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Flow editor's text is
-> built, without images and grids; the Grid and Page editors below are not built yet. Architectural decisions have records in
+> built, with images but without grids; the Grid and Page editors below are not built yet. Architectural decisions have records in
 > [`adr/`](adr/). Where this plan and the framework disagree, the framework and
 > [PLAN.md](PLAN.md) are right.
 
@@ -77,7 +77,7 @@ What falls out of this, with no extra subsystems:
   view of it; "paste as copy" is explicit.
 - **Large binaries live beside the model.** Images and pixel layers are stored
   as files of their own next to the Document's JSON in the Project folder
-  (ADR-0006); objects hold the path.
+  (*built*: attachments, [format.md §5](format.md)); objects hold the path.
 - **One theme per file.** Colours, fonts, text styles, cell styles and shape
   styles are shared by every block, so a heading, a chart and a slide agree.
 - **Cells are values, not documents.** A grid cell has one value and one style.
@@ -100,7 +100,7 @@ What falls out of this, with no extra subsystems:
 │                          … and the Data Visualizer (built)                                  │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Core (packages/core): Documents and Selection · Commands · one Undo history · Keymap       │
-│        built: themes · planned: clipboard · search in Documents · image files              │
+│        built: themes · planned: clipboard · search in Documents                            │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  File: a Project folder of Document files · the session · planned: import/export (MD, PDF)  │
@@ -161,7 +161,7 @@ Built ([ADR-0006](adr/0006-project-folder.md), [PLAN.md §8.1](PLAN.md)):
 - **Document files** are JSON, `{ format: "chimerikal.document", version, kind, data }`, with a migration for
   every version bump, specified in [format.md](format.md).
 - Import/export converts to and from the object model; it never touches the file format directly.
-- Planned: images and pixel layers as files of their own next to the JSON.
+- Images are files of their own next to the JSON ([format.md §5](format.md)). Pixel layers will be too.
 
 ---
 
@@ -192,7 +192,8 @@ them as ordering, not promises.
 - **Flow:** headings, paragraphs, lists, bold/italic/underline/strike, links,
   quotes, code blocks, text styles from the theme. *Built* (`plugins/flow`, 2026-12-18), with a word count and
   the browser's own spellcheck.
-- **Images:** inline, stored as image files next to the Document.
+- **Images:** inline, stored as image files next to the Document. *Built* (2026-12-18): from a file, pasted or
+  dropped, with a width and a description.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
@@ -263,7 +264,7 @@ universal-editor-suite/
 │   ├── core/             Commands, Keymap, Undo, Documents and Selection
 │   ├── plugin-api/       The only package Plugins import
 │   ├── shell/            Areas, menus, Command search, Notifications, Properties renderer
-│   ├── file/             planned: image files next to Document files, import/export helpers
+│   ├── file/             planned: import/export helpers
 │   ├── interop/          planned: Markdown/HTML/text/PDF, later CSV/XLSX/SVG/PSD
 │   └── cli/              planned: headless convert/inspect tool used by tests
 ├── plugins/              Editors, written against plugin-api only
@@ -325,7 +326,7 @@ universal-editor-suite/
 3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
-5. ~~The Flow editor's text: styles, formats, lists, links.~~ Done (2026-12-18). Next for it: images beside the
-   Document, then grids in the text (after step 6), find/replace, import and export.
+5. ~~The Flow editor's text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
+   Next for it: grids in the text (after step 6), find/replace, import and export.
 6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

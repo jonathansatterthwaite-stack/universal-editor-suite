@@ -7,20 +7,23 @@ import type { DocumentKind, EditorContext, EditorType, PluginContext } from '@ch
 import type { Node as PMNode } from 'prosemirror-model';
 import { NodeSelection } from 'prosemirror-state';
 import type { Step } from 'prosemirror-transform';
+import { IMAGE_TYPES, measure } from './image';
 import {
-  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyFlow, hasMark, headings, isMark, markEdit, outline, parse,
-  safeHref, schema, styleAt, styleEdit, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type StyleName, type WrapName,
+  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyFlow, hasMark, headings, imageEdit, images, isMark, markEdit, outline, parse,
+  pointerAt, positionOf, safeHref, schema, styleAt, styleEdit, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
 import { style } from './style';
 import { createView, type FlowView } from './view';
 
 const KIND = 'flow';
+/** The widest the text gets (style.ts: 760 without its margins). */
+const COLUMN = 664;
 
 export const flowKind: DocumentKind = {
   id: KIND,
   create: emptyFlow,
   items: outline,
-  itemName: (data, item) => headings(data).find(h => h.item === item)?.text,
+  itemName: (data, item) => headings(data).find(h => h.item === item)?.text ?? images(data).find(p => p.item === item)?.name,
   describe,
 };
 
@@ -31,6 +34,7 @@ interface Live {
   /** Steps a Command made, already in the Document (or about to be). */
   take(steps: readonly Step[]): void;
   askLink(): void;
+  askImage(): void;
 }
 /** The one focused last first: a Command without arguments means that one. */
 const live: Live[] = [];
@@ -119,6 +123,7 @@ const flowEditor: EditorType<{ doc?: string }> = {
       mark('bold', 'B', 'font-weight:700'), mark('italic', 'I', 'font-style:italic'), mark('underline', 'U', 'text-decoration:underline'),
       mark('strike', 'S', 'text-decoration:line-through'), mark('code', '<>', 'font-family:var(--mono)'),
       button('Link', 'Link', 'flow.link', undefined, (d, a, b) => linkRange(d, a, b).href !== undefined),
+      button('Image', 'Image', 'flow.image', undefined, (d, a) => d.nodeAt(a)?.type.name === 'image' && flow!.view.state.selection instanceof NodeSelection),
       wrap('bullets', '•'), wrap('numbers', '1.'), wrap('quote', '❝'),
     ];
     // A press must not take the focus, and with it the selection, out of the text.
@@ -137,22 +142,23 @@ const flowEditor: EditorType<{ doc?: string }> = {
       words.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
     };
 
-    // ---- the Selection: the section the caret is in ----
+    // ---- the Selection: the picture selected, or the section the caret is in ----
     const pushSelection = () => {
       // While something is still being typed, places in the text are not the Document's yet.
       if (!doc || !flow || flow.view.state.doc !== saved || !flow.view.hasFocus()) return;
-      const d = flow.view.state.doc;
-      let i = flow.view.state.selection.$head.index(0);
+      const d = flow.view.state.doc, s = flow.view.state.selection;
+      if (s instanceof NodeSelection && s.node.type.name === 'image') return ctx.data.select(doc, [pointerAt(d, s.from)]);
+      let i = s.$head.index(0);
       if (i >= d.childCount) i = d.childCount - 1;
       while (i >= 0 && d.child(i).type.name !== 'heading') i--;
       ctx.data.select(doc, i < 0 ? [] : [`/content/${i}`]);
     };
     const goToItem = (item: string | undefined) => {
-      const i = Number(/^\/content\/(\d+)$/.exec(item ?? '')?.[1] ?? NaN);
-      if (!flow || !(i < flow.view.state.doc.childCount)) return;
-      let pos = 0;
-      for (let k = 0; k < i; k++) pos += flow.view.state.doc.child(k).nodeSize;
-      (flow.view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: 'start' });
+      const pos = flow && item ? positionOf(flow.view.state.doc, item) : undefined;
+      if (!flow || pos === undefined) return;
+      const { state } = flow.view, image = state.doc.nodeAt(pos)?.type.name === 'image';
+      if (image) flow.view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
+      (flow.view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: image ? 'nearest' : 'start' });
     };
 
     // ---- the link box ----
@@ -209,6 +215,38 @@ const flowEditor: EditorType<{ doc?: string }> = {
       input.select();
     };
 
+    // ---- pictures ----
+    const insertImages = async (files: File[]) => {
+      const into = doc, pictures: Picture[] = [], not: string[] = [];
+      for (const f of files) {
+        try {
+          if (!IMAGE_TYPES.test(f.type)) throw new Error('another type');
+          const width = await measure(f);
+          // No wider than the column, so its width is what is seen; an SVG may have no size of its own.
+          pictures.push({ src: await ctx.attachments.add(f, f.name), alt: '', width: width ? Math.min(width, COLUMN) : null });
+        } catch {
+          not.push(f.name || 'the file');
+        }
+      }
+      if (not.length) ctx.notify(`Not an image this editor can show: ${not.join(', ')}.`, { kind: 'error', area: true });
+      if (!pictures.length || !flow || doc !== into) return;
+      flush();
+      const { from, to } = flow.view.state.selection;
+      ctx.commands.run('flow.image', { doc, from, to, images: pictures });
+      flow.view.focus();
+    };
+    const askImage = () => {
+      // In this editor's own window: the browser opens a picker only for the one that was clicked.
+      const input = host.ownerDocument.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.accept = 'image/*';
+      input.addEventListener('change', () => void insertImages([...(input.files ?? [])]));
+      input.click();
+    };
+    /** Pictures that were not found, to look again when files arrive. */
+    const retry = new Set<() => void>();
+
     // ---- the Document ----
     const load = (cause = '') => {
       let next: PMNode | undefined;
@@ -239,6 +277,16 @@ const flowEditor: EditorType<{ doc?: string }> = {
           blur: flush,
           undo: () => ctx.commands.run('screen.undo'),
           redo: () => ctx.commands.run('screen.redo'),
+          files: f => void insertImages(f),
+          images: {
+            get: src => (doc ? ctx.attachments.get(doc, src) : Promise.resolve(undefined)),
+            onChange: f => (retry.add(f), () => void retry.delete(f)),
+            resize(pos, width) {
+              if (!doc || !flow) return;
+              flush();
+              ctx.commands.run('data.set', { doc, path: `${pointerAt(flow.view.state.doc, pos)}/attrs/width`, value: width, label: 'Resize Image' });
+            },
+          },
         });
       }
       saved = flow?.view.state.doc;
@@ -268,6 +316,7 @@ const flowEditor: EditorType<{ doc?: string }> = {
         saved = flow!.view.state.doc;
       },
       askLink,
+      askImage,
     };
     /** The caret or a press in this Area: Commands mean this editor from now on. */
     const front = () => {
@@ -295,9 +344,11 @@ const flowEditor: EditorType<{ doc?: string }> = {
           // Picked somewhere else, such as the Outliner: go there. The caret in a Flow editor also sets it.
           else if (e.type === 'selection' && e.doc === doc && !showing(doc).some(x => x.flow()!.view.hasFocus())) goToItem(ctx.data.selection(doc).active);
         });
+        const offFiles = ctx.attachments.onChange(() => [...retry].forEach(f => f()));
         off = () => {
           flush();
           offData();
+          offFiles();
           offSelector();
           closeLink();
           live.splice(live.indexOf(self), 1);
@@ -382,6 +433,14 @@ export function activate(ctx: PluginContext) {
     },
   });
   ctx.commands.register({ id: 'flow.link', run: () => here().editor.askLink() });
+  ctx.commands.register<Partial<Range> & { images?: Picture[] }>({
+    id: 'flow.image',
+    run(a) {
+      if (a?.doc === undefined) return here().editor.askImage();
+      const images = a.images ?? [];
+      change(a as Range, images.length > 1 ? `Insert ${images.length} Images` : 'Insert Image', imageEdit(images));
+    },
+  });
   // What typing does, once it pauses. It needs no editor and no places in the text, only blocks.
   ctx.commands.register<{ doc: string; at: number; remove: number; insert: Blocks; label?: string }>({
     id: 'flow.blocks',

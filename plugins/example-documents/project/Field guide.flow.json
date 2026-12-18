@@ -52,6 +52,19 @@
         ]
       },
       {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "image",
+            "attrs": {
+              "src": "attachment:images/moons-e3dae4e487cf.svg",
+              "alt": "Four moons: the smaller they are, the less round",
+              "width": 560
+            }
+          }
+        ]
+      },
+      {
         "type": "heading",
         "attrs": {
           "level": 2

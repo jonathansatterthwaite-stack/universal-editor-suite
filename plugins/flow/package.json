@@ -10,6 +10,7 @@
   "dependencies": {
     "@chimerikal/plugin-api": "*",
     "prosemirror-commands": "^1.7.2",
+    "prosemirror-dropcursor": "^1.8.4",
     "prosemirror-inputrules": "^1.7.0",
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-model": "^1.25.13",

@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.6';
+export const API_VERSION = '0.10.7';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -187,6 +187,8 @@ export interface DataService {
 export interface DocumentTemplate {
   id: string;
   data(): Json;
+  /** The files its data refers to, by reference (see `AttachmentsService`). Since 0.10.7. */
+  attachments?(): Record<string, Blob>;
 }
 
 /** One Item in an outline of a Document. Its id is the Item id the Selection and Properties use. */
@@ -312,8 +314,10 @@ export interface FilesService {
   allowWrite(folder: string): Promise<boolean>;
   /** A file's text. */
   read(folder: string, path: string): Promise<string>;
-  /** Write a whole file, making the folders on its path. Needs `allowWrite`. */
-  write(folder: string, path: string, text: string): Promise<void>;
+  /** A file's bytes, with its type where the name says it. Since 0.10.7. */
+  readBlob(folder: string, path: string): Promise<Blob>;
+  /** Write a whole file, making the folders on its path. Needs `allowWrite`. A Blob since 0.10.7. */
+  write(folder: string, path: string, data: string | Blob): Promise<void>;
   /** Delete a file; one that is already gone is no error. Needs `allowWrite`. */
   remove(folder: string, path: string): Promise<void>;
   /** Folders opened in this session or earlier ones, newest first. */
@@ -351,6 +355,23 @@ export interface ProjectService {
   /** Write the changed Documents. Asks for a folder if no Project is open. Call it from a click or a key press. */
   save(): Promise<boolean>;
   /** The Project, a path or what is unsaved changed. Returns a function that stops listening. */
+  onChange(f: () => void): () => void;
+}
+
+// ---- Attachments ----
+
+/**
+ * Files that belong to a Document but are not JSON, such as pictures. The data holds a reference to one, a string
+ * such as `attachment:images/moon-3f2a9c1b0d4e.png`: a path from the folder the Document is saved in. Any string in the
+ * data that starts with `attachment:` is one. The host writes the files with the Document at Save, and keeps them with
+ * the session until then. Since 0.10.7.
+ */
+export interface AttachmentsService {
+  /** Keep a file and get the reference to put in a Document's data. The same file again gets the same one. */
+  add(file: Blob, name?: string): Promise<string>;
+  /** The file, or undefined if it cannot be found or read now. */
+  get(doc: string, ref: string): Promise<Blob | undefined>;
+  /** A file that was missing may be there now. Returns a function that stops listening. */
   onChange(f: () => void): () => void;
 }
 
@@ -473,6 +494,8 @@ export interface EditorContext {
   menu: MenuService;
   menus: MenusService;
   files: FilesService;
+  /** Since 0.10.7. */
+  attachments: AttachmentsService;
   settings: SettingsService;
   /** Since 0.10.3. */
   tooltips: TooltipService;
@@ -577,6 +600,8 @@ export interface PluginContext {
   settings: SettingsService;
   menus: MenusService;
   files: FilesService;
+  /** Since 0.10.7. */
+  attachments: AttachmentsService;
   project: ProjectService;
   history: HistoryService;
 }

@@ -51,5 +51,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
       - run: cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      # What the desktop app lets the web side reach: paths in a folder, addresses in a window.
+      - run: cargo test --locked --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
       # Kills a process in the middle of saving a file, 60 times (docs/format.md, "Saving").
       - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p whole-file -- --nocapture

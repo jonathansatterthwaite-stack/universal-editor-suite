@@ -1,12 +1,14 @@
 /** The text on screen: a ProseMirror view of one Document, with the keys and shortcuts that belong to writing. */
 import { baseKeymap, chainCommands, exitCode, setBlockType } from 'prosemirror-commands';
 import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
+import { dropCursor } from 'prosemirror-dropcursor';
 import { keymap } from 'prosemirror-keymap';
 import type { Node as PMNode } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
-import { EditorState, Selection, TextSelection, type Command } from 'prosemirror-state';
+import { EditorState, NodeSelection, Selection, TextSelection, type Command } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import type { Step } from 'prosemirror-transform';
+import { imageView, type ImageHost } from './image';
 import { schema } from './model';
 
 const N = schema.nodes;
@@ -58,6 +60,7 @@ const plugins = [
     ArrowDown: downOutOfCode,
   }),
   keymap(baseKeymap),
+  dropCursor({ color: 'var(--accent)', width: 2, class: 'fl-drop' }),
 ];
 
 export interface FlowView {
@@ -77,6 +80,9 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   blur(): void;
   undo(): void;
   redo(): void;
+  /** Files pasted or dropped; the selection is where they go. */
+  files(files: File[]): void;
+  images: ImageHost;
 }): FlowView {
   const HOST = 'host';
   const view: EditorView = new EditorView(el, {
@@ -87,6 +93,24 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       // Undo and Redo here are the app's (the shell's keys go by this).
       'data-undo': 'app',
     }),
+    nodeViews: { image: (node, v, pos) => imageView(node, v, pos, on.images) },
+    handlePaste(_v, e) {
+      const files = [...(e.clipboardData?.files ?? [])];
+      // A word processor puts a picture of the text beside the text: the text is meant then.
+      const html = new DOMParser().parseFromString(e.clipboardData?.getData('text/html') ?? '', 'text/html');
+      if (!files.length || html.body.textContent?.trim() || e.clipboardData?.getData('text/plain').trim()) return false;
+      on.files(files);
+      return true;
+    },
+    handleDrop(v, e, _slice, moved) {
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (moved || !files.length) return false;
+      const at = v.posAtCoords({ left: e.clientX, top: e.clientY });
+      if (at) v.dispatch(v.state.tr.setSelection(Selection.near(v.state.doc.resolve(at.pos))));
+      v.focus();
+      on.files(files);
+      return true;
+    },
     scrollMargin: 40,
     scrollThreshold: 40,
     handleDOMEvents: {
@@ -128,12 +152,12 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
         a += over;
         b += over;
       }
-      const { anchor, head } = view.state.selection;
+      const was = view.state.selection, { anchor, head } = was;
       let tr = view.state.tr.replace(start, a, to.slice(start, b));
       if (!tr.doc.eq(to)) tr = view.state.tr.replaceWith(0, from.content.size, to.content);
       const at = (p: number) => tr.doc.resolve(Math.min(p, tr.doc.content.size));
       // As long as before (bold, a heading's level): every place in the text is where it was.
-      if (a === b) tr.setSelection(TextSelection.between(at(anchor), at(head)));
+      if (a === b) tr.setSelection(was instanceof NodeSelection && NodeSelection.isSelectable(tr.doc.nodeAt(was.from)!) ? NodeSelection.create(tr.doc, was.from) : TextSelection.between(at(anchor), at(head)));
       else if ((cause === 'undo' || cause === 'redo') && view.hasFocus()) {
         // Where the change ends. When whole paragraphs went, that is the end of the one before them, not the next one's start.
         const gone = b === start && first < b && !at(first).parent.isTextblock;

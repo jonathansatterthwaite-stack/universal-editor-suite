@@ -974,3 +974,39 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | A Flow's headings vs Data Collections in the Outliner | Both are Items through the kind's `items`; the Outliner knows neither. |
 | The link box vs Fields in Properties | It is about the selected letters, which are not an Item, and it opens where they are. |
 | Text Editor vs Flow editor | One edits plain text as it is, the other a structured Document (as in the twenty-fifth review). |
+
+# Twenty-eighth review: images in the Flow editor (2026-12-18)
+
+## 104. Files of a Document, not images of a Flow — Generalize (applied)
+**Found:** the Canvas, pixel layers and fonts will need the same thing: a file beside the Document that is saved, copied and brought back with it. Built inside the Flow editor, the next editor would have repeated it, and the save's crash rules would not have covered it.
+
+**Applied:** **Attachments** belong to the host (`ctx.attachments`). A reference is a plain string in the data that the host finds in any kind, so a Plugin declares nothing and the Project knows nothing about images.
+
+## 105. One way to put an image in — Merge (applied)
+**Found:** the header button, pasting and dropping each bring files.
+
+**Applied:** all three end in one Command, `flow.image`, with the references as arguments. It can run again from the Undo History, and several files are one step.
+
+## 106. Changing an image — Merge (applied)
+**Found:** the corner handle and the Width field both set the width.
+
+**Applied:** both are `data.set` on the image, an Item like a heading, so the description and width needed no Command or box of their own.
+
+## 107. Files dropped anywhere — Generalize (applied)
+**Found:** a file dropped beside the text would have replaced the whole app with that file. In the desktop app, Tauri's handler for dropped files kept every drop, also in windows the app opens.
+
+**Applied:** the shell guards every window, whatever the editor. Tauri's handler is off everywhere, so editors get drops the same way in a browser and in the desktop app.
+
+## 108. Attachments that nothing uses any more (open)
+**Found:** the app never deletes them, because Undo or a Document that is not open may need them. A Project with many replaced pictures keeps them all.
+
+**Proposed:** a Command that lists the attachments no Document in the Project refers to, and removes those the user picks. It needs to read the Documents on disk, not only the open ones.
+
+## Checked and kept (twenty-eighth review)
+
+| Pair | Why they stay |
+|---|---|
+| `attachments` vs `files` | `files` reads and writes any folder the user picked, by path. `attachments` belongs to a Document, works before there is a folder, and never overwrites. |
+| Attachments in the database vs data in the session | The session is one text file that is written every few seconds; pictures in it would be rewritten each time. |
+| A Document's images vs a tooltip's `media` | Tooltip media ships inside a Plugin; attachments are the user's. |
+| `image` vs a future grid in the text | Both are nodes in the text, but a grid is edited in place and holds data. They share only the place. |

@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Chimerikal",
         "width": 1280,
         "height": 800,
@@ -21,17 +22,12 @@
         "minHeight": 400,
         "resizable": true,
         "fullscreen": false,
-        "onNewWindow": {
-          "action": "allowTauriWindow",
-          "urls": [
-            "about:blank",
-            "https://github.com/**"
-          ]
-        }
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost",
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

@@ -3,7 +3,7 @@
  * ProseMirror's JSON for this schema (docs/format.md §3). The names here are the ones in the files.
  */
 import type { Json, OutlineItem, PropertyPanel } from '@chimerikal/plugin-api';
-import { Schema, type Attrs, type Node as PMNode } from 'prosemirror-model';
+import { Fragment, Schema, type Attrs, type Node as PMNode } from 'prosemirror-model';
 import { lift, setBlockType, wrapIn } from 'prosemirror-commands';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
 import { EditorState, TextSelection, type Command } from 'prosemirror-state';
@@ -16,6 +16,11 @@ export function safeHref(href: unknown): string | undefined {
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h.replace(/[\u0000-\u0020]/g, ''))?.[1]?.toLowerCase();
   return h && (!scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme)) ? h : undefined;
 }
+
+/** The pictures' references are the host's (`attachment:…`); any other address is shown as missing, never fetched. */
+export const isAttachment = (src: unknown): src is string => typeof src === 'string' && src.startsWith('attachment:');
+/** A picture's width in pixels, or null for its own size. */
+const widthOf = (w: unknown) => (Number(w) >= 1 ? Math.min(Math.round(Number(w)), 10000) : null);
 
 /** Each paragraph finds its own direction from its text. */
 const auto = { dir: 'auto' };
@@ -41,6 +46,15 @@ export const schema = new Schema({
     },
     item: { content: 'paragraph block*', defining: true, parseDOM: [{ tag: 'li' }], toDOM: () => ['li', auto, 0] },
     rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
+    image: {
+      group: 'inline', inline: true, draggable: true,
+      attrs: { src: { validate: 'string' }, alt: { default: '', validate: 'string' }, width: { default: null, validate: 'number|null' } },
+      parseDOM: [{ tag: 'img[data-attachment]', getAttrs: el => {
+        const src = el.getAttribute('data-attachment');
+        return isAttachment(src) ? { src, alt: el.getAttribute('alt') ?? '', width: widthOf(el.getAttribute('width')) } : false;
+      } }],
+      toDOM: n => ['img', { 'data-attachment': n.attrs.src, alt: n.attrs.alt, ...(n.attrs.width ? { width: n.attrs.width } : {}) }],
+    },
     text: { group: 'inline' },
     break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'], leafText: () => '\n' },
   },
@@ -231,6 +245,46 @@ export const wrapEdit = (name: WrapName, on: boolean): Edit => {
   };
 };
 
+export interface Picture { src: string; alt?: string; width?: number | null }
+/** Put pictures in place of the selection: in the text, or in a paragraph of their own after a code block. */
+export const imageEdit = (pictures: Picture[]): Edit => {
+  for (const p of pictures) if (!isAttachment(p.src)) throw new Error('A picture needs the reference of an attachment.');
+  const nodes = pictures.map(p => N.image!.create({ src: p.src, alt: p.alt ?? '', width: widthOf(p.width) }));
+  return w => {
+    if (!nodes.length) return;
+    w.run((s, d) => {
+      const tr = s.tr;
+      if (!s.selection.empty) tr.deleteSelection();
+      const $p = tr.selection.$from;
+      if ($p.parent.inlineContent && $p.parent.canReplaceWith($p.index(), $p.index(), N.image!)) tr.insert($p.pos, Fragment.from(nodes));
+      else tr.insert($p.after(), N.paragraph!.create(null, nodes));
+      d!(tr);
+      return true;
+    });
+  };
+};
+
+// ---- Places: an Item's JSON Pointer is the way to a node through the lists of children ----
+
+export function pointerAt(doc: PMNode, pos: number): string {
+  const $p = doc.resolve(pos);
+  let out = '';
+  for (let k = 0; k <= $p.depth; k++) out += `/content/${$p.index(k)}`;
+  return out;
+}
+/** Where the node at a pointer starts, or undefined if there is none. */
+export function positionOf(doc: PMNode, pointer: string): number | undefined {
+  if (!/^(\/content\/\d+)+$/.test(pointer)) return undefined;
+  let node = doc, pos = -1;
+  for (const i of pointer.slice(9).split('/content/').map(Number)) {
+    if (i >= node.childCount) return undefined;
+    pos++;
+    for (let k = 0; k < i; k++) pos += node.child(k).nodeSize;
+    node = node.child(i);
+  }
+  return pos;
+}
+
 // ---- What the Outliner and Properties see ----
 
 /** The text of a block's JSON. */
@@ -251,15 +305,40 @@ export function headings(data: Json | undefined): Heading[] {
   });
 }
 
-/** Headings as a tree: each one holds the deeper ones after it. */
+interface Image { item: string; name: string; file: string }
+/** The pictures in one block, or in all of them. */
+export function images(data: Json | undefined, block?: number): Image[] {
+  const out: Image[] = [];
+  const walk = (n: Json | undefined, item: string) => {
+    const x = n as { type?: string; attrs?: { src?: unknown; alt?: unknown }; content?: Json[] } | null | undefined;
+    if (typeof x !== 'object' || !x) return;
+    if (x.type === 'image') {
+      const file = isAttachment(x.attrs?.src) ? x.attrs.src.slice('attachment:'.length) : '';
+      // Without the fingerprint the host gives it.
+      const own = file.slice(file.lastIndexOf('/') + 1).replace(/-[0-9a-f]{12}(?=\.\w+$)/, '');
+      out.push({ item, file, name: (typeof x.attrs?.alt === 'string' && x.attrs.alt.trim()) || own || 'Image' });
+    } else if (Array.isArray(x.content)) x.content.forEach((c, i) => walk(c, `${item}/content/${i}`));
+  };
+  if (block === undefined) walk(data, '');
+  else walk((data as { content?: Json[] }).content?.[block], `/content/${block}`);
+  return out;
+}
+
+/** Headings as a tree: each one holds the deeper ones after it, and the pictures in its section. */
 export function outline(data: Json): OutlineItem[] {
   const top: OutlineItem[] = [];
   const open: { level: number; item: OutlineItem }[] = [];
-  for (const h of headings(data)) {
-    const item: OutlineItem = { id: h.item, name: h.text, type: `heading ${h.level}`, children: [] };
-    while (open.length && open.at(-1)!.level >= h.level) open.pop();
-    (open.at(-1)?.item.children ?? top).push(item);
-    open.push({ level: h.level, item });
+  const blocks = (data as { content?: Json[] } | null)?.content;
+  const heads = new Map(headings(data).map(h => [h.item, h]));
+  for (let i = 0; Array.isArray(blocks) && i < blocks.length; i++) {
+    const h = heads.get(`/content/${i}`);
+    if (h) {
+      const item: OutlineItem = { id: h.item, name: h.text, type: `heading ${h.level}`, children: [] };
+      while (open.length && open.at(-1)!.level >= h.level) open.pop();
+      (open.at(-1)?.item.children ?? top).push(item);
+      open.push({ level: h.level, item });
+    }
+    for (const p of images(data, i)) (open.at(-1)?.item.children ?? top).push({ id: p.item, name: p.name, type: 'image' });
   }
   return top;
 }
@@ -278,8 +357,15 @@ export function count(data: Json | undefined): { words: number; characters: numb
 export function describe(data: Json, item?: string): PropertyPanel[] {
   if (item === undefined) {
     const c = count(data);
-    return [{ title: 'Text', fields: [{ label: 'Words', value: c.words }, { label: 'Characters', value: c.characters }, { label: 'Headings', value: headings(data).length }] }];
+    return [{ title: 'Text', fields: [{ label: 'Words', value: c.words }, { label: 'Characters', value: c.characters }, { label: 'Headings', value: headings(data).length }, { label: 'Images', value: images(data).length }] }];
   }
+  const p = images(data).find(x => x.item === item);
+  if (p)
+    return [{ title: 'Image', fields: [
+      { path: `${item}/attrs/alt`, label: 'Description', type: 'text' },
+      { path: `${item}/attrs/width`, label: 'Width', type: 'number', min: 16, max: 10000, step: 1, unit: 'px' },
+      { label: 'File', value: p.file || 'none' },
+    ] }];
   const h = headings(data).find(x => x.item === item);
   if (!h) return [];
   return [{ title: 'Heading', fields: [{ label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1 }] }];
