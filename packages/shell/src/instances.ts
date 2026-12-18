@@ -8,6 +8,7 @@
 import type { AreaShape, EditorContext, EditorInstance, RegionId } from '@chimerikal/plugin-api';
 import type { EditorInfo } from '@chimerikal/core';
 import type { EditorRef } from '@chimerikal/layout-core';
+import type { FindBar } from './findbar';
 
 /** An Area's shape (plugin-api `AreaShape`): one rule for every editor, so they switch layouts together. */
 export function areaShape(w: number, h: number): AreaShape {
@@ -37,6 +38,8 @@ export interface Inst {
   type: string;
   status: InstStatus;
   impl?: EditorInstance;
+  /** For an editor that can be searched. */
+  find?: FindBar;
   error?: unknown;
   regions: Partial<Record<RegionId, HTMLElement>> & { main: HTMLElement };
   /** The last state read from the editor, or the saved state it started from. */
@@ -55,6 +58,7 @@ export class Instances {
     private onChange: (key: string) => void,
     /** The window the editors are drawn in: its frames and resize events drive them. */
     private view: Window = window,
+    private makeFind?: (inst: Inst, guard: (f: () => void) => void) => FindBar,
   ) {}
 
   get(key: string | undefined) {
@@ -149,6 +153,13 @@ export class Instances {
     try {
       inst.impl = type.create(this.makeContext(ref.key, ref.type), (ref.state ?? undefined) as never);
       inst.impl.mount(regions);
+      if (inst.impl.find) inst.find = this.makeFind?.(inst, f => {
+        try {
+          f();
+        } catch (e) {
+          this.fail(inst, e);
+        }
+      });
     } catch (e) {
       this.fail(inst, e);
       return inst;
@@ -181,6 +192,7 @@ export class Instances {
 
   private dispose(inst: Inst, forget = true) {
     inst.stop();
+    inst.find?.dispose();
     if (inst.status === 'ok') {
       try {
         inst.impl?.dispose();
@@ -203,6 +215,8 @@ export class Instances {
       } catch {}
     }
     inst.stop();
+    inst.find?.dispose();
+    inst.find = undefined;
     inst.status = 'failed';
     inst.error = e;
     for (const [id, el] of Object.entries(inst.regions)) if (id !== 'main') el.replaceChildren();

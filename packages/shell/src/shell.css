@@ -292,6 +292,33 @@
 .ck-search-empty { padding: 8px 9px 3px; color: var(--text-dim); }
 .ck-search-empty:empty { display: none; }
 
+/* ---------- Find and Replace (findbar.ts) ---------- */
+.ck-find { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; background: var(--region-bg); border-bottom: 1px solid var(--line); }
+.ck-find[hidden], .ck-find-row[hidden] { display: none; }
+.ck-find-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.ck-find-row:nth-child(2) { padding-left: 25px; }
+.ck-find-row > :last-child:not(.ck-find-tools) { margin-left: auto; }
+.ck-find-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.ck-find-tools .ck-btn { white-space: nowrap; }
+.ck-find-text {
+  flex: 1 1 90px; min-width: 40px; max-width: 320px; height: 22px; padding: 0 7px; border: 1px solid var(--field-border); border-radius: 4px;
+  background: var(--field-bg); color: var(--text); font: inherit; outline: none; user-select: text;
+}
+.ck-find-text:focus { border-color: var(--accent); }
+.ck-find.none .ck-find-row:first-child .ck-find-text { border-color: var(--warn); }
+.ck-find .hbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text) !important; }
+.ck-find-count { min-width: 64px; padding: 0 5px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ck-find.none .ck-find-count { color: var(--warn); }
+.ck-find-slot { flex: none; container-type: inline-size; }
+/* A narrow Area: the buttons go below their field. */
+@container (max-width: 330px) {
+  .ck-find-row { flex-wrap: wrap; }
+  .ck-find-row:nth-child(2) { padding-left: 0; }
+  .ck-find-text { max-width: none; }
+  .ck-find-tools { order: 1; flex: 1 0 100%; flex-wrap: wrap; }
+  .ck-find-count { min-width: 0; flex: 1; }
+}
+
 /* A key in the Keymap (Preferences): click, then press the new chord. */
 .ck-fkeys {
   min-width: 96px; height: 20px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--field-border) !important;

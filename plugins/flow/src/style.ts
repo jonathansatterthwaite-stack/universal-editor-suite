@@ -25,6 +25,8 @@ const CSS = `
 .fl-img.ProseMirror-selectednode .fl-img-size { display: block; }
 .fl-img-none { display: none; min-width: 120px; padding: 14px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); font-size: 12px; line-height: 1.4; text-align: center; }
 .fl-img.missing img, .fl-img.missing .fl-img-size { display: none; } .fl-img.missing .fl-img-none { display: block; }
+.fl-found { background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
+.fl-found-now { background: var(--warn); color: var(--area-bg); }
 .fl-drop { pointer-events: none; }
 .fl-doc .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-doc img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }

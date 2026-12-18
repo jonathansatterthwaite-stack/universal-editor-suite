@@ -100,7 +100,7 @@ What falls out of this, with no extra subsystems:
 │                          … and the Data Visualizer (built)                                  │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Core (packages/core): Documents and Selection · Commands · one Undo history · Keymap       │
-│        built: themes · planned: clipboard · search in Documents                            │
+│        built: themes · Find · planned: clipboard · search in every Document                │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  File: a Project folder of Document files · the session · planned: import/export (MD, PDF)  │
@@ -198,7 +198,7 @@ them as ordering, not promises.
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
 - **Import/export:** Markdown, HTML, plain text. PDF via print.
-- Find/replace, spellcheck, word count.
+- Find/replace (*built*, 2026-12-18, for every editor of text: PLAN.md §7.9), spellcheck, word count.
 - Unsigned installers (Tauri bundler) for Windows, macOS and Linux on GitHub Releases, with an
   in-app "new version available" notice.
 - *Exit:* write a 50-page report with images and tables, export it to PDF, and
@@ -327,6 +327,6 @@ universal-editor-suite/
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
 5. ~~The Flow editor's text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
-   Next for it: grids in the text (after step 6), find/replace, import and export.
+   Next for it: grids in the text (after step 6), import and export. ~~Find/replace.~~ Done (2026-12-18).
 6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

@@ -2,7 +2,7 @@
   "id": "demo.editors",
   "name": "Demo Editors",
   "version": "0.1.0",
-  "apiVersion": "^0.10.6",
+  "apiVersion": "^0.10.8",
   "description": "Small editors that show what the framework does: Shapes, a text editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {

@@ -2,7 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import file from '../../example-documents/project/Field guide.flow.json';
 import type { Json } from '@chimerikal/plugin-api';
-import { changedBlocks, count, describe as panels, edited, emptyFlow, hasMark, headings, imageEdit, images, markEdit, outline, parse, pointerAt, positionOf, safeHref, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
+import { findMatches } from '../../../packages/core/src/find';
+import { changedBlocks, count, describe as panels, edited, emptyFlow, hasMark, headings, imageEdit, images, markEdit, outline, parse, pointerAt, positionOf, safeHref, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
 
 const guide = file.data as unknown as Json;
 const p = (text: string, ...marks: string[]): Json => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', ...(marks.length ? { marks: marks.map(type => ({ type })) } : {}), text }] } : {}) });
@@ -66,6 +67,49 @@ describe('pictures', () => {
     doc.descendants((_n, pos) => void (seen++, expect(positionOf(doc, pointerAt(doc, pos))).toBe(pos)));
     expect(seen).toBeGreaterThan(40);
     for (const bad of ['', '/content', '/content/99', '/content/1/content/99', '/content/x', '/vars/1']) expect(positionOf(doc, bad)).toBeUndefined();
+  });
+});
+
+describe('Find and Replace', () => {
+  /** What the Find bar hands the editor, and the editor `flow.replace`. */
+  const ranges = (d: Json, text: string) => {
+    const runs = textRuns(parse(d));
+    return findMatches(runs.map(r => r.text), { text, matchCase: true }).map(m => [runs[m.text]!.start + m.from, runs[m.text]!.start + m.to] as [number, number]);
+  };
+  const t = (text: string, ...marks: string[]): Json => ({ type: 'text', ...(marks.length ? { marks: marks.map(type => ({ type })) } : {}), text });
+  const para = (...content: Json[]): Json => ({ type: 'paragraph', ...(content.length ? { content } : {}) });
+
+  it('keeps the formats of what it replaces', () => {
+    const d = flow(para(t('a '), t('moon', 'bold'), t(' and mo'), t('on', 'italic')));
+    expect(go(d, 0, 0, textEdit(ranges(d, 'moon'), 'star'))).toEqual(flow(para(t('a '), t('star', 'bold'), t(' and star'))));
+  });
+  it('sees a picture and a line break as one character each, and neither is taken out', () => {
+    const image: Json = { type: 'image', attrs: { src: 'attachment:images/x.png', alt: '', width: null } };
+    const d = flow(para(t('ab'), image, t('ab'), { type: 'break' }, t('ab')));
+    expect(textRuns(parse(d))).toEqual([{ text: 'ab\ufffcab\nab', start: 1 }]);
+    expect(go(d, 0, 0, textEdit(ranges(d, 'ab'), 'x'))).toEqual(flow(para(t('x'), image, t('x'), { type: 'break' }, t('x'))));
+  });
+  it('a paragraph that loses all its text stays, in lists and tables of code too', () => {
+    const d = flow(para(t('gone')), { type: 'bullets', content: [{ type: 'item', content: [para(t('gone'))] }] }, { type: 'codeblock', content: [t('gone\ngone')] });
+    expect(go(d, 0, 0, textEdit(ranges(d, 'gone'), ''))).toEqual(flow(para(), { type: 'bullets', content: [{ type: 'item', content: [para()] }] }, { type: 'codeblock', content: [t('\n')] }));
+  });
+  it('refuses places that are not in one piece of text', () => {
+    const d = flow(para(t('one')), para(t('two')));
+    for (const bad of [[2, 8], [3, 2], [0, 1]] as [number, number][]) expect(() => go(d, 0, 0, textEdit([bad], 'x'))).toThrow(/no text/);
+    expect(() => go(d, 0, 0, textEdit([[2, 99]], 'x'))).toThrow();
+  });
+  it('does what replacing in each text would do, whatever the text', () => {
+    const word = fc.string({ unit: fc.constantFrom('a', 'b', ' '), minLength: 1, maxLength: 6 });
+    const piece = fc.record({ w: word, m: fc.constantFrom([], ['bold'], ['italic', 'bold']) }).map(x => t(x.w, ...x.m));
+    const block = fc.oneof(fc.array(piece, { maxLength: 4 }).map(x => para(...x)), fc.array(piece, { maxLength: 3 }).map(x => ({ type: 'quote', content: [para(...x)] }) as Json));
+    fc.assert(
+      fc.property(fc.array(block, { minLength: 1, maxLength: 5 }), fc.string({ unit: fc.constantFrom('a', 'b'), minLength: 1, maxLength: 2 }), fc.constantFrom('', 'a', 'abab', 'xyz'), (blocks, text, by) => {
+        const d = flow(...blocks), before = textRuns(parse(d)).map(r => r.text);
+        const after = go(d, 0, 0, textEdit(ranges(d, text), by));
+        expect(textRuns(parse(after)).map(r => r.text)).toEqual(before.map(x => x.replaceAll(text, by)));
+      }),
+      { numRuns: 300 },
+    );
   });
 });
 

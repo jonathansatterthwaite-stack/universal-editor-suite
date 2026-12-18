@@ -49,6 +49,7 @@ Built:
 - The **Flow** editor, for writing: headings, lists, quotes, code, formatting,
   links and images, with every change in the one Undo history. Its headings and
   images are in the Outliner. (Tables, import and export are still to come.)
+- **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.

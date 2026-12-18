@@ -5,8 +5,8 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { keymap } from 'prosemirror-keymap';
 import type { Node as PMNode } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
-import { EditorState, NodeSelection, Selection, TextSelection, type Command } from 'prosemirror-state';
-import { EditorView } from 'prosemirror-view';
+import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Command } from 'prosemirror-state';
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import type { Step } from 'prosemirror-transform';
 import { imageView, type ImageHost } from './image';
 import { schema } from './model';
@@ -35,7 +35,15 @@ const lineBreak: Command = (s, d) => {
   return true;
 };
 
+/** What Find marks. Typing moves the marks along until Find has looked again. */
+const found = new PluginKey<DecorationSet>('found');
+
 const plugins = [
+  new Plugin<DecorationSet>({
+    key: found,
+    state: { init: () => DecorationSet.empty, apply: (tr, marks) => (tr.getMeta(found) as DecorationSet | undefined) ?? marks.map(tr.mapping, tr.doc) },
+    props: { decorations: s => found.getState(s) },
+  }),
   inputRules({
     rules: [
       textblockTypeInputRule(/^(#{1,3})\s$/, N.heading!, m => ({ level: m[1]!.length })),
@@ -69,6 +77,8 @@ export interface FlowView {
   take(steps: readonly Step[]): void;
   /** Show another version of the Document, changing only what differs. */
   show(doc: PMNode, cause: string): void;
+  /** Mark what Find found, as ranges in the text. */
+  mark(ranges: readonly { from: number; to: number }[], active: number): void;
 }
 
 export function createView(el: HTMLElement, doc: PMNode, on: {
@@ -116,8 +126,8 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
     handleDOMEvents: {
       focus: () => (on.focus(), false),
       blur: () => (on.blur(), false),
-      // ProseMirror claims these four for itself, bound or not. They are the app's: let them through to its keys.
-      keydown: (_v, e) => (e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key),
+      // ProseMirror claims these for itself, bound or not. They are the app's: let them through to its keys.
+      keydown: (_v, e) => ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key)) || (e.key === 'Escape' && !e.isComposing),
       // The browser's own formatting and undo (its context menu, a phone's keyboard) would go around our Commands.
       beforeinput: (_v, e) => {
         const t = (e as InputEvent).inputType;
@@ -140,6 +150,11 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       const tr = view.state.tr.setMeta(HOST, true);
       for (const s of steps) tr.step(s);
       view.dispatch(tr);
+    },
+    mark(ranges, active) {
+      if (!ranges.length && found.getState(view.state) === DecorationSet.empty) return;
+      const marks = ranges.map((r, i) => Decoration.inline(r.from, r.to, { class: i === active ? 'fl-found fl-found-now' : 'fl-found' }));
+      view.dispatch(view.state.tr.setMeta(found, marks.length ? DecorationSet.create(view.state.doc, marks) : DecorationSet.empty));
     },
     show(to, cause) {
       const from = view.state.doc;

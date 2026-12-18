@@ -6,7 +6,7 @@
  * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
-import type { DocumentKind, EditorType, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorType, FindTarget, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
 import addShapeGif from './add-shape.gif';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
@@ -21,6 +21,10 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
 const CSS = `
 .ph-text { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding: 8px 12px;
   background: transparent; color: var(--text); font: 12.5px/19px var(--mono); user-select: text; }
+/* A text field cannot mark parts of its text: the same text lies behind it, unseen but for the marks. */
+.ph-found { color: transparent; overflow: hidden; pointer-events: none; user-select: none; overflow-wrap: break-word; }
+.ph-found mark { color: transparent; background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
+.ph-found mark.now { background: color-mix(in srgb, var(--warn) 70%, transparent); }
 .ph-chip { padding: 2px 7px; border-radius: 4px; background: var(--field-bg); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ph-hbtn { height: 20px; padding: 0 7px; border-radius: 4px; color: var(--text-dim) !important; white-space: nowrap; }
 .ph-hbtn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
@@ -80,12 +84,13 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
     let wrapOn = initial?.wrap ?? true;
     let hasHeader = false;
     const ta = h('textarea', { class: 'ph-text', spellcheck: false });
+    const found = h('div', { class: 'ph-text ph-found' });
     const count = h('span', { class: 'ph-chip' });
     const wrap = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Wrap', title: 'Wrap long lines' });
     const sync = () => {
       const lines = ta.value.split('\n').length;
       count.textContent = `${lines} ${lines === 1 ? 'line' : 'lines'} · ${ta.value.length} chars`;
-      ta.style.whiteSpace = wrapOn ? 'pre-wrap' : 'pre';
+      ta.style.whiteSpace = found.style.whiteSpace = wrapOn ? 'pre-wrap' : 'pre';
       wrap.classList.toggle('on', wrapOn);
       ta.hidden = count.hidden = wrap.hidden = !doc;
     };
@@ -99,6 +104,48 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
       if (doc) ctx.data.defer(doc, commit);
     });
     ta.addEventListener('blur', flush);
+    // ---- Find ----
+    const follow = () => {
+      found.style.width = `${ta.clientWidth}px`;
+      found.style.height = `${ta.clientHeight}px`;
+      found.scrollTop = ta.scrollTop;
+      found.scrollLeft = ta.scrollLeft;
+    };
+    ta.addEventListener('scroll', follow);
+    // Marks of the text before this key press would be in the wrong place. Find marks it again after the pause.
+    ta.addEventListener('input', () => found.replaceChildren());
+    const find: FindTarget = {
+      texts: () => (doc ? [ta.value] : []),
+      at: () => (doc ? { text: 0, from: ta.selectionStart, to: ta.selectionEnd } : undefined),
+      show(matches, active) {
+        const out: (Node | string)[] = [], t = ta.value;
+        let end = 0;
+        matches.forEach((m, i) => {
+          out.push(t.slice(end, m.from), h('mark', { class: i === active ? 'now' : '', textContent: t.slice(m.from, m.to) }));
+          end = m.to;
+        });
+        // A field shows an empty line after a last line break; a block does only if something is on it.
+        found.replaceChildren(...(matches.length ? [...out, `${t.slice(end)}\u200b`] : []));
+        follow();
+      },
+      select(m) {
+        ta.setSelectionRange(m.from, m.to);
+        find.show([m], 0);
+        const { offsetTop: y, offsetLeft: x, offsetHeight: hi, offsetWidth: wi } = found.querySelector('mark')!;
+        if (y < ta.scrollTop + 20 || y + hi > ta.scrollTop + ta.clientHeight - 20) ta.scrollTop = y - ta.clientHeight / 3;
+        if (x < ta.scrollLeft || x + wi > ta.scrollLeft + ta.clientWidth) ta.scrollLeft = x - ta.clientWidth / 3;
+      },
+      replace(matches, by) {
+        let t = '', end = 0;
+        for (const m of matches) {
+          t += ta.value.slice(end, m.from) + by;
+          end = m.to;
+        }
+        t += ta.value.slice(end);
+        ctx.data.change(doc!, matches.length > 1 ? `Replace ${matches.length} Matches` : 'Replace', () => ({ text: t }));
+      },
+      focus: () => ta.focus(),
+    };
     wrap.addEventListener('click', () => {
       wrapOn = !wrapOn;
       sync();
@@ -124,7 +171,7 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
     return {
       mount(r) {
         style();
-        r.main.append(ta);
+        r.main.append(found, ta);
         const picker = h('span', {});
         hasHeader = !!r.header;
         r.header?.append(picker, count, wrap);
@@ -144,6 +191,8 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
           offSelector();
         };
       },
+      find,
+      resize: follow,
       getState: () => ({ doc, wrap: wrapOn }),
       dispose: () => off(),
     };

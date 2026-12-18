@@ -1010,3 +1010,34 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | Attachments in the database vs data in the session | The session is one text file that is written every few seconds; pictures in it would be rewritten each time. |
 | A Document's images vs a tooltip's `media` | Tooltip media ships inside a Plugin; attachments are the user's. |
 | `image` vs a future grid in the text | Both are nodes in the text, but a grid is edited in place and holds data. They share only the place. |
+
+# Twenty-ninth review: Find and Replace (2026-12-18)
+
+## 109. One Find for every editor of text — Generalize (applied)
+**Found:** asked for in the Flow editor, but the Text Editor needs the same, and so will cells, slides and code. A bar in each would differ in keys, in what counts as a word and in what Enter does.
+
+**Applied:** the host has the bar, the matching, the count, the order and the keys. An editor says what its text is, marks and selects a match, and replaces (`EditorInstance.find`). The Text Editor was made to use it at the same time, which showed that nothing in it is about a Flow.
+
+## 110. What matches is one rule, apart from the bar — Generalize (applied)
+**Found:** looking through every Document of a Project would need the same rule with no editor open.
+
+**Applied:** `findMatches` is in core and takes plain strings.
+
+## 111. Find and Find and Replace — Merge (applied)
+**Found:** many apps have two windows for them.
+
+**Applied:** one bar whose second row opens and closes, and one Command (`find.open`) with `replace` as an argument.
+
+## 112. Find in Documents that are not shown (open)
+**Found:** the Data Visualizer, Outliner and Properties have no Find, and there is no way to look through the whole Project.
+
+**Proposed:** let a Document kind give its texts with the Item each is in. One results list could then look through every Document, and picking a result selects the Item, which every editor already follows.
+
+## Checked and kept (twenty-ninth review)
+
+| Pair | Why they stay |
+|---|---|
+| Find vs Command search | One finds text in a Document, the other a thing to do. Both are boxes to type in, but they share no results and no keys. |
+| `flow.replace` vs `flow.blocks` | Both change text. `flow.blocks` takes whole blocks, which for 900 matches would be most of the Document; `flow.replace` takes the places. |
+| `find.select` vs the Document's Selection | A Selection holds Items. A match is a few letters inside one. |
+| Find in the Data Visualizer's Step-through (linear search) | That one shows how an algorithm looks for a value. |

@@ -3,14 +3,14 @@
  * edits it here and stays inside this Plugin (docs/adr/0005). Every change is a Command with full arguments, so the
  * Undo History can name it and it can run again, with or without an editor open.
  */
-import type { DocumentKind, EditorContext, EditorType, PluginContext } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorContext, EditorType, FindMatch, FindTarget, PluginContext } from '@chimerikal/plugin-api';
 import type { Node as PMNode } from 'prosemirror-model';
-import { NodeSelection } from 'prosemirror-state';
+import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { Step } from 'prosemirror-transform';
 import { IMAGE_TYPES, measure } from './image';
 import {
   MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyFlow, hasMark, headings, imageEdit, images, isMark, markEdit, outline, parse,
-  pointerAt, positionOf, safeHref, schema, styleAt, styleEdit, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
+  pointerAt, positionOf, safeHref, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
 import { style } from './style';
 import { createView, type FlowView } from './view';
@@ -247,6 +247,37 @@ const flowEditor: EditorType<{ doc?: string }> = {
     /** Pictures that were not found, to look again when files arrive. */
     const retry = new Set<() => void>();
 
+    // ---- Find and Replace ----
+    let runs: { of: PMNode; list: ReturnType<typeof textRuns> } | undefined;
+    const textsNow = () => {
+      const d = flow?.view.state.doc;
+      if (!d) return [];
+      return (runs?.of === d ? runs : (runs = { of: d, list: textRuns(d) })).list;
+    };
+    const rangeOf = (m: FindMatch) => {
+      const { start } = textsNow()[m.text]!;
+      return { from: start + m.from, to: start + m.to };
+    };
+    const find: FindTarget = {
+      texts: () => textsNow().map(t => t.text),
+      at() {
+        if (!flow) return undefined;
+        const { from, to } = flow.view.state.selection, list = textsNow();
+        // The last run that starts before the selection, or the next one if it is in none.
+        let i = list.findIndex(t => t.start + t.text.length >= from);
+        if (i < 0) i = list.length - 1;
+        const t = list[i]!, at = Math.max(0, Math.min(from - t.start, t.text.length)), end = to - t.start;
+        return { text: i, from: at, to: from >= t.start && end >= at && end <= t.text.length ? end : at };
+      },
+      show: (matches, active) => flow?.mark(matches.map(rangeOf), active),
+      select(m) {
+        const { from, to } = rangeOf(m), { view } = flow!;
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)).scrollIntoView());
+      },
+      replace: (matches, by) => void ctx.commands.run('flow.replace', { doc, ranges: matches.map(rangeOf).map(r => [r.from, r.to]), text: by }),
+      focus: () => flow?.view.focus(),
+    };
+
     // ---- the Document ----
     const load = (cause = '') => {
       let next: PMNode | undefined;
@@ -357,6 +388,7 @@ const flowEditor: EditorType<{ doc?: string }> = {
         };
       },
       activate: front,
+      find,
       getState: () => ({ doc }),
       dispose: () => off(),
     };
@@ -440,6 +472,11 @@ export function activate(ctx: PluginContext) {
       const images = a.images ?? [];
       change(a as Range, images.length > 1 ? `Insert ${images.length} Images` : 'Insert Image', imageEdit(images));
     },
+  });
+  // Replace in the Find bar: the places, not what was looked for, so running it again does the same.
+  ctx.commands.register<{ doc: string; ranges: [number, number][]; text: string }>({
+    id: 'flow.replace',
+    run: a => change({ doc: a.doc, from: 0, to: 0 }, a.ranges.length > 1 ? `Replace ${a.ranges.length} Matches` : 'Replace', textEdit(a.ranges, a.text)),
   });
   // What typing does, once it pauses. It needs no editor and no places in the text, only blocks.
   ctx.commands.register<{ doc: string; at: number; remove: number; insert: Blocks; label?: string }>({

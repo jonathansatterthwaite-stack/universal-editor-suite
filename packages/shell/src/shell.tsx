@@ -25,6 +25,7 @@ import { createProperties, type HostField, type HostPanel } from './properties';
 import { createFiles, type HostFiles } from './files';
 import { Rich } from './rich';
 import { openPopup } from './windows';
+import { createFindBar, type FindBar, type FindMemory } from './findbar';
 import { installTooltips, setTooltip, type TipOptions } from './tooltip';
 import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
@@ -135,6 +136,12 @@ const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!ownUndo' },
   { key: 'Ctrl+Y', command: 'screen.redo', when: '!ownUndo' },
   { key: 'F3', command: 'app.search' },
+  { key: 'Mod+F', command: 'find.open' },
+  // Cmd+H hides the app on a Mac.
+  { key: isMacPlatform() ? 'Mod+Alt+F' : 'Mod+H', command: 'find.open', args: { replace: true } },
+  { key: 'Mod+G', command: 'find.next' },
+  { key: 'Mod+Shift+G', command: 'find.previous' },
+  { key: 'Escape', command: 'find.close' },
 ];
 
 /** The app's own settings, shown first in Preferences. */
@@ -256,6 +263,8 @@ interface Win {
   commit(label: string, op: (l: Layout) => Layout | LayoutError): boolean;
   minFor(a: Area): { w: number; h: number };
   targetArea(id?: string): string;
+  /** The Find bar of the Area that is searched now; none if no editor here has text to search. */
+  find(): FindBar | undefined;
   pickSplit(dir: SplitDir): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
   popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[]): void;
@@ -340,6 +349,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   let first!: Win;
   let activeWin!: Win;
   let winSeq = 0;
+  /** What Find last looked for, the same in every Area and window. */
+  const findMemory: FindMemory = { text: '', by: '' };
   const focusWindow = (w: Win) => (activeWin = w);
 
   const whenContext = (): WhenContext => {
@@ -617,6 +628,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return a.area && named(a) ? w.commit('Change Editor', l => switchEditor(l, a.area!, a.type)) : run('screen.area.editor', withWin(w, { area: w.targetArea(a.area), type: a.type }));
     },
   });
+  command<W & { replace?: boolean }>({ id: 'find.open', title: 'Find…', when: 'find.can', run: a => winOf(a)?.find()?.open({ replace: a?.replace }) });
+  command<W>({ id: 'find.next', title: 'Find Next', when: 'find.can', run: a => winOf(a)?.find()?.step(1) });
+  command<W>({ id: 'find.previous', title: 'Find Previous', when: 'find.can', run: a => winOf(a)?.find()?.step(-1) });
+  command<W>({ id: 'find.close', title: 'Close Find', when: 'find.open', run: a => winOf(a)?.find()?.close() });
   command({ id: 'screen.undo', title: 'Undo', when: 'undo.can', run: () => undo.undo() });
   command({ id: 'screen.redo', title: 'Redo', when: 'redo.can', run: () => undo.redo() });
   command({
@@ -770,6 +785,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     { menu: 'edit', command: 'screen.redo', order: 11, group: 'undo' },
     { menu: 'edit', command: 'screen.undo.history', order: 12, group: 'undo' },
     { menu: 'edit', command: 'screen.repeat', order: 20, group: 'repeat' },
+    { menu: 'edit', command: 'find.open', order: 24, group: 'find' },
+    { menu: 'edit', command: 'find.open', args: { replace: true }, label: 'Find and Replace…', order: 25, group: 'find' },
+    { menu: 'edit', command: 'find.next', order: 26, group: 'find' },
+    { menu: 'edit', command: 'find.previous', order: 27, group: 'find' },
     { menu: 'edit', command: 'app.search', order: 30, group: 'search' },
     { menu: 'edit', command: 'app.preferences', order: 90, group: 'prefs' },
     { menu: 'view', command: 'screen.area.maximize', order: 10, group: 'area' },
@@ -1376,6 +1395,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const id = isTextInput(el) ? el?.closest<HTMLElement>('[data-area]')?.dataset.area : undefined;
       return id && current.areas[id] ? id : undefined;
     };
+    /** Find in the Area being worked in, or if that has no text to search, in one that has. */
+    let findArea: () => string | undefined = () => undefined;
     const targetArea = (id?: string) => (id && current.areas[id] ? id : typingArea() ?? (hoverId && current.areas[hoverId] ? hoverId : activeId && current.areas[activeId] ? activeId : Object.keys(current.areas)[0]!));
     /** Run a layout Command for this window, naming it when there are several. */
     const wrun = (id: string, args: object) => run(id, withWin(win, args));
@@ -1487,7 +1508,19 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           setTitle: t => setTitles(ts => ({ ...ts, [key]: t })),
         },
       });
-      const instances = new Instances(editorSource, makeContext, () => setInstTick(t => t + 1), view);
+      const instances = new Instances(editorSource, makeContext, () => setInstTick(t => t + 1), view, (inst, guard) => {
+        const { key } = inst;
+        const shown = () => shownDoc.get(key);
+        const bar = createFindBar({ doc: view.document, target: inst.impl!.find!, memory: findMemory, guard, flush: () => (d => d && store.flush(d))(shown()) });
+        const offData = store.onChange(e => e.type === 'data' && e.doc === shown() && bar.changed());
+        const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
+        subs.add(bar.changed);
+        const { dispose } = bar;
+        bar.dispose = () => (offData(), subs.delete(bar.changed), dispose());
+        return bar;
+      });
+      const findOf = (id: string | undefined) => (id ? instances.get(current.areas[id]?.editor.key)?.find : undefined);
+      findArea = () => [typingArea(), hoverId, activeId, ...Object.keys(current.areas)].find(id => findOf(id));
       const refsOf = (l: Layout) => {
         const refs = Object.values(l.areas).map(a => a.editor);
         if (l.maximized) refs.push(...Object.values(l.maximized.saved.areas).map(a => a.editor).filter(r => !refs.some(x => x.key === r.key)));
@@ -1838,6 +1871,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           const a = current.areas[targetArea()];
           return {
             editor: a?.editor.type, 'area.maximized': !!current.maximized, inputFocused: isTextInput(view.document.activeElement), ownUndo: ownUndo(view.document.activeElement), gesture: gestureActive,
+            'find.can': !!findArea(), 'find.open': !!findOf(typingArea() ?? activeId)?.isOpen,
             'window.main': o.main, 'window.closable': !o.first,
           };
         },
@@ -1866,6 +1900,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         commit,
         minFor,
         targetArea,
+        find: () => findOf(findArea()),
         pickSplit,
         notify,
         popup,
@@ -1971,7 +2006,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const key = createMemo(() => area()?.editor.key);
         const inst = createMemo(() => (instTick(), instances.get(key())));
         const status = createMemo(() => (instTick(), instances.get(key())?.status));
-        let hslot!: HTMLDivElement, body!: HTMLDivElement, header!: HTMLDivElement;
+        let hslot!: HTMLDivElement, body!: HTMLDivElement, finder!: HTMLDivElement, header!: HTMLDivElement;
         // A header whose editor's buttons do not fit folds: » opens it over the Area on as many rows as it needs,
         // and the mouse wheel scrolls it sideways, as in Blender. The buttons are the editor's own, so they are
         // never moved or copied, only laid out again.
@@ -2024,6 +2059,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           i => {
             const r = i?.regions;
             hslot.replaceChildren(...(r?.header ? [r.header] : []));
+            finder.replaceChildren(...(i?.find ? [i.find.el] : []));
             body.replaceChildren(...[r?.toolbar, r?.main].filter((x): x is HTMLElement => !!x));
           },
         );
@@ -2089,6 +2125,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             <Show when={unfolded()}>
               <div class="ck-hspacer" />
             </Show>
+            <div class="ck-find-slot" ref={finder} />
             <div class="ck-area-body" ref={body} />
             <div class="ck-toasts">
               <For each={toasts().filter(t => t.area === p.id)}>

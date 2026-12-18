@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.7';
+export const API_VERSION = '0.10.8';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -50,6 +50,38 @@ export interface EditorInstance<S = unknown> {
   /** Serializable state, saved with the Area. */
   getState(): S;
   dispose(): void;
+  /** For an editor of text: Find and Replace (Ctrl+F, Ctrl+H) work in it. Read once, after `mount`. Since 0.10.8. */
+  find?: FindTarget;
+}
+
+/** Where a match is: from where to where in one of the editor's texts (`FindTarget.texts`), in UTF-16 units. */
+export interface FindMatch {
+  text: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * What an editor does for Find and Replace. The host draws the bar, decides what matches, counts and goes round. It
+ * calls `data.flush` first, so the text on screen is the Document's, and looks again when the Document changes.
+ * Since 0.10.8.
+ */
+export interface FindTarget {
+  /**
+   * The text to look in, in reading order. A match never goes from one into the next, so give each paragraph or cell
+   * its own. Anything that is not text, such as a picture, counts as one `\ufffc`.
+   */
+  texts(): string[];
+  /** What is selected, or where the caret is (`from` equals `to`). Undefined for nowhere. */
+  at(): FindMatch | undefined;
+  /** Mark these and no others; `active` is the index of the current one, or -1. An empty list when Find closes. */
+  show(matches: readonly FindMatch[], active: number): void;
+  /** Select a match and bring it into view, without taking the focus. */
+  select(match: FindMatch): void;
+  /** Replace these (in order) by the same text, as one Undo step. Left out: the text can only be searched. */
+  replace?(matches: readonly FindMatch[], by: string): void;
+  /** Give the text the focus back, with its selection as it is. */
+  focus(): void;
 }
 
 export interface CommandSpec<A = any> {

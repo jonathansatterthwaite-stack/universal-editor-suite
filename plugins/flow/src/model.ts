@@ -245,6 +245,37 @@ export const wrapEdit = (name: WrapName, on: boolean): Edit => {
   };
 };
 
+/**
+ * Other text in place of each range: what Replace does. Each keeps the formats of the text it replaces, and no range
+ * takes a paragraph's end with it, so one that loses all its text stays as an empty one.
+ */
+export const textEdit = (ranges: readonly (readonly [number, number])[], text: string): Edit => w => {
+  w.run((s, d) => {
+    const tr = s.tr;
+    // From the end, so the places still to do are where they were.
+    for (const [from, to] of [...ranges].sort((a, b) => b[0] - a[0])) {
+      const $from = s.doc.resolve(from), $to = s.doc.resolve(to);
+      if (!$from.sameParent($to) || !$from.parent.isTextblock || from > to) throw new Error(`There is no text from ${from} to ${to}.`);
+      if (text) tr.insertText(text, from, to);
+      else tr.delete(from, to);
+    }
+    if (tr.docChanged) d!(tr);
+    return true;
+  });
+};
+
+/** Each run of text as Find sees it: a paragraph, a heading, a code block. A place in it is `start` and that many more. */
+export function textRuns(doc: PMNode): { text: string; start: number }[] {
+  const out: { text: string; start: number }[] = [];
+  doc.descendants((n, pos) => {
+    if (!n.isTextblock) return true;
+    // One character for anything that is not text, so places in the string and in the document agree.
+    out.push({ text: n.textBetween(0, n.content.size, '', l => (l.type.name === 'break' ? '\n' : '\ufffc')), start: pos + 1 });
+    return false;
+  });
+  return out;
+}
+
 export interface Picture { src: string; alt?: string; width?: number | null }
 /** Put pictures in place of the selection: in the text, or in a paragraph of their own after a code block. */
 export const imageEdit = (pictures: Picture[]): Edit => {

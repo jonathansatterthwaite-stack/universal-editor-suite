@@ -182,6 +182,10 @@ _Avoid_: Hotkey, keybinding, accelerator
 The full set of Shortcuts, together with the Context in which each one applies. The app and Plugins set Shortcuts; the user changes, turns off or adds them in Preferences › Keymap, and those changes are kept on top, so each can be reset on its own.
 _Avoid_: Bindings, key config
 
+**Find**:
+The bar at the top of an Area that looks for text in what its Editor shows, marks every match and can replace them. Opened with Ctrl+F, or Ctrl+H with Replace.
+_Avoid_: Search (that is Command search), filter
+
 **Command search**:
 A box that finds and runs anything the menus offer, by its name, its menu or its Command's id, as Blender's F3 Menu Search does. It lists every item of every Top bar menu, and the items Plugins put in the `search` menu, which has no button; what cannot run now is shown dim. Opened with F3 or Edit › Command Search….
 _Avoid_: Command palette, operator search, quick open

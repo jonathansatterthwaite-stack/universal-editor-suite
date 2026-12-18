@@ -7,3 +7,4 @@ export * from './patch';
 export * from './semver';
 export * from './settings';
 export * from './plugins';
+export * from './find';

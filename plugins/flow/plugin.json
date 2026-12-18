@@ -2,7 +2,7 @@
   "id": "core.flow",
   "name": "Flow",
   "version": "0.1.0",
-  "apiVersion": "^0.10.7",
+  "apiVersion": "^0.10.8",
   "description": "The word processor: flowing text with headings, lists, quotes, code, links and images.",
   "main": "src/index.ts",
   "contributes": {
@@ -16,6 +16,7 @@
       { "id": "flow.wrap", "title": "Flow: List or Quote" },
       { "id": "flow.link", "title": "Flow: Link…", "when": "open.flow" },
       { "id": "flow.image", "title": "Flow: Image…", "when": "open.flow" },
+      { "id": "flow.replace", "title": "Flow: Replace Text" },
       { "id": "flow.blocks", "title": "Flow: Replace Blocks" }
     ],
     "keymap": [
