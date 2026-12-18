@@ -1,0 +1,21 @@
+{
+  "name": "@chimerikal/flow",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@chimerikal/plugin-api": "*",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.13.0",
+    "prosemirror-view": "^1.44.4"
+  }
+}

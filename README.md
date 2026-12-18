@@ -46,11 +46,14 @@ Built:
 - **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,
   delete, import and export them. The app reopens exactly as you left it, and
   you can save your own Default Workspaces or Load Factory Settings.
+- The **Flow** editor, for writing: headings, lists, quotes, code, formatting
+  and links, with every change in the one Undo history. Its headings are in the
+  Outliner. (Images, tables, import and export are still to come.)
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
 
-Not built yet: the Flow (rich text), Grid and Page editors, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+Not built yet: images and tables in a Flow, the Grid and Page editors, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
 
 ## Run it
 

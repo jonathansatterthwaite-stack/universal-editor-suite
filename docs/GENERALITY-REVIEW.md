@@ -909,7 +909,7 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 
 **Proposed:** `DataStore` takes a change and its inverse beside today's whole-Document edit, and does not know what is in them. The one Undo history stays. Text, grids and pixels each bring their own kind of change.
 
-## 99. One Undo step per pause in typing — Merge (open)
+## 99. One Undo step per pause in typing — Merge (applied in the twenty-seventh review)
 **Found:** the Text editor waits 700 ms and commits on blur; the spike had to copy that. Every editor with text will need it.
 
 **Proposed:** one helper in plugin-api, used by both, added together with the second real user.
@@ -947,3 +947,30 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | Patches vs JSON Patch (RFC 6902) | Its operations do not say what they removed, so they cannot be undone by themselves, cannot edit inside a text, and lose the order of keys. |
 | `change` vs `set` | `change` takes any edit and has to compare everything; `set` knows where the value is. Both make the same kind of step. |
 | Data steps vs layout steps | A Layout is small and already shares its parts between versions, so the two values are the cheapest thing to keep. |
+
+# Twenty-seventh review: the Flow editor's text (2026-12-18)
+
+## 99 (again). An edit that is still going on — Merge (applied)
+**Found:** the proposal was a helper in plugin-api that keeps a timer. But a timer in each editor has a hole: Ctrl+S or an Undo within the pause used the Document without the last words.
+
+**Applied:** the host keeps it (`data.defer`, `data.flush`), and the store finishes every edit in progress before any change, Undo, save or switch of Project. The Text Editor lost its own timer, and the hole is closed there too. It says nothing about text: a drag or a pressure stroke can use it.
+
+## 102. Which undo a key press means — Generalize (applied)
+**Found:** the Undo keys were off in every text field, so in the Flow editor Ctrl+Z would have been the browser's.
+
+**Applied:** they go by whether the field undoes its own typing (`ownUndo`). An editor says its text is a Document's with `data-undo="app"`; no Plugin binds Ctrl+Z again.
+
+## 103. Keys go to the Area being written in — Generalize (applied)
+**Found:** Shortcuts go to the Area under the mouse, as in Blender. While writing, with the mouse resting elsewhere, Ctrl+B would have done nothing, and Ctrl+Space would have maximized another Area.
+
+**Applied:** the Area with the focused text field comes first, for every Editor type and Shortcut.
+
+## Checked and kept (twenty-seventh review)
+
+| Pair | Why they stay |
+|---|---|
+| `flow.mark`, `flow.style`, `flow.wrap` | One Command each for what letters look like, what a paragraph is and what it is in, with the name as an argument, instead of one Command per button. Merged into one they would need an argument that decides what the others mean. |
+| `flow.blocks` vs `data.set` | Typing replaces a few blocks of a list; `data.set` sets one value at a path and cannot insert or remove. |
+| A Flow's headings vs Data Collections in the Outliner | Both are Items through the kind's `items`; the Outliner knows neither. |
+| The link box vs Fields in Properties | It is about the selected letters, which are not an Item, and it opens where they are. |
+| Text Editor vs Flow editor | One edits plain text as it is, the other a structured Document (as in the twenty-fifth review). |

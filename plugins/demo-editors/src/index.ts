@@ -90,18 +90,15 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
       ta.hidden = count.hidden = wrap.hidden = !doc;
     };
     // Typing is one Undo step per pause, not per key: the text goes to the Document once the user stops.
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const commit = () => {
-      clearTimeout(timer);
-      timer = undefined;
       if (doc && ctx.data.info(doc) && ta.value !== textOf(ctx.data.get(doc))) ctx.data.change(doc, 'Type Text', () => ({ text: ta.value }));
     };
+    const flush = () => doc && ctx.data.flush(doc);
     ta.addEventListener('input', () => {
       sync();
-      clearTimeout(timer);
-      timer = setTimeout(commit, 700);
+      if (doc) ctx.data.defer(doc, commit);
     });
-    ta.addEventListener('blur', commit);
+    ta.addEventListener('blur', flush);
     wrap.addEventListener('click', () => {
       wrapOn = !wrapOn;
       sync();
@@ -118,7 +115,7 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
       sync();
     };
     const show = (d: string | undefined) => {
-      if (d !== doc) commit();
+      if (d !== doc) flush();
       doc = d;
       ctx.data.show(doc);
       load();
@@ -139,10 +136,10 @@ export const textEditor: EditorType<{ doc?: string; wrap?: boolean; text?: strin
           if (e.type === 'documents') {
             if (doc && !ctx.data.info(doc)) show(docs()[0]?.id);
             else if (doc && !hasHeader) ctx.area.setTitle(ctx.data.info(doc)?.name ?? '');
-          } else if (e.type === 'data' && e.doc === doc && timer === undefined) load();
+          } else if (e.type === 'data' && e.doc === doc) load();
         });
         off = () => {
-          commit();
+          flush();
           offData();
           offSelector();
         };

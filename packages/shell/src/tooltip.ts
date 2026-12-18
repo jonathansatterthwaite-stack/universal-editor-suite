@@ -30,7 +30,7 @@ export interface TipOptions {
   commandIds(): boolean;
   reducedMotion(): boolean;
   /** The Command's shortcut as it is shown in menus, if it has one. */
-  shortcut(command: string): string | undefined;
+  shortcut(command: string, args?: unknown): string | undefined;
 }
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -72,7 +72,7 @@ export function renderTip(box: HTMLElement, tip: Tooltip, o: Pick<TipOptions, 'c
     return e;
   };
   const stops: (() => void)[] = [];
-  const keys = tip.shortcut ?? (tip.command ? o.shortcut(tip.command) : undefined);
+  const keys = tip.shortcut ?? (tip.command ? o.shortcut(tip.command, tip.args) : undefined);
   if (tip.title || keys) {
     const head = el('div', 'ck-tip-head');
     if (tip.title) head.append(el('span', 'ck-tip-title', tip.title));

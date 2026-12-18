@@ -1,0 +1,286 @@
+/**
+ * What a Flow Document holds and how it can change, without an editor: `{ content: [block, …] }`, where the blocks are
+ * ProseMirror's JSON for this schema (docs/format.md §3). The names here are the ones in the files.
+ */
+import type { Json, OutlineItem, PropertyPanel } from '@chimerikal/plugin-api';
+import { Schema, type Attrs, type Node as PMNode } from 'prosemirror-model';
+import { lift, setBlockType, wrapIn } from 'prosemirror-commands';
+import { liftListItem, wrapInList } from 'prosemirror-schema-list';
+import { EditorState, TextSelection, type Command } from 'prosemirror-state';
+import { liftTarget, type Step } from 'prosemirror-transform';
+
+/** An address a link may have: the web, mail, telephone, or a place relative to the Document. Never code. */
+export function safeHref(href: unknown): string | undefined {
+  // Browsers skip control characters and spaces inside a scheme, so look at it without them.
+  const h = typeof href === 'string' ? href.trim() : '';
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h.replace(/[\u0000-\u0020]/g, ''))?.[1]?.toLowerCase();
+  return h && (!scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme)) ? h : undefined;
+}
+
+/** Each paragraph finds its own direction from its text. */
+const auto = { dir: 'auto' };
+const levels = [1, 2, 3, 4, 5, 6];
+const simple = (tag: string, ...others: string[]) => ({ parseDOM: [tag, ...others].map(t => ({ tag: t })), toDOM: () => [tag, 0] as const });
+
+export const schema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { group: 'block', content: 'inline*', parseDOM: [{ tag: 'p' }], toDOM: () => ['p', auto, 0] },
+    heading: {
+      group: 'block', content: 'inline*', defining: true, attrs: { level: { default: 1, validate: 'number' } },
+      parseDOM: levels.map(level => ({ tag: `h${level}`, attrs: { level } })),
+      toDOM: n => [`h${levels.includes(n.attrs.level) ? n.attrs.level : 6}`, auto, 0],
+    },
+    codeblock: { group: 'block', content: 'text*', marks: '', code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
+    quote: { group: 'block', content: 'block+', defining: true, ...simple('blockquote') },
+    bullets: { group: 'block', content: 'item+', ...simple('ul') },
+    numbers: {
+      group: 'block', content: 'item+', attrs: { start: { default: 1, validate: 'number' } },
+      parseDOM: [{ tag: 'ol', getAttrs: el => ({ start: (el as HTMLOListElement).start || 1 }) }],
+      toDOM: n => ['ol', n.attrs.start === 1 ? {} : { start: n.attrs.start }, 0],
+    },
+    item: { content: 'paragraph block*', defining: true, parseDOM: [{ tag: 'li' }], toDOM: () => ['li', auto, 0] },
+    rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
+    text: { group: 'inline' },
+    break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'], leafText: () => '\n' },
+  },
+  marks: {
+    link: {
+      inclusive: false, attrs: { href: { validate: 'string' } },
+      parseDOM: [{ tag: 'a[href]', getAttrs: el => { const href = safeHref((el as HTMLElement).getAttribute('href')); return href ? { href } : false; } }],
+      toDOM: m => { const href = safeHref(m.attrs.href); return ['a', href ? { href, title: href, rel: 'noopener noreferrer' } : {}, 0]; },
+    },
+    bold: { ...simple('strong', 'b'), parseDOM: [{ tag: 'strong' }, { tag: 'b' }, { style: 'font-weight=bold' }, { style: 'font-weight', getAttrs: v => /^[6-9]00$/.test(v as string) && null }] },
+    italic: { ...simple('em', 'i'), parseDOM: [{ tag: 'em' }, { tag: 'i' }, { style: 'font-style=italic' }] },
+    underline: { ...simple('u'), parseDOM: [{ tag: 'u' }, { style: 'text-decoration=underline' }, { style: 'text-decoration-line=underline' }] },
+    strike: { ...simple('s', 'strike', 'del'), parseDOM: [{ tag: 's' }, { tag: 'strike' }, { tag: 'del' }, { style: 'text-decoration=line-through' }, { style: 'text-decoration-line=line-through' }] },
+    code: { code: true, ...simple('code') },
+  },
+});
+const N = schema.nodes, M = schema.marks;
+
+export type MarkName = keyof typeof MARKS;
+export const MARKS = { bold: 'Bold', italic: 'Italic', underline: 'Underline', strike: 'Strikethrough', code: 'Code', link: 'Link' };
+/** What a paragraph can be. */
+export type StyleName = keyof typeof STYLES;
+export const STYLES = { paragraph: 'Paragraph', heading1: 'Heading 1', heading2: 'Heading 2', heading3: 'Heading 3', codeblock: 'Code block' };
+/** What paragraphs can be in. */
+export type WrapName = keyof typeof WRAPS;
+export const WRAPS = { bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote' };
+
+export type Blocks = Json[];
+export const emptyFlow = (): Json => ({ content: [{ type: 'paragraph' }] });
+
+/** A Document's data as a ProseMirror document. Throws, saying what is wrong, when it does not fit the schema. */
+export function parse(data: Json | undefined): PMNode {
+  const content = (data as { content?: unknown } | null | undefined)?.content;
+  if (!Array.isArray(content)) throw new Error('it has no list of blocks');
+  const doc = schema.nodeFromJSON({ type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] });
+  doc.check();
+  return doc;
+}
+
+/** The blocks that differ between two documents: take `remove` out at `at`, and put `insert` there. */
+export function changedBlocks(a: PMNode, b: PMNode): { at: number; remove: number; insert: Blocks } | undefined {
+  let s = 0, e = 0;
+  // Nodes are shared between versions, so most comparisons are of the same object.
+  while (s < a.childCount && s < b.childCount && a.child(s).eq(b.child(s))) s++;
+  while (e < a.childCount - s && e < b.childCount - s && a.child(a.childCount - 1 - e).eq(b.child(b.childCount - 1 - e))) e++;
+  if (s + e === a.childCount && s + e === b.childCount) return undefined;
+  return { at: s, remove: a.childCount - s - e, insert: b.content.content.slice(s, b.childCount - e).map(n => n.toJSON() as Json) };
+}
+
+// ---- What the Commands do ----
+
+/** Run ProseMirror commands one after another on a range; what they did comes out as steps an open editor can take too. */
+class Work {
+  steps: Step[] = [];
+  state: EditorState;
+  constructor(doc: PMNode, from: number, to: number) {
+    const inside = (p: number) => doc.resolve(Math.max(0, Math.min(doc.content.size, Math.trunc(p) || 0)));
+    this.state = EditorState.create({ doc, selection: TextSelection.between(inside(from), inside(to)) });
+  }
+  run(c: Command): boolean {
+    return c(this.state, tr => {
+      this.steps.push(...tr.steps);
+      this.state = this.state.apply(tr);
+    });
+  }
+}
+
+export type Edit = (w: Work) => void;
+
+/** The document after `edit` on the text between two positions (counted as ProseMirror does), and the steps there. */
+export function edited(doc: PMNode, from: number, to: number, edit: Edit): { doc: PMNode; steps: Step[] } {
+  const w = new Work(doc, from, to);
+  edit(w);
+  return { doc: w.state.doc, steps: w.steps };
+}
+
+export const isMark = (m: unknown): m is MarkName => typeof m === 'string' && Object.hasOwn(MARKS, m);
+
+export const markEdit = (mark: MarkName, on: boolean, href?: string): Edit => w => {
+  const type = M[mark]!;
+  let attrs: Attrs | undefined;
+  if (mark === 'link' && on) {
+    const safe = safeHref(href);
+    if (!safe) throw new Error('A link needs an address that starts with https://, http://, mailto: or tel:.');
+    attrs = { href: safe };
+  }
+  w.run((s, d) => {
+    const { from, to } = s.selection;
+    d!(on ? s.tr.addMark(from, to, type.create(attrs)) : s.tr.removeMark(from, to, type));
+    return true;
+  });
+};
+
+/** Whether all the text in a range has a mark. False where there is no text. */
+export function hasMark(doc: PMNode, from: number, to: number, mark: MarkName): boolean {
+  let text = false, all = true;
+  doc.nodesBetween(from, to, n => {
+    if (n.isText) {
+      text = true;
+      if (!M[mark]!.isInSet(n.marks)) all = false;
+    }
+  });
+  return text && all;
+}
+
+const typeOf = (style: StyleName) => {
+  const h = /^heading([1-3])$/.exec(style);
+  return h ? { type: N.heading!, attrs: { level: Number(h[1]) } } : { type: N[style]!, attrs: null };
+};
+export const styleEdit = (style: StyleName): Edit => {
+  if (!Object.hasOwn(STYLES, style)) throw new Error(`There is no style called “${style}”.`);
+  const { type, attrs } = typeOf(style);
+  return w => void w.run(setBlockType(type, attrs));
+};
+
+/** The style of the paragraph at a position, or undefined for one with no name here (a level 4 heading). */
+export function styleAt(doc: PMNode, pos: number): StyleName | undefined {
+  const n = doc.resolve(pos).parent;
+  const name = n.type === N.heading ? `heading${n.attrs.level}` : n.type.name;
+  return Object.hasOwn(STYLES, name) ? (name as StyleName) : undefined;
+}
+
+/** How deep the nearest list or quote of this kind around a position is, or undefined. */
+function depthOf(doc: PMNode, pos: number, ...names: string[]): number | undefined {
+  const $p = doc.resolve(pos);
+  for (let d = $p.depth; d > 0; d--) if (names.includes($p.node(d).type.name)) return d;
+  return undefined;
+}
+/** What the text at a position is in: the nearest list, and whether a quote is around it. */
+export function wrapsAt(doc: PMNode, pos: number): Set<WrapName> {
+  const out = new Set<WrapName>();
+  const list = depthOf(doc, pos, ...LISTS);
+  if (list !== undefined) out.add(doc.resolve(pos).node(list).type.name as WrapName);
+  if (depthOf(doc, pos, 'quote') !== undefined) out.add('quote');
+  return out;
+}
+
+/** Take each paragraph of the selection out of what it is in (`names`), however deep, with `out` on one at a time. */
+function takeOut(w: Work, names: string[], out: Command) {
+  let { from, to } = w.state.selection;
+  for (;;) {
+    let at: number | undefined;
+    w.state.doc.nodesBetween(from, to, (n, pos) => {
+      if (at === undefined && n.isTextblock && depthOf(w.state.doc, pos + 1, ...names) !== undefined) at = pos + 1;
+      return at === undefined;
+    });
+    if (at === undefined) return;
+    w.state = w.state.apply(w.state.tr.setSelection(TextSelection.create(w.state.doc, at)));
+    const done = w.steps.length;
+    if (!w.run(out)) return;
+    for (const s of w.steps.slice(done)) {
+      from = s.getMap().map(from, 1);
+      to = s.getMap().map(to, -1);
+    }
+    to = Math.max(from, to);
+  }
+}
+
+const outOfQuote: Command = (s, d) => {
+  const { $from, $to } = s.selection;
+  const range = $from.blockRange($to, n => n.type === N.quote);
+  const target = range && liftTarget(range);
+  if (!range || target == null) return lift(s, d);
+  d?.(s.tr.lift(range, target));
+  return true;
+};
+
+const LISTS = ['bullets', 'numbers'];
+export const wrapEdit = (name: WrapName, on: boolean): Edit => {
+  if (!Object.hasOwn(WRAPS, name)) throw new Error(`There is no list or quote called “${name}”.`);
+  const type = N[name]!;
+  return w => {
+    const from = w.state.selection.from;
+    if (!on) return name === 'quote' ? takeOut(w, ['quote'], outOfQuote) : takeOut(w, LISTS, liftListItem(N.item!));
+    if (wrapsAt(w.state.doc, from).has(name)) return;
+    if (name === 'quote') return void w.run(wrapIn(type));
+    const other = depthOf(w.state.doc, from, ...LISTS);
+    if (other === undefined) {
+      // A list item starts with a paragraph: a heading becomes one.
+      if (!w.run(wrapInList(type)) && w.run(setBlockType(N.paragraph!))) w.run(wrapInList(type));
+      return;
+    }
+    // In the other kind of list: that list becomes this kind.
+    w.run((s, d) => {
+      d!(s.tr.setNodeMarkup(s.selection.$from.before(other), type));
+      return true;
+    });
+  };
+};
+
+// ---- What the Outliner and Properties see ----
+
+/** The text of a block's JSON. */
+function textOf(n: Json): string {
+  const x = n as { type?: string; text?: string; content?: Json[] } | null;
+  if (typeof x !== 'object' || !x) return '';
+  const inside = Array.isArray(x.content) ? x.content : [];
+  return x.text ?? (x.type === 'break' ? ' ' : inside.map(textOf).join(inside.some(c => (c as { type?: string } | null)?.type === 'text') ? '' : ' '));
+}
+interface Heading { item: string; text: string; level: number }
+/** The headings, whose place in the list of blocks is their Item id. */
+export function headings(data: Json | undefined): Heading[] {
+  const content = (data as { content?: Json[] } | null | undefined)?.content;
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((n, i) => {
+    const x = n as { type?: string; attrs?: { level?: number } } | null;
+    return x?.type === 'heading' ? [{ item: `/content/${i}`, text: textOf(n).trim() || 'Heading', level: x.attrs?.level ?? 1 }] : [];
+  });
+}
+
+/** Headings as a tree: each one holds the deeper ones after it. */
+export function outline(data: Json): OutlineItem[] {
+  const top: OutlineItem[] = [];
+  const open: { level: number; item: OutlineItem }[] = [];
+  for (const h of headings(data)) {
+    const item: OutlineItem = { id: h.item, name: h.text, type: `heading ${h.level}`, children: [] };
+    while (open.length && open.at(-1)!.level >= h.level) open.pop();
+    (open.at(-1)?.item.children ?? top).push(item);
+    open.push({ level: h.level, item });
+  }
+  return top;
+}
+
+export function count(data: Json | undefined): { words: number; characters: number } {
+  const content = (data as { content?: Json[] } | null | undefined)?.content;
+  const text = (Array.isArray(content) ? content : []).map(textOf).join('\n');
+  // By the rules of each language, where the browser knows them: Chinese and Japanese have no spaces between words.
+  const spaced = text.match(/[\p{L}\p{N}]+(?:['’.,-][\p{L}\p{N}]+)*/gu) ?? [];
+  const words = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(text) && typeof Intl.Segmenter === 'function'
+    ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)].filter(s => s.isWordLike).length
+    : spaced.length;
+  return { words, characters: text.replace(/\n/g, '').length };
+}
+
+export function describe(data: Json, item?: string): PropertyPanel[] {
+  if (item === undefined) {
+    const c = count(data);
+    return [{ title: 'Text', fields: [{ label: 'Words', value: c.words }, { label: 'Characters', value: c.characters }, { label: 'Headings', value: headings(data).length }] }];
+  }
+  const h = headings(data).find(x => x.item === item);
+  if (!h) return [];
+  return [{ title: 'Heading', fields: [{ label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1 }] }];
+}

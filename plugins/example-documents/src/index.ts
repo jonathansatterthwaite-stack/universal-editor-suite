@@ -11,6 +11,7 @@ import skills from '../project/RPG skill tree.data.json';
 import courses from '../project/Course prerequisites.data.json';
 import orders from '../project/Order states.data.json';
 import scene from '../project/Sample scene.scene.json';
+import guide from '../project/Field guide.flow.json';
 import notes from '../project/Notes.text.json';
 
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
@@ -24,5 +25,6 @@ export const templates: DocumentTemplate[] = [
   from('examples.courses', courses),
   from('examples.orders', orders),
   from('examples.scene', scene),
+  from('examples.flow', guide),
   from('examples.notes', notes),
 ];

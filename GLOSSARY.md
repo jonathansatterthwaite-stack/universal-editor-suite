@@ -200,6 +200,10 @@ _Avoid_: Transaction, history entry
 A unit of the user's data, such as a file, a canvas or a dataset, that Editors show and change. Documents live apart from Editors, so closing an Area never loses data.
 _Avoid_: Data-block, model, asset
 
+**Flow**:
+A Document of running text: headings, paragraphs, lists, quotes and code, without pages. Its Editor type has the same name.
+_Avoid_: Rich text, word document, article
+
 **Document selector**:
 The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind, the name (type to rename), **+** (New) and **×** (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
 _Avoid_: Data-block browser, file picker

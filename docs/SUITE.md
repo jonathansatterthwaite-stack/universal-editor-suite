@@ -6,8 +6,8 @@ pixel images. Any of these can live in one file and appear inside one another.
 
 > Status: the application framework is built (**Chimerikal**: a window of Areas like Blender's,
 > Editors as Plugins, Commands, one Undo history, the Properties and Undo History
-> editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Flow, Grid and
-> Page editors below are not built yet. Architectural decisions have records in
+> editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Flow editor's text is
+> built, without images and grids; the Grid and Page editors below are not built yet. Architectural decisions have records in
 > [`adr/`](adr/). Where this plan and the framework disagree, the framework and
 > [PLAN.md](PLAN.md) are right.
 
@@ -190,7 +190,8 @@ them as ordering, not promises.
 ### Phase 1: Word processor (first release)
 
 - **Flow:** headings, paragraphs, lists, bold/italic/underline/strike, links,
-  quotes, code blocks, text styles from the theme.
+  quotes, code blocks, text styles from the theme. *Built* (`plugins/flow`, 2026-12-18), with a word count and
+  the browser's own spellcheck.
 - **Images:** inline, stored as image files next to the Document.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
@@ -266,9 +267,10 @@ universal-editor-suite/
 │   ├── interop/          planned: Markdown/HTML/text/PDF, later CSV/XLSX/SVG/PSD
 │   └── cli/              planned: headless convert/inspect tool used by tests
 ├── plugins/              Editors, written against plugin-api only
+│   ├── flow/        the word processor's text (ProseMirror)
 │   ├── properties/  undo-history/  outliner/  data-visualizer/  demo-editors/
 │   ├── example-documents/   example Documents as templates; development builds only
-│   └── flow/  grid/  canvas/  present/      planned
+│   └── grid/  canvas/  present/      planned
 ├── docs/                 PLAN.md (framework), SUITE.md (this), adr/, design docs, format.md (files on disk)
 ├── mockups/  prototypes/ Design records
 └── tests/                planned: corpus/ (files for import/export tests), golden/ (reference renders)
@@ -323,5 +325,7 @@ universal-editor-suite/
 3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
-5. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
+5. ~~The Flow editor's text: styles, formats, lists, links.~~ Done (2026-12-18). Next for it: images beside the
+   Document, then grids in the text (after step 6), find/replace, import and export.
+6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

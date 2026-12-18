@@ -1,0 +1,290 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "flow",
+  "data": {
+    "content": [
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 1
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "A field guide to small moons"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Most moons are "
+          },
+          {
+            "type": "text",
+            "marks": [
+              {
+                "type": "italic"
+              }
+            ],
+            "text": "not"
+          },
+          {
+            "type": "text",
+            "text": " round. Below about 400 km across, a body's own gravity is too weak to pull it into a ball, so small moons keep the "
+          },
+          {
+            "type": "text",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ],
+            "text": "shape they were broken into"
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "What to look for"
+          }
+        ]
+      },
+      {
+        "type": "bullets",
+        "content": [
+          {
+            "type": "item",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ],
+                    "text": "Craters"
+                  },
+                  {
+                    "type": "text",
+                    "text": ": an old surface has many, a young one few."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "item",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ],
+                    "text": "Colour"
+                  },
+                  {
+                    "type": "text",
+                    "text": ": grey rock, red dust, or bright ice."
+                  }
+                ]
+              },
+              {
+                "type": "bullets",
+                "content": [
+                  {
+                    "type": "item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Ice brightens as it is renewed from below."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "How to note one down"
+          }
+        ]
+      },
+      {
+        "type": "numbers",
+        "attrs": {
+          "start": 1
+        },
+        "content": [
+          {
+            "type": "item",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Name it, and the planet it goes around."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "item",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Estimate its longest and shortest sides."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "item",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Say how sure you are."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "quote",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Write down what you saw, not what you expected to see."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Working out the orbit"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "The time of one orbit grows with the distance, as "
+          },
+          {
+            "type": "text",
+            "marks": [
+              {
+                "type": "code"
+              }
+            ],
+            "text": "T² ∝ a³"
+          },
+          {
+            "type": "text",
+            "text": ". In code:"
+          }
+        ]
+      },
+      {
+        "type": "codeblock",
+        "content": [
+          {
+            "type": "text",
+            "text": "const period = (a, mass) =>\n  2 * Math.PI * Math.sqrt(a ** 3 / (6.674e-11 * mass));"
+          }
+        ]
+      },
+      {
+        "type": "rule"
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "In other scripts"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "小さな月は丸くないことが多い。"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "الأقمار الصغيرة ليست كروية عادةً."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -18,6 +18,7 @@ export class UndoStack {
   private done: UndoStep[] = [];
   private undone: UndoStep[] = [];
   private subs = new Set<() => void>();
+  private before: () => void = () => {};
 
   /** `running` says which Command call is making the change, if any. */
   constructor(private limit = 200, private running: () => CommandCall | undefined = () => undefined) {}
@@ -27,6 +28,11 @@ export class UndoStack {
     this.limit = Math.max(1, Math.floor(n));
     if (this.done.length > this.limit) this.done.splice(0, this.done.length - this.limit);
     this.emit();
+  }
+
+  /** Run `f` before steps are undone or redone: it may still push one (an edit that was going on). */
+  beforeMove(f: () => void) {
+    this.before = f;
   }
 
   /** Forget every step, as when a Project is opened. */
@@ -45,6 +51,7 @@ export class UndoStack {
   }
 
   undo(): UndoStep | undefined {
+    this.before();
     const t = this.done.pop();
     if (!t) return undefined;
     t.undo();
@@ -54,6 +61,7 @@ export class UndoStack {
   }
 
   redo(): UndoStep | undefined {
+    this.before();
     const t = this.undone.pop();
     if (!t) return undefined;
     t.redo();
@@ -72,6 +80,7 @@ export class UndoStack {
   }
   /** Undo or redo until `position` steps are applied. Listeners hear about it once. */
   goTo(position: number) {
+    this.before();
     const to = Math.max(0, Math.min(this.done.length + this.undone.length, Math.trunc(position)));
     if (to === this.done.length) return;
     while (this.done.length > to) {

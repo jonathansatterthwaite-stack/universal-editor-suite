@@ -184,6 +184,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
   }
 
   async function open(folder?: string): Promise<boolean> {
+    d.store.flush();
     const changed = savable().filter(x => unsaved(x.id));
     if (changed.length && !d.confirm(`Open another folder and lose the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}?`)) return false;
     let f: FolderInfo | undefined;
@@ -285,6 +286,7 @@ export function createProject(d: ProjectDeps): ProjectService & { snapshot(): Sa
    * one round does it; Documents that trade names need a second, once the names they leave are free.
    */
   async function writeAll(f: FolderInfo): Promise<boolean> {
+    d.store.flush();
     const without = savable().filter(x => !extOf(x.kind));
     const gone = removed();
     await finishMoves(f);

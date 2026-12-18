@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.5';
+export const API_VERSION = '0.10.6';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -153,6 +153,15 @@ export interface DataService {
   /** Make a Document the active one now, as when the user picks it in the Outliner. */
   setActive(doc: string): void;
   onChange(listener: (e: DataEvent) => void): () => void;
+  /**
+   * An edit is going on that is not in the Document yet, such as typing. `commit` puts it there with `change` or a
+   * Command, as one Undo step. Call this at every key press with the same function: the host runs it once, after a
+   * pause, or as soon as something needs the Document as it really is (Undo, Save, a change from elsewhere, closing
+   * the app). Since 0.10.6.
+   */
+  defer(doc: string, commit: () => void): void;
+  /** Commit what is still going on in a Document now, as when an editor loses the focus or closes. Since 0.10.6. */
+  flush(doc: string): void;
   /**
    * Every Document kind: id, title from its manifest, and the templates a new one can start from (`data.new` with
    * `template`). Since 0.10.1.
@@ -428,6 +437,8 @@ export interface Tooltip {
   shortcut?: string;
   /** The Command it runs: its shortcut is shown, and its id when the user turns Command Tooltips on. */
   command?: string;
+  /** The arguments it runs that Command with, if its shortcut depends on them. Since 0.10.6. */
+  args?: unknown;
   media?: TooltipMedia | TooltipMedia[];
   /** Code, in the monospace font, at the end. */
   code?: string;

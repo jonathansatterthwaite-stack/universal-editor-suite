@@ -130,9 +130,9 @@ interface Toast { id: number; msg: string; kind: 'info' | 'error'; area?: string
 
 const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Ctrl+Space', command: 'screen.area.maximize' },
-  { key: 'Mod+Z', command: 'screen.undo', when: '!inputFocused' },
-  { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!inputFocused' },
-  { key: 'Ctrl+Y', command: 'screen.redo', when: '!inputFocused' },
+  { key: 'Mod+Z', command: 'screen.undo', when: '!ownUndo' },
+  { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!ownUndo' },
+  { key: 'Ctrl+Y', command: 'screen.redo', when: '!ownUndo' },
   { key: 'F3', command: 'app.search' },
 ];
 
@@ -217,6 +217,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // By tag name, not instanceof: an element in another window may come from that window's classes.
 const isTextInput = (el: Element | null) =>
   !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'range'].includes((el as HTMLInputElement).type)) || (el as HTMLElement).isContentEditable);
+/** A text field undoes its own typing, unless an editor marks it as text of a Document (`data-undo="app"`). */
+const ownUndo = (el: Element | null) => isTextInput(el) && !el!.closest('[data-undo="app"]');
 const TOP_MENUS: { id: TopBarMenu; label: string }[] = [
   { id: 'file', label: 'File' },
   { id: 'edit', label: 'Edit' },
@@ -340,7 +342,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const focusWindow = (w: Win) => (activeWin = w);
 
   const whenContext = (): WhenContext => {
-    const c: WhenContext = { ...(activeWin ? activeWin.when() : {}), 'undo.can': undo.labels.done.length > 0, 'redo.can': undo.labels.undone.length > 0 };
+    const c: WhenContext = { ...(activeWin ? activeWin.when() : {}), 'undo.can': undo.labels.done.length > 0 || store.editing, 'redo.can': undo.labels.undone.length > 0 };
     // `open.outliner`: an Outliner is running in some window. Commands that act on an open editor use it.
     for (const w of wins.values()) for (const t of w.openTypes()) c[`open.${t}`] = true;
     return c;
@@ -368,6 +370,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     active: () => store.active(),
     setActive: d => store.setActive(d),
     onChange: f => store.onChange(f),
+    defer: (d, commit) => store.defer(d, commit),
+    flush: d => store.flush(d),
     kinds: () =>
       [...registry.kinds().values()].map(k => ({
         id: k.id,
@@ -1250,6 +1254,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   async function save(o: { final?: boolean } = {}) {
     if (frozen || !first) return;
     clearTimeout(saveTimer);
+    if (o.final) store.flush();
     const text = JSON.stringify(snapshot());
     // Closing the app closes its other windows; the session keeps them.
     if (o.final) frozen = true;
@@ -1327,7 +1332,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const v = settings.get<string>('app.reducedMotion');
       return v === 'on' || (v !== 'off' && view.matchMedia('(prefers-reduced-motion: reduce)').matches);
     },
-    shortcut: id => keyLabel(keymap.chordsFor(id)[0]),
+    shortcut: (id, args) => keyLabel(keymap.chordsFor(id, args)[0]),
   });
 
   /** Draw a window of the app into `rootEl`, in the window `view`. */
@@ -1348,7 +1353,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     let gestureActive = false;
     let closed = false;
     let win!: Win;
-    const targetArea = (id?: string) => (id && current.areas[id] ? id : hoverId && current.areas[hoverId] ? hoverId : activeId && current.areas[activeId] ? activeId : Object.keys(current.areas)[0]!);
+    /** The Area being written in: the mouse may rest anywhere then, so this goes before the one under it. */
+    const typingArea = () => {
+      const el = view.document.activeElement;
+      const id = isTextInput(el) ? el?.closest<HTMLElement>('[data-area]')?.dataset.area : undefined;
+      return id && current.areas[id] ? id : undefined;
+    };
+    const targetArea = (id?: string) => (id && current.areas[id] ? id : typingArea() ?? (hoverId && current.areas[hoverId] ? hoverId : activeId && current.areas[activeId] ? activeId : Object.keys(current.areas)[0]!));
     /** Run a layout Command for this window, naming it when there are several. */
     const wrun = (id: string, args: object) => run(id, withWin(win, args));
 
@@ -1808,7 +1819,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         when: () => {
           const a = current.areas[targetArea()];
           return {
-            editor: a?.editor.type, 'area.maximized': !!current.maximized, inputFocused: isTextInput(view.document.activeElement), gesture: gestureActive,
+            editor: a?.editor.type, 'area.maximized': !!current.maximized, inputFocused: isTextInput(view.document.activeElement), ownUndo: ownUndo(view.document.activeElement), gesture: gestureActive,
             'window.main': o.main, 'window.closable': !o.first,
           };
         },

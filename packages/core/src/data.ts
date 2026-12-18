@@ -29,8 +29,45 @@ export class DataStore {
   private activeDoc: string | undefined;
   private subs = new Set<(e: DataEvent) => void>();
   private nextId = 1;
+  /** Edits still going on, by the function that finishes them. */
+  private going = new Map<() => void, { doc: string; timer: ReturnType<typeof setTimeout> }>();
 
-  constructor(private undo?: UndoStack) {}
+  constructor(private undo?: UndoStack) {
+    undo?.beforeMove(() => this.flush());
+  }
+
+  /**
+   * An edit is going on that is not in the Document yet, such as typing: `commit` puts it there as one Undo step. The
+   * store calls it once, after a pause without another call, or as soon as anything is about to need the Document as
+   * it really is: a change from elsewhere, Undo or Redo, or `flush`.
+   */
+  defer(doc: string, commit: () => void, pause = 700) {
+    clearTimeout(this.going.get(commit)?.timer);
+    this.going.set(commit, { doc, timer: setTimeout(() => this.finish(commit), pause) });
+  }
+
+  /** Put what is still going on in the Document now (in every Document, without `doc`). */
+  flush(doc?: string) {
+    for (const [commit, g] of [...this.going]) if (doc === undefined || g.doc === doc) this.finish(commit);
+  }
+
+  /** Whether an edit is going on: Undo has something to take back, even if no step says so yet. */
+  get editing() {
+    return this.going.size > 0;
+  }
+
+  private finish(commit: () => void) {
+    const g = this.going.get(commit);
+    if (!g) return;
+    clearTimeout(g.timer);
+    // First, since the commit is itself a change.
+    this.going.delete(commit);
+    try {
+      commit();
+    } catch (e) {
+      console.error('An edit could not be put in its Document', e);
+    }
+  }
 
   /** Add a Document and return its id. */
   add(doc: { id?: string; kind: string; name: string }, data: Json): string {
@@ -53,6 +90,7 @@ export class DataStore {
   }
 
   change(doc: string, label: string, edit: (draft: any) => unknown) {
+    this.flush(doc);
     const { data } = this.need(doc);
     const draft = structuredClone(data);
     const out = edit(draft);
@@ -63,6 +101,7 @@ export class DataStore {
     const tokens = parsePointer(pointer);
     const last = tokens.pop();
     if (last === undefined) throw new Error('Cannot set the whole Document; use change().');
+    this.flush(doc);
     // Only the container it is in is copied and compared, however big the Document is.
     const inside = joinPointer(tokens);
     const was = getAt(this.need(doc).data, inside);
@@ -73,12 +112,14 @@ export class DataStore {
 
   /** Replace the data from its source (a folder on disk). Not an Undo step. */
   reload(doc: string, data: Json) {
+    this.flush(doc);
     const d = this.need(doc);
     const patch = diff(d.data, plain(data));
     if (patch.length) this.put(doc, {}, frozen(apply(d.data, patch)), 'reload', 'Reload');
   }
 
   rename(doc: string, name: string) {
+    this.flush(doc);
     const d = this.need(doc);
     const before = d.info.name;
     if (!name || name === before) return;
@@ -105,6 +146,7 @@ export class DataStore {
 
   /** Delete a Document as one Undo step: undoing it brings it back with its id, data and Selection. */
   delete(doc: string, label = 'Delete Document') {
+    this.flush(doc);
     const d = this.need(doc);
     const was = { info: { ...d.info }, data: d.data, state: d.state, selection: { ...d.selection, items: [...d.selection.items] } };
     const active = this.activeDoc === doc;

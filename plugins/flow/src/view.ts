@@ -1,0 +1,145 @@
+/** The text on screen: a ProseMirror view of one Document, with the keys and shortcuts that belong to writing. */
+import { baseKeymap, chainCommands, exitCode, setBlockType } from 'prosemirror-commands';
+import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
+import { keymap } from 'prosemirror-keymap';
+import type { Node as PMNode } from 'prosemirror-model';
+import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
+import { EditorState, Selection, TextSelection, type Command } from 'prosemirror-state';
+import { EditorView } from 'prosemirror-view';
+import type { Step } from 'prosemirror-transform';
+import { schema } from './model';
+
+const N = schema.nodes;
+
+/** Backspace at the start of a heading or a code block makes it a paragraph first. */
+const plainFirst: Command = (s, d) => {
+  const { empty, $head } = s.selection;
+  if (!empty || $head.parentOffset || !$head.parent.isTextblock || $head.parent.type === N.paragraph) return false;
+  return setBlockType(N.paragraph!)(s, d);
+};
+/** Down from the last line of a code block that ends the Document: there is nowhere else to go on writing. */
+const downOutOfCode: Command = (s, d, view) => {
+  const { $head, empty } = s.selection;
+  if (!empty || !$head.parent.type.spec.code || $head.after() !== s.doc.content.size || (view && !view.endOfTextblock('down'))) return false;
+  return exitCode(s, d);
+};
+const tabInCode: Command = (s, d) => {
+  if (!s.selection.$head.parent.type.spec.code) return false;
+  d?.(s.tr.insertText('\t').scrollIntoView());
+  return true;
+};
+const lineBreak: Command = (s, d) => {
+  d?.(s.tr.replaceSelectionWith(N.break!.create()).scrollIntoView());
+  return true;
+};
+
+const plugins = [
+  inputRules({
+    rules: [
+      textblockTypeInputRule(/^(#{1,3})\s$/, N.heading!, m => ({ level: m[1]!.length })),
+      textblockTypeInputRule(/^```$/, N.codeblock!),
+      wrappingInputRule(/^\s*([-*])\s$/, N.bullets!),
+      wrappingInputRule(/^(\d{1,4})\.\s$/, N.numbers!, m => ({ start: Number(m[1]) }), (m, n) => n.childCount + n.attrs.start === Number(m[1])),
+      wrappingInputRule(/^\s*>\s$/, N.quote!),
+      new InputRule(/^---$/, (s, _m, start) => {
+        const $p = s.doc.resolve(start);
+        if ($p.parent.type !== N.paragraph || !$p.node(-1).canReplaceWith($p.index(-1), $p.index(-1), N.rule!)) return null;
+        // The line goes above, and what follows is written in the same paragraph, now empty.
+        return s.tr.delete(start, s.selection.to).insert($p.before(), N.rule!.create());
+      }),
+    ],
+  }),
+  keymap({
+    Enter: splitListItem(N.item!),
+    Tab: chainCommands(tabInCode, sinkListItem(N.item!)),
+    'Shift-Tab': liftListItem(N.item!),
+    'Shift-Enter': chainCommands(exitCode, lineBreak),
+    Backspace: chainCommands(undoInputRule, plainFirst),
+    ArrowDown: downOutOfCode,
+  }),
+  keymap(baseKeymap),
+];
+
+export interface FlowView {
+  readonly view: EditorView;
+  /** Take in the steps of a Command, so the caret stays where it was in the text. */
+  take(steps: readonly Step[]): void;
+  /** Show another version of the Document, changing only what differs. */
+  show(doc: PMNode, cause: string): void;
+}
+
+export function createView(el: HTMLElement, doc: PMNode, on: {
+  /** The user changed the text. */
+  typed(): void;
+  /** Anything else about the text or the selection may be different. */
+  moved(): void;
+  focus(): void;
+  blur(): void;
+  undo(): void;
+  redo(): void;
+}): FlowView {
+  const HOST = 'host';
+  const view: EditorView = new EditorView(el, {
+    state: EditorState.create({ doc, plugins }),
+    attributes: s => ({
+      class: `fl-doc${s.doc.childCount === 1 && s.doc.firstChild!.type === N.paragraph && !s.doc.firstChild!.content.size ? ' fl-empty' : ''}`,
+      role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document text', spellcheck: 'true',
+      // Undo and Redo here are the app's (the shell's keys go by this).
+      'data-undo': 'app',
+    }),
+    scrollMargin: 40,
+    scrollThreshold: 40,
+    handleDOMEvents: {
+      focus: () => (on.focus(), false),
+      blur: () => (on.blur(), false),
+      // ProseMirror claims these four for itself, bound or not. They are the app's: let them through to its keys.
+      keydown: (_v, e) => (e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key),
+      // The browser's own formatting and undo (its context menu, a phone's keyboard) would go around our Commands.
+      beforeinput: (_v, e) => {
+        const t = (e as InputEvent).inputType;
+        if (!t.startsWith('format') && !t.startsWith('history')) return false;
+        e.preventDefault();
+        if (t === 'historyUndo') on.undo();
+        if (t === 'historyRedo') on.redo();
+        return true;
+      },
+    },
+    dispatchTransaction(tr) {
+      view.updateState(view.state.apply(tr));
+      if (tr.docChanged && !tr.getMeta(HOST)) on.typed();
+      on.moved();
+    },
+  });
+  return {
+    view,
+    take(steps) {
+      const tr = view.state.tr.setMeta(HOST, true);
+      for (const s of steps) tr.step(s);
+      view.dispatch(tr);
+    },
+    show(to, cause) {
+      const from = view.state.doc;
+      const start = from.content.findDiffStart(to.content);
+      if (start === null) return;
+      let { a, b } = from.content.findDiffEnd(to.content)!;
+      // The two ends can overlap where text repeats ("aa" from "a").
+      const over = start - Math.min(a, b), first = b;
+      if (over > 0) {
+        a += over;
+        b += over;
+      }
+      const { anchor, head } = view.state.selection;
+      let tr = view.state.tr.replace(start, a, to.slice(start, b));
+      if (!tr.doc.eq(to)) tr = view.state.tr.replaceWith(0, from.content.size, to.content);
+      const at = (p: number) => tr.doc.resolve(Math.min(p, tr.doc.content.size));
+      // As long as before (bold, a heading's level): every place in the text is where it was.
+      if (a === b) tr.setSelection(TextSelection.between(at(anchor), at(head)));
+      else if ((cause === 'undo' || cause === 'redo') && view.hasFocus()) {
+        // Where the change ends. When whole paragraphs went, that is the end of the one before them, not the next one's start.
+        const gone = b === start && first < b && !at(first).parent.isTextblock;
+        tr.setSelection(Selection.near(at(gone ? first : b), -1)).scrollIntoView();
+      }
+      view.dispatch(tr.setMeta(HOST, true));
+    },
+  };
+}

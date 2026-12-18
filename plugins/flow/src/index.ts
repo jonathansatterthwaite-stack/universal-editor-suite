@@ -1,0 +1,393 @@
+/**
+ * The Flow editor (docs/SUITE.md §4, Phase 1): the word processor's text. A Flow Document is plain JSON; ProseMirror
+ * edits it here and stays inside this Plugin (docs/adr/0005). Every change is a Command with full arguments, so the
+ * Undo History can name it and it can run again, with or without an editor open.
+ */
+import type { DocumentKind, EditorContext, EditorType, PluginContext } from '@chimerikal/plugin-api';
+import type { Node as PMNode } from 'prosemirror-model';
+import { NodeSelection } from 'prosemirror-state';
+import type { Step } from 'prosemirror-transform';
+import {
+  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyFlow, hasMark, headings, isMark, markEdit, outline, parse,
+  safeHref, schema, styleAt, styleEdit, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type StyleName, type WrapName,
+} from './model';
+import { style } from './style';
+import { createView, type FlowView } from './view';
+
+const KIND = 'flow';
+
+export const flowKind: DocumentKind = {
+  id: KIND,
+  create: emptyFlow,
+  items: outline,
+  itemName: (data, item) => headings(data).find(h => h.item === item)?.text,
+  describe,
+};
+
+/** An open Flow editor, for the Commands. */
+interface Live {
+  doc(): string | undefined;
+  flow(): FlowView | undefined;
+  /** Steps a Command made, already in the Document (or about to be). */
+  take(steps: readonly Step[]): void;
+  askLink(): void;
+}
+/** The one focused last first: a Command without arguments means that one. */
+const live: Live[] = [];
+const showing = (doc: string) => live.filter(e => e.doc() === doc && e.flow());
+
+const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: { className?: string; type?: string; textContent?: string; placeholder?: string; value?: string; spellcheck?: boolean } = {}, ...kids: (Node | string)[]) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids);
+  return el;
+};
+
+/** The link around the caret, or the selection itself. */
+function linkRange(doc: PMNode, from: number, to: number): { from: number; to: number; href?: string } {
+  const type = schema.marks.link!;
+  const $p = doc.resolve(from);
+  const here = [$p.nodeAfter, $p.nodeBefore].map(n => n && type.isInSet(n.marks)).find(Boolean) || undefined;
+  if (from !== to || !here) return { from, to, ...(here ? { href: here.attrs.href as string } : {}) };
+  let a = $p.index(), b = a;
+  const has = (i: number) => i >= 0 && i < $p.parent.childCount && here.isInSet($p.parent.child(i).marks);
+  while (has(a - 1)) a--;
+  while (has(b)) b++;
+  let start = $p.start(), end = start;
+  for (let i = 0; i < b; i++) {
+    const size = $p.parent.child(i).nodeSize;
+    if (i < a) start += size;
+    end += size;
+  }
+  return { from: start, to: end, href: here.attrs.href as string };
+}
+
+const flowEditor: EditorType<{ doc?: string }> = {
+  id: 'flow',
+  create(ctx: EditorContext, initial) {
+    const docs = () => ctx.data.documents().filter(d => d.kind === KIND);
+    let doc = docs().find(d => d.id === initial?.doc)?.id ?? docs()[0]?.id;
+    let flow: FlowView | undefined;
+    /** The text as it is in the Document: what differs from it on screen is still being typed. */
+    let saved: PMNode | undefined;
+    let hasHeader = false;
+    const host = h('div', { className: 'fl' });
+    const problem = h('div', { className: 'fl-problem' });
+    const words = h('span', { className: 'fl-words' });
+
+    const commit = () => {
+      if (!doc || !flow || !saved || !ctx.data.info(doc)) return;
+      const now = flow.view.state.doc;
+      const diff = changedBlocks(saved, now);
+      saved = now;
+      if (diff) ctx.commands.run('flow.blocks', { doc, ...diff });
+    };
+    const flush = () => doc && ctx.data.flush(doc);
+
+    // ---- header: what the text at the caret is, and how to change it ----
+    const run = (command: string, args: object) => () => {
+      ctx.commands.run(command, args);
+      flow?.view.focus();
+    };
+    const buttons: { el: HTMLButtonElement; on(doc: PMNode, from: number, to: number): boolean }[] = [];
+    const button = (text: string, name: string, command: string, args: object | undefined, on: (doc: PMNode, from: number, to: number) => boolean, css = '') => {
+      const el = h('button', { className: 'fl-hbtn', type: 'button', textContent: text });
+      el.style.cssText = css;
+      el.setAttribute('aria-label', name);
+      el.addEventListener('click', args ? run(command, args) : () => void ctx.commands.run(command));
+      ctx.tooltips.set(el, { title: name, command, ...(args ? { args } : {}) });
+      buttons.push({ el, on });
+      return el;
+    };
+    const stored = (m: MarkName) => {
+      const s = flow!.view.state;
+      return !!schema.marks[m]!.isInSet(s.storedMarks ?? s.selection.$from.marks());
+    };
+    const mark = (m: MarkName, text: string, css?: string) =>
+      button(text, MARKS[m], 'flow.mark', { mark: m }, (d, a, b) => (a === b ? stored(m) : hasMark(d, a, b, m)), css);
+    const wrap = (w: WrapName, text: string) => button(text, WRAPS[w], 'flow.wrap', { in: w }, (d, a) => wrapsAt(d, a).has(w));
+    const styleBtn = h('button', { className: 'fl-hbtn fl-style', type: 'button' });
+    styleBtn.setAttribute('aria-haspopup', 'menu');
+    styleBtn.addEventListener('click', () => {
+      const s = flow?.view.state;
+      if (!s) return;
+      const now = styleAt(s.doc, s.selection.from);
+      ctx.menu.open(styleBtn, (Object.keys(STYLES) as StyleName[]).map(k => ({ label: STYLES[k], checked: k === now, run: run('flow.style', { style: k }) })));
+    });
+    ctx.tooltips.set(styleBtn, { title: 'Style', text: 'What this paragraph is.' });
+    const tools = [
+      styleBtn,
+      mark('bold', 'B', 'font-weight:700'), mark('italic', 'I', 'font-style:italic'), mark('underline', 'U', 'text-decoration:underline'),
+      mark('strike', 'S', 'text-decoration:line-through'), mark('code', '<>', 'font-family:var(--mono)'),
+      button('Link', 'Link', 'flow.link', undefined, (d, a, b) => linkRange(d, a, b).href !== undefined),
+      wrap('bullets', '•'), wrap('numbers', '1.'), wrap('quote', '❝'),
+    ];
+    // A press must not take the focus, and with it the selection, out of the text.
+    for (const b of tools) b.addEventListener('mousedown', e => e.preventDefault());
+
+    const refresh = () => {
+      for (const el of [...tools, words]) el.hidden = !flow;
+      if (!flow) return;
+      const { doc: d, selection: s } = flow.view.state;
+      const block = s instanceof NodeSelection ? undefined : styleAt(d, s.from);
+      styleBtn.textContent = `${block ? STYLES[block] : s.$from.parent.type.name === 'heading' ? `Heading ${s.$from.parent.attrs.level}` : 'Style'} ▾`;
+      for (const b of buttons) b.el.setAttribute('aria-pressed', String(b.on(d, s.from, s.to)));
+    };
+    const recount = () => {
+      const n = doc ? count(ctx.data.get(doc)).words : 0;
+      words.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
+    };
+
+    // ---- the Selection: the section the caret is in ----
+    const pushSelection = () => {
+      // While something is still being typed, places in the text are not the Document's yet.
+      if (!doc || !flow || flow.view.state.doc !== saved || !flow.view.hasFocus()) return;
+      const d = flow.view.state.doc;
+      let i = flow.view.state.selection.$head.index(0);
+      if (i >= d.childCount) i = d.childCount - 1;
+      while (i >= 0 && d.child(i).type.name !== 'heading') i--;
+      ctx.data.select(doc, i < 0 ? [] : [`/content/${i}`]);
+    };
+    const goToItem = (item: string | undefined) => {
+      const i = Number(/^\/content\/(\d+)$/.exec(item ?? '')?.[1] ?? NaN);
+      if (!flow || !(i < flow.view.state.doc.childCount)) return;
+      let pos = 0;
+      for (let k = 0; k < i; k++) pos += flow.view.state.doc.child(k).nodeSize;
+      (flow.view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: 'start' });
+    };
+
+    // ---- the link box ----
+    let box: HTMLElement | undefined;
+    const closeLink = () => {
+      const was = box;
+      // First: taking it out moves the focus, which closes it too.
+      box = undefined;
+      was?.remove();
+    };
+    const askLink = () => {
+      if (!flow || !doc) return;
+      closeLink();
+      const { view } = flow;
+      const range = () => linkRange(view.state.doc, view.state.selection.from, view.state.selection.to);
+      const was = range();
+      const input = h('input', { type: 'text', placeholder: 'https://…', value: was.href ?? '', spellcheck: false });
+      input.setAttribute('aria-label', 'Link address');
+      const done = () => {
+        closeLink();
+        view.focus();
+      };
+      const apply = () => {
+        const typed = input.value.trim();
+        // "example.com/page" is meant as a web address.
+        const href = safeHref(/^[\w-]+(\.[\w-]+)+([/?#:]|$)/.test(typed) ? `https://${typed}` : typed);
+        if (!href) return ctx.notify('A link needs an address, such as https://example.com.', { kind: 'error', area: true });
+        const { from, to } = range();
+        done();
+        if (from !== to) return void ctx.commands.run('flow.mark', { doc, from, to, mark: 'link', on: true, href });
+        // No text to make a link of: the address itself becomes the text.
+        view.dispatch(view.state.tr.replaceSelectionWith(schema.text(href, [schema.marks.link!.create({ href })]), false));
+        flush();
+      };
+      const form = h('form', { className: 'fl-link' }, input, h('button', { type: 'submit', textContent: was.href ? 'Change' : 'Link' }));
+      if (was.href) {
+        const off = h('button', { type: 'button', textContent: 'Remove' });
+        off.addEventListener('click', () => {
+          const { from, to } = range();
+          done();
+          ctx.commands.run('flow.mark', { doc, from, to, mark: 'link', on: false });
+        });
+        form.append(off);
+      }
+      form.addEventListener('submit', e => (e.preventDefault(), apply()));
+      form.addEventListener('keydown', e => e.key === 'Escape' && (e.stopPropagation(), done()));
+      form.addEventListener('focusout', e => !form.contains(e.relatedTarget as Node | null) && closeLink());
+      box = form;
+      host.parentElement!.append(form);
+      const at = view.coordsAtPos(view.state.selection.from), r = host.getBoundingClientRect();
+      form.style.left = `${Math.max(6, Math.min(at.left - r.left, r.width - form.offsetWidth - 6))}px`;
+      form.style.top = `${Math.max(6, Math.min(at.bottom - r.top + 4, r.height - form.offsetHeight - 6))}px`;
+      input.focus();
+      input.select();
+    };
+
+    // ---- the Document ----
+    const load = (cause = '') => {
+      let next: PMNode | undefined;
+      problem.remove();
+      if (doc) {
+        try {
+          next = parse(ctx.data.get(doc));
+        } catch (e) {
+          problem.replaceChildren(h('b', { textContent: 'This Flow cannot be shown' }), `${e instanceof Error ? e.message : String(e)}. It is left as it is.`);
+          host.parentElement?.append(problem);
+        }
+      }
+      host.hidden = !next;
+      if (!next) {
+        closeLink();
+        flow?.view.destroy();
+        flow = undefined;
+      } else if (flow) flow.show(next, cause);
+      else {
+        flow = createView(host, next, {
+          typed: () => doc && ctx.data.defer(doc, commit),
+          moved: () => {
+            if (!flow) return;
+            refresh();
+            pushSelection();
+          },
+          focus: front,
+          blur: flush,
+          undo: () => ctx.commands.run('screen.undo'),
+          redo: () => ctx.commands.run('screen.redo'),
+        });
+      }
+      saved = flow?.view.state.doc;
+      ctx.area.setTitle(doc && !hasHeader ? (ctx.data.info(doc)?.name ?? '') : '');
+      refresh();
+      recount();
+      pushSelection();
+    };
+    const show = (d: string | undefined) => {
+      if (d !== doc) {
+        flush();
+        // Another Document: a new view, with its own caret and scroll.
+        flow?.view.destroy();
+        flow = undefined;
+        host.scrollTop = 0;
+      }
+      doc = d;
+      ctx.data.show(doc);
+      load();
+    };
+
+    const self: Live = {
+      doc: () => doc,
+      flow: () => flow,
+      take(steps) {
+        flow!.take(steps);
+        saved = flow!.view.state.doc;
+      },
+      askLink,
+    };
+    /** The caret or a press in this Area: Commands mean this editor from now on. */
+    const front = () => {
+      const i = live.indexOf(self);
+      if (i > 0) live.unshift(...live.splice(i, 1));
+    };
+    let off = () => {};
+    return {
+      mount(r) {
+        style();
+        r.main.append(host);
+        const picker = h('span');
+        hasHeader = !!r.header;
+        r.header?.append(picker, ...tools, words);
+        show(doc);
+        const offSelector = r.header ? ctx.data.selector(picker, { kind: KIND, pick: show, empty: r.main }) : () => {};
+        live.push(self);
+        const offData = ctx.data.onChange(e => {
+          if (e.type === 'documents') {
+            if (!doc || !ctx.data.info(doc)) {
+              const next = docs()[0]?.id;
+              if (next !== doc) show(next);
+            } else if (!hasHeader) ctx.area.setTitle(ctx.data.info(doc)?.name ?? '');
+          } else if (e.type === 'data' && e.doc === doc) load(e.cause);
+          // Picked somewhere else, such as the Outliner: go there. The caret in a Flow editor also sets it.
+          else if (e.type === 'selection' && e.doc === doc && !showing(doc).some(x => x.flow()!.view.hasFocus())) goToItem(ctx.data.selection(doc).active);
+        });
+        off = () => {
+          flush();
+          offData();
+          offSelector();
+          closeLink();
+          live.splice(live.indexOf(self), 1);
+          flow?.view.destroy();
+          flow = undefined;
+        };
+      },
+      activate: front,
+      getState: () => ({ doc }),
+      dispose: () => off(),
+    };
+  },
+};
+
+// ---- The Plugin (plugin.json declares the rest) ----
+
+export const editors = [flowEditor];
+export const documentKinds = [flowKind];
+
+/** Where a Command works: a Document, and two places in its text as ProseMirror counts them. */
+interface Range {
+  doc: string;
+  from: number;
+  to: number;
+}
+
+export function activate(ctx: PluginContext) {
+  /** Change the text between two places, as one Undo step: in the Document, and in every editor that shows it. */
+  function change(a: Range, label: string, edit: Edit) {
+    ctx.data.flush(a.doc);
+    const open = showing(a.doc);
+    const doc = open[0]?.flow()!.view.state.doc ?? parse(ctx.data.get(a.doc));
+    const r = edited(doc, a.from, a.to, edit);
+    if (r.doc.eq(doc)) return;
+    for (const e of open) e.take(r.steps);
+    ctx.data.change(a.doc, label, d => void (d.content = r.doc.toJSON().content));
+  }
+  /** Without a Document in its arguments, a Command means the selection in the Flow editor focused last. */
+  function here(): Range & { text: PMNode; view: FlowView['view']; editor: Live } {
+    const editor = live.find(e => e.flow());
+    if (!editor) throw new Error('No Flow editor is open.');
+    const view = editor.flow()!.view;
+    const { from, to } = view.state.selection;
+    return { doc: editor.doc()!, from, to, text: view.state.doc, view, editor };
+  }
+
+  ctx.commands.register<Partial<Range> & { mark: MarkName; on?: boolean; href?: string }>({
+    id: 'flow.mark',
+    run(a) {
+      if (!isMark(a?.mark)) throw new Error(`There is no format called “${String(a?.mark)}”.`);
+      const { mark } = a;
+      if (a.doc === undefined) {
+        const at = here();
+        if (mark === 'link') return at.editor.askLink();
+        if (at.from === at.to) {
+          // Nothing selected: it holds for what is typed next, which is not a change yet.
+          const type = schema.marks[mark]!, s = at.view.state;
+          const on = a.on ?? !type.isInSet(s.storedMarks ?? s.selection.$from.marks());
+          return at.view.dispatch(on ? s.tr.addStoredMark(type.create()) : s.tr.removeStoredMark(type));
+        }
+        return ctx.commands.run('flow.mark', { doc: at.doc, from: at.from, to: at.to, mark, on: a.on ?? !hasMark(at.text, at.from, at.to, mark) });
+      }
+      const on = a.on ?? true;
+      change(a as Range, on ? MARKS[mark] : `Remove ${MARKS[mark]}`, markEdit(mark, on, a.href));
+    },
+  });
+  ctx.commands.register<Partial<Range> & { style: StyleName }>({
+    id: 'flow.style',
+    run(a) {
+      if (a.doc !== undefined) return change(a as Range, STYLES[a.style] ?? 'Style', styleEdit(a.style));
+      const at = here();
+      return ctx.commands.run('flow.style', { doc: at.doc, from: at.from, to: at.to, style: a.style });
+    },
+  });
+  ctx.commands.register<Partial<Range> & { in: WrapName; on?: boolean }>({
+    id: 'flow.wrap',
+    run(a) {
+      const on = a.on ?? true;
+      if (a.doc !== undefined) return change(a as Range, on ? WRAPS[a.in] : `Remove ${WRAPS[a.in]}`, wrapEdit(a.in, on));
+      const at = here();
+      return ctx.commands.run('flow.wrap', { doc: at.doc, from: at.from, to: at.to, in: a.in, on: a.on ?? !wrapsAt(at.text, at.from).has(a.in) });
+    },
+  });
+  ctx.commands.register({ id: 'flow.link', run: () => here().editor.askLink() });
+  // What typing does, once it pauses. It needs no editor and no places in the text, only blocks.
+  ctx.commands.register<{ doc: string; at: number; remove: number; insert: Blocks; label?: string }>({
+    id: 'flow.blocks',
+    run(a) {
+      for (const b of a.insert) schema.nodeFromJSON(b).check();
+      ctx.data.change(a.doc, a.label ?? 'Type Text', d => void d.content.splice(a.at, a.remove, ...a.insert));
+    },
+  });
+}

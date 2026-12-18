@@ -1,0 +1,42 @@
+/** The text follows the theme: its own sizes and spacing, the app's colours. */
+const CSS = `
+.fl { position: absolute; inset: 0; overflow: auto; container-type: inline-size; background: var(--area-bg); }
+.fl[hidden], .fl-hbtn[hidden], .fl-words[hidden] { display: none; }
+.fl-doc { box-sizing: border-box; max-width: 760px; min-height: 100%; margin: 0 auto; padding: 28px clamp(12px, 6cqw, 48px) 40vh;
+  outline: none; color: var(--text); font: 15px/1.6 var(--font); white-space: break-spaces; overflow-wrap: break-word;
+  user-select: text; -webkit-user-select: text; font-variant-ligatures: none; caret-color: var(--text); }
+.fl-doc > :first-child { margin-top: 0; }
+.fl-doc p { margin: 0 0 .75em; }
+.fl-doc :is(h1, h2, h3, h4, h5, h6) { margin: 1.3em 0 .45em; line-height: 1.25; font-weight: 650; }
+.fl-doc h1 { font-size: 1.75em; } .fl-doc h2 { font-size: 1.4em; } .fl-doc h3 { font-size: 1.15em; } .fl-doc :is(h4, h5, h6) { font-size: 1em; }
+.fl-doc :is(ul, ol) { margin: 0 0 .75em; padding-inline-start: 1.7em; }
+.fl-doc li { position: relative; } .fl-doc li > p { margin-bottom: .2em; } .fl-doc li > :is(ul, ol) { margin-bottom: .2em; }
+.fl-doc blockquote { margin: 0 0 .75em; padding-inline-start: 1em; border-inline-start: 3px solid var(--border); color: var(--text-dim); }
+.fl-doc code { font: .9em/1.5 var(--mono); padding: .1em .3em; border-radius: 3px; background: var(--field-bg); }
+.fl-doc pre { margin: 0 0 .75em; padding: 10px 12px; border-radius: var(--radius); background: var(--field-bg); overflow-x: auto; white-space: pre-wrap; tab-size: 4; }
+.fl-doc pre code { padding: 0; background: none; }
+.fl-doc a { color: var(--accent); text-decoration: underline; }
+.fl-doc hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
+.fl-doc .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-doc img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }
+.fl-doc.fl-empty > p:first-child::before { content: 'Write here. # and a space starts a heading, - a list.'; }
+.fl-hbtn { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 4px; color: var(--text-dim) !important; white-space: nowrap; }
+.fl-hbtn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
+.fl-hbtn[aria-pressed=true] { background: var(--accent-soft) !important; color: var(--text) !important; }
+.fl-style { min-width: 92px; text-align: start; }
+.fl-words { padding: 2px 7px; border-radius: 4px; background: var(--field-bg); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fl-link { position: absolute; z-index: 2; display: flex; gap: 4px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--menu-bg); box-shadow: 0 6px 20px var(--shadow); }
+.fl-link input { width: 230px; height: 24px; padding: 0 7px; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field-bg); color: var(--text); font: 12px var(--font); }
+.fl-link input:focus { outline: 1px solid var(--accent); }
+.fl-link button { height: 24px; padding: 0 9px; border-radius: 4px; background: var(--button-bg) !important; color: var(--text) !important; }
+.fl-link button:hover { background: var(--button-hover) !important; }
+.fl-problem { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; padding: 16px; text-align: center; color: var(--text-dim); }
+.fl-problem b { color: var(--text); }
+`;
+
+let styled = false;
+export function style() {
+  if (styled) return;
+  styled = true;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+}

@@ -1,6 +1,6 @@
 /**
- * Reference host app: the shell, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
- * Its factory Workspaces are Data and Shapes; `?layout=shapes` starts on Shapes. The session is saved in the
+ * Reference host app: the shell, the Flow editor, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
+ * Its factory Workspaces are Data, Writing and Shapes; `?layout=shapes` starts on Shapes. The session is saved in the
  * browser's local storage, or in the app-data folder in the desktop app (`src-tauri/src/lib.rs`), which also holds
  * the Plugins folder there (in the browser it is the site's private storage).
  *
@@ -15,6 +15,7 @@ import dataVisualizer from '@chimerikal/data-visualizer/plugin.json';
 import outliner from '@chimerikal/outliner/plugin.json';
 import properties from '@chimerikal/properties/plugin.json';
 import undoHistory from '@chimerikal/undo-history/plugin.json';
+import flow from '@chimerikal/flow/plugin.json';
 import demoEditors from '@chimerikal/demo-editors/plugin.json';
 import examples from '@chimerikal/example-documents/plugin.json';
 
@@ -25,6 +26,7 @@ const PLUGINS = [
   plugin(outliner, () => import('@chimerikal/outliner')),
   plugin(properties, () => import('@chimerikal/properties')),
   plugin(undoHistory, () => import('@chimerikal/undo-history')),
+  plugin(flow, () => import('@chimerikal/flow')),
   plugin(demoEditors, () => import('@chimerikal/demo-editors')),
   // Example Documents, for trying the app: development builds only (or VITE_EXAMPLES=1). In a release build the
   // condition is false, so the bundler leaves the Plugin and its data out.
@@ -56,6 +58,14 @@ const LAYOUTS: Record<string, () => Layout> = {
       l => switchEditor(l, 'a5', 'properties'),
       l => switchEditor(l, 'a3', 'undo-history'),
       l => switchEditor(l, 'a4', 'shapes'),
+    ]),
+  /** Writing: the text, with its headings in the Outliner over Properties. */
+  writing: () =>
+    build('flow', [
+      l => splitArea(l, 'a1', 'vertical', 0.76),
+      l => splitArea(l, 'a2', 'horizontal', 0.5),
+      l => switchEditor(l, 'a2', 'outliner'),
+      l => switchEditor(l, 'a3', 'properties'),
     ]),
   shapes: () =>
     build('text', [
@@ -103,6 +113,7 @@ mountShell(document.getElementById('app')!, {
   plugins: PLUGINS,
   workspaces: [
     { name: 'Data', layout: LAYOUTS.data!() },
+    { name: 'Writing', layout: LAYOUTS.writing!() },
     { name: 'Shapes', layout: LAYOUTS.shapes!() },
   ],
   ...(which ? { start: which[0]!.toUpperCase() + which.slice(1) } : {}),

@@ -52,6 +52,16 @@ kind has to go on reading what it wrote before (an open point, §5).
 ## 3. What each kind holds
 
 - **`text`**: `{ "text": string }`.
+- **`flow`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
+  `{ "type", "attrs"?, "content"? }`:
+  - `paragraph`, `heading` (`attrs.level`, 1 to 6) and `codeblock` hold text; `rule` holds nothing.
+  - `quote` holds blocks. `bullets` and `numbers` (`attrs.start`) hold `item`s, and an `item` holds a paragraph, then
+    any blocks.
+  - Text is `{ "type": "text", "text", "marks"? }`, and `{ "type": "break" }` is a line break. A mark is
+    `{ "type" }`: `bold`, `italic`, `underline`, `strike`, `code`, or `link` with `attrs.href`. Only `http`, `https`,
+    `mailto` and `tel` addresses, and ones without a scheme, are shown as links.
+
+  A file with a block or mark that is not listed here is kept as it is, and the editor says so instead of showing it.
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
   `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible" }`. Places and sizes
   are in the scene's own pixels, and colours are CSS colours.
