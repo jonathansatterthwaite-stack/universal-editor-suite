@@ -72,7 +72,7 @@ function app(disk: Record<string, Map<string, string | Blob>>, o: { kept?: Map<s
   };
   const kinds = new Map<string, KindInfo>([['flow', { id: 'flow', title: 'Flow', plugin: 'p', extension: '.flow.json' }]]);
   const project = createProject({
-    files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: () => true, replaced() {},
+    files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => true, replaced() {},
     attachments: { save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
   });
   const start = (used: string[] = []) => createAttachments({ files, store: db, homes: d => project.homes(d), used: () => new Set(used), notify: m => notes.push(m) });

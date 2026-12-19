@@ -86,7 +86,7 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
   };
   const project = createProject({
     attachments: { save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
-    files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: () => true, replaced() {},
+    files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => true, replaced() {},
     keepSession: async () => void (session = capture()),
   });
   const capture = (): Saved => structuredClone({ docs: store.documents().map(d => ({ id: d.id, name: d.name, data: store.get(d.id)! })), project: project.snapshot() });

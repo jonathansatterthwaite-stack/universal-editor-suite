@@ -232,7 +232,7 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![store_read, store_write, plugins_where, plugins_list, plugin_read, plugin_write, plugin_remove, set_zoom, window_labels, window_destroy,
-      folders::folder_pick, folders::folder_saved, folders::folder_forget, folders::folder_entries, folders::folder_stat,
+      folders::ask, folders::folder_pick, folders::folder_saved, folders::folder_forget, folders::folder_entries, folders::folder_stat,
       folders::folder_read, folders::folder_read_bytes, folders::folder_write, folders::folder_write_bytes, folders::folder_remove, folders::file_save, folders::file_open,
       #[cfg(windows)] pages::page_pdf,
       #[cfg(not(windows))] pages::page_print

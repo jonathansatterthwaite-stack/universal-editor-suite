@@ -116,7 +116,7 @@ export interface ProjectDeps {
   undo: UndoStack;
   kinds: () => Map<string, KindInfo>;
   notify: (m: string, o?: { kind?: 'error' | 'info' }) => void;
-  confirm: (m: string) => boolean;
+  confirm: (m: string) => Promise<boolean>;
   /** Write the session now. Every save waits for it, so after a crash the session is never older than the files, and it knows which new files the save was writing. */
   keepSession?: () => Promise<void>;
   /** Puts the files a Document refers to in the folder it is saved in (attachments.ts). */
@@ -218,7 +218,7 @@ export function createProject(d: ProjectDeps): HostProject {
   async function open(folder?: string): Promise<boolean> {
     d.store.flush();
     const changed = savable().filter(x => unsaved(x.id));
-    if (changed.length && !d.confirm(`Open another folder and lose the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}?`)) return false;
+    if (changed.length && !(await d.confirm(`Open another folder and lose the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}?`))) return false;
     let f: FolderInfo | undefined;
     try {
       if (folder) {

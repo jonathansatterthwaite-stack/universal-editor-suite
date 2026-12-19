@@ -112,7 +112,7 @@ function setup<S extends PluginStore = ReturnType<typeof memoryStore>>(o: { buil
     read: async () => o.state,
     write: async t => void (written = JSON.parse(t)),
     notify: m => notes.push(m),
-    confirm: m => (asked.push(m), o.confirm ?? true),
+    confirm: async m => (asked.push(m), o.confirm ?? true),
     required: () => ['core.props'],
     restart: types => (restarted.push(types), () => {}),
     forget: m => forgotten.push(m.id),
@@ -226,6 +226,14 @@ describe('plugin manager', () => {
     expect(registry.status('ext.maps')).toBeUndefined();
     expect(mgr.rows().map(r => r.id)).toEqual(['core.outline']);
     expect(await mgr.remove('core.outline')).toBe(false);
+  });
+
+  it('keeps a Plugin when the answer to removing it is no', async () => {
+    const store = memoryStore({ 'ext.maps': { 'plugin.json': JSON.stringify(manifest('ext.maps')), 'main.js': code('ext.maps', 'm') } });
+    const { mgr } = setup({ store, confirm: false });
+    await mgr.start();
+    expect(await mgr.remove('ext.maps')).toBe(false);
+    expect(store.dirs.has('ext.maps')).toBe(true);
   });
 
   it('runs a linked folder, and loads it again when its files change', async () => {

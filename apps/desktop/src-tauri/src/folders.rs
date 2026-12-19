@@ -13,7 +13,7 @@ use std::{
   time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Folder {
@@ -110,6 +110,12 @@ fn resolve(app: &tauri::AppHandle, state: &State<Folders>, id: &str, path: &str,
 
 fn info(f: &Folder) -> FolderInfo {
   FolderInfo { id: f.id.clone(), name: f.name.clone(), opened: f.opened, ready: f.path.is_dir() }
+}
+
+/// Ask the user a question with OK and Cancel. The page's own `confirm` cannot: here it gives no answer to wait for.
+#[tauri::command]
+pub async fn ask(app: tauri::AppHandle, window: tauri::WebviewWindow, message: String) -> bool {
+  app.dialog().message(message).kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::OkCancel).parent(&window).blocking_show()
 }
 
 /// Ask the user for a folder with the system's picker. None if they cancel.

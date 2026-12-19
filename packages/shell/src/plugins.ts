@@ -77,7 +77,7 @@ export interface PluginManagerOptions {
   read(): Promise<unknown>;
   write(text: string): Promise<void>;
   notify(message: string, o?: { kind?: 'info' | 'error' }): void;
-  confirm(message: string): boolean;
+  confirm(message: string): Promise<boolean>;
   /** Plugins the host app cannot do without. */
   required(): string[];
   /**
@@ -425,7 +425,7 @@ export function createPluginManager(o: PluginManagerOptions): PluginManager {
       const m = p.manifest;
       const had = recs.get(m.id);
       if (had && had.source !== 'installed') return o.notify(`“${m.name}” (${m.id}) ${had.source === 'app' ? 'comes with the app' : 'is linked from a folder'}, so it cannot be installed as well.`, { kind: 'error' }), false;
-      if (!trust(m, had ? `Replace “${had.manifest?.name}” ${had.manifest?.version} with` : 'Install')) return false;
+      if (!(await trust(m, had ? `Replace “${had.manifest?.name}” ${had.manifest?.version} with` : 'Install'))) return false;
       const store = o.store;
       try {
         await store.write(m.id, { 'plugin.json': p.text, [safePath(m.main!)!]: p.code });
@@ -457,7 +457,7 @@ export function createPluginManager(o: PluginManagerOptions): PluginManager {
         if (!(had.source === 'linked' && had.dir === p.folder)) files.forget(p.folder);
         return o.notify(`“${m.name}” (${m.id}) is already here (${had.source === 'app' ? 'it comes with the app' : had.source}). Remove it first.`, { kind: 'error' }), false;
       }
-      if (!trust(m, 'Run')) return files.forget(p.folder), false;
+      if (!(await trust(m, 'Run'))) return files.forget(p.folder), false;
       const rec = linkedRec(p.folder, m, await stampOf(p.folder, m.main!));
       for (const [k, r] of recs) if (r.source === 'linked' && r.dir === p.folder) recs.delete(k);
       let errs: string[] = [];
@@ -497,7 +497,7 @@ export function createPluginManager(o: PluginManagerOptions): PluginManager {
       if (r.source === 'app') return o.notify(`“${nameOf(id)}” comes with the app. It can be turned off, not removed.`, { kind: 'error' }), false;
       const name = nameOf(id);
       if (r.source === 'installed') {
-        if (!o.confirm(`Remove “${name}”? Its files are deleted from the Plugins folder.`)) return false;
+        if (!(await o.confirm(`Remove “${name}”? Its files are deleted from the Plugins folder.`))) return false;
         try {
           if (r.dir) await o.store?.remove(r.dir);
         } catch (e) {

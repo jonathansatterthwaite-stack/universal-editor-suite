@@ -90,6 +90,8 @@ export interface ShellOptions {
   windows?: { list(): Promise<string[]>; destroy(id: string): unknown };
   /** Saving and opening one text file (Workspace and theme files). Defaults to the browser's dialogs. */
   fileDialogs?: FileDialogs;
+  /** Ask a question with OK and Cancel. Defaults to the browser's `confirm`, which the desktop app's pages cannot use. */
+  ask?: (view: Window, message: string) => boolean | Promise<boolean>;
   /** How pages are printed, and made into PDFs. Defaults to the browser's print dialog. */
   printer?: Printer;
 }
@@ -335,6 +337,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const store = new DataStore(undo);
   const files = opts.files ?? createFiles(() => activeWin?.view ?? window);
   const fileDialogs = opts.fileDialogs ?? browserFileDialogs;
+  /** Only a plain yes is a yes: no window to ask in, or a question that fails, is a no. */
+  const ask = async (message: string) => {
+    try {
+      return !!activeWin && (await (opts.ask ? opts.ask(activeWin.view, message) : activeWin.view.confirm(message))) === true;
+    } catch (e) {
+      activeWin.notify(`The question could not be shown, so nothing was done: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
+      return false;
+    }
+  };
   const printer = opts.printer ?? browserPrinter;
   const jsonFile = (title: string) => ({ title, extensions: ['.json'] });
   if (session) {
@@ -444,7 +455,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     files, store, undo,
     kinds: () => registry.kinds(),
     notify: (m, o) => activeWin.notify(m, o),
-    confirm: m => activeWin.view.confirm(m),
+    confirm: ask,
     attachments: { save: (doc, data, to) => attachments.save(doc, data, to), clear: () => attachments.clear() },
     keepSession: () => save(),
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
@@ -1132,7 +1143,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     read: () => pluginState,
     write: text => writeFile('plugins.json', text),
     notify: (m, o) => (activeWin ? activeWin.notify(m, o) : problems.push(m)),
-    confirm: m => (activeWin ? activeWin.view.confirm(m) : false),
+    confirm: ask,
     // Preferences are shown by this editor: without it they could not be turned on again.
     required: () => opts.plugins.filter(p => p.manifest?.contributes?.editors?.some(e => e.id === PREFERENCES_EDITOR)).map(p => p.manifest.id),
     restart: types => {

@@ -1164,3 +1164,18 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 |---|---|
 | `rowlist.ts` vs the shell's Solid lists | Plugins do not have to use Solid, and the shell's own lists are short. |
 | The look of a row vs comparing elements | Comparing needs the new element made first, which is most of the work. |
+
+
+# Thirty-fourth review: questions in the desktop app (2026-12-19)
+
+## 129. One way to ask — Merge (applied)
+**Found:** the Project and the Plugin manager each called the page's `confirm`. The desktop app replaces that with one that returns a promise and was not allowed to show anything, so every question was skipped and taken as a yes: opening another folder with unsaved changes, and installing, linking or removing a Plugin.
+
+**Applied:** both ask through one `ask` in the shell, which the host app provides and which waits for the answer. A question that cannot be shown counts as a no.
+
+## Checked and kept (thirty-fourth review)
+
+| Pair | Why they stay |
+|---|---|
+| `ask` vs `fileDialogs` | One answers yes or no, the other gives files. A host can provide either alone. |
+| The system's dialog vs one drawn by the shell | The shell has no dialog of its own yet. `ask` is where one would go. |

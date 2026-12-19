@@ -121,6 +121,7 @@ mountShell(document.getElementById('app')!, {
   ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
     // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.
     files: nativeFiles((c, a, o) => tauri.core.invoke(c, a, o)), fileDialogs: nativeFileDialogs((c, a, o) => tauri.core.invoke(c, a, o)), printer: nativePrinter((c, a, o) => tauri.core.invoke(c, a, o)),
+    ask: (_view: Window, message: string) => tauri.core.invoke<boolean>('ask', { message }),
     // A pop-up closed from the page stays in the taskbar: the window itself is closed from Rust.
     windows: {
       list: () => tauri.core.invoke<string[]>('window_labels'),

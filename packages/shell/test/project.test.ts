@@ -107,7 +107,7 @@ function setup(start: Record<string, string>, confirm = true) {
     ['files.folder', { id: 'files.folder', title: 'Folder', plugin: 'o', transient: true }],
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
   ]);
-  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: () => confirm, replaced: () => replaced++ });
+  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => confirm, replaced: () => replaced++ });
   void new CommandRegistry();
   return { undo, store, fs, notes, project, replaced: () => replaced };
 }
