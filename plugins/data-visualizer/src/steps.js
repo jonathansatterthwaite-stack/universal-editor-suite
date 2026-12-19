@@ -12,7 +12,8 @@
  *        t: a target adapter the host builds (see "Targets" below)
  *   Steps.list(t, group?)  algorithms that fit this target      Steps.get(id)
  *   Steps.labelOf(a, t)   Steps.GROUPS (group → heading)
- *   Steps.player({ bar: () => element, pause: () => ms at 1×, speed?: { get, set } })  one per host; one run at a time.
+ *   Steps.player({ bar: () => element, pause: () => ms at 1×, speed?: { get, set }, scroller?: () => element })  one per host;
+ *     one run at a time. `scroller` is what scrolls `bar`, if anything: the Step bar stays at the bottom of what is in sight.
  *        speed is the Area's one speed: the Step bar's speed button edits it, so it matches the editor's own control
  *     .run(algorithm, t, input, { prepare(step), show(step, info), end(summary | null, info), refuse(msg) })  → Promise
  *        prepare runs before a step's act (its result is info.before); end gets null when stopped;
@@ -247,7 +248,7 @@ import { Motion } from './motion.js';
 
   // speed: { get, set } – the Area's one speed (Editor state). The Step bar's speed button and the editor's
   // own speed control change the same value; pause() is the time per step at 1×, without speed applied.
-  function player({ bar: where, pause: basePause, speed: areaSpeed }) {
+  function player({ bar: where, pause: basePause, speed: areaSpeed, scroller }) {
     let running = false, paused = false, fast = false, cancelled = false, wake = null, timer = null, el = null, own = 1;
     const spd = areaSpeed || { get: () => own, set: v => { own = v; } };
     const p = {};
@@ -282,8 +283,21 @@ import { Motion } from './motion.js';
       });
       box.classList.add('ui-stepping');
       box.appendChild(el);
+      const view = scroller && scroller();
+      if (!view) return;
+      const place = () => {
+        if (!el || !el.parentElement) return;
+        const below = el.parentElement.getBoundingClientRect().bottom - view.getBoundingClientRect().top - view.clientTop - view.clientHeight;
+        el.style.bottom = below > 0 ? `${below + 14}px` : '';
+      };
+      const sizes = new (view.ownerDocument.defaultView.ResizeObserver)(place);
+      sizes.observe(view); sizes.observe(box);
+      view.addEventListener('scroll', place);
+      unplace = () => { sizes.disconnect(); view.removeEventListener('scroll', place); };
+      place();
     }
-    function unmount() { if (el) { el.parentElement && el.parentElement.classList.remove('ui-stepping'); el.remove(); el = null; } }
+    let unplace = () => {};
+    function unmount() { unplace(); if (el) { el.parentElement && el.parentElement.classList.remove('ui-stepping'); el.remove(); el = null; } }
     function onKey(e) {
       if (!running || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       const k = { ' ': () => paused ? p.resume() : p.pause(), ArrowRight: p.next, Escape: p.stop }[e.key];

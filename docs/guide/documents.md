@@ -1,0 +1,80 @@
+# Documents and saving
+
+A **Document** is one thing you work on. There are four kinds:
+
+| Kind | Editor | File name |
+|---|---|---|
+| **Flow** | Flow: text with headings, lists and pictures | `.flow.json` |
+| **Data** | Data Visualizer: lists, dictionaries, graphs | `.data.json` |
+| **Scene** | Shapes: simple drawings | `.scene.json` |
+| **Text** | Text Editor: plain text | `.text.json` |
+
+## Make, switch and delete Documents
+
+Editors that show a Document have a **Document selector** in the header, after the editor's name:
+
+- the **document button** lists the open Documents of that kind, so you can switch between them or duplicate one. For Flows and Texts it also imports and
+  exports.
+- the **name** can be changed: click it and type
+- **+** makes a new Document
+- **×** deletes it. Ctrl+Z brings it back.
+
+The [Outliner](editors.md#the-outliner) lists every open Document of every kind. Clicking one there selects it, so that
+Properties and the File menu use it. It does not change what the other editors show: use their Document selector for that.
+
+Two Areas can show the same Document. A change in one appears in the other.
+
+## Save your work in a folder
+
+The app saves into a folder, called the **Project**. Each Document is one file in it. This needs Chrome, Edge or the
+desktop app.
+
+- **File › Save** (Ctrl+S) writes every Document that has changed. The first time, it asks for a folder.
+- **File › Save As…** (Ctrl+Shift+S) writes all of them to another folder.
+- **File › Open Folder…** (Ctrl+O) opens a folder you saved before, with every Document in it.
+
+An orange dot marks what is not saved yet: beside a Document in the Outliner, and beside the Project's name at the top left.
+
+Good to know:
+
+- Opening another folder closes the Documents you have open. If any have unsaved changes, the app asks first.
+- Deleting a Document removes its file the next time you save. Until then, Ctrl+Z brings back both.
+- Other files in the folder are left alone.
+- If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
+  in this browser, so save to a folder anything you want to keep.
+
+## Undo
+
+**Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes. There is one history for everything: every Document, and
+the window's layout. The [Undo History](editors.md#undo-history) editor lists all the steps and can jump to any of them.
+
+The app keeps the last 200 steps. You can change this in Preferences. The history is cleared when the app closes or you open
+another folder.
+
+## Import files
+
+Use **File › Import Document…**, or drop files or a folder on the window.
+
+| File | Becomes |
+|---|---|
+| Markdown (`.md`) | a Flow |
+| HTML (`.html`) | a Flow |
+| Plain text (`.txt`) | a Flow or a Text. The app asks, or goes by the editor you drop it on. |
+
+Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is
+the easiest way. Importing makes a copy: the original file never changes.
+
+Tables are not supported yet, so they come in as plain text in columns.
+
+## Export and print
+
+First click in the Document you want. Then use the File menu:
+
+- **Export as Markdown…**, **HTML…** or **Plain Text…** writes a copy for other apps.
+- **Export as PDF…** makes a PDF. In the Windows app it saves a file. Elsewhere the print dialog opens, where you choose
+  to save as PDF.
+- **Print…** (Ctrl+P) prints.
+
+Flows and Texts can be exported and printed. Data and Scenes cannot yet.
+
+The paper size and page numbers are in **Edit › Preferences…**, under **App**.

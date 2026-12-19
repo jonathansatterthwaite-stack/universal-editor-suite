@@ -13,6 +13,8 @@ Plugin API.
 **Try it:** [the browser demo and the design mockups](https://jonathansatterthwaite-stack.github.io/universal-editor-suite/),
 published from `main` by GitHub Pages.
 
+**Learn to use it:** the [user guide](docs/guide/README.md).
+
 ## Status
 
 Built:
@@ -56,7 +58,7 @@ Built:
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
 
-Not built yet: tables in a Flow, the Grid and Page editors, import and export. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+Not built yet: tables in a Flow, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.
 
 ## Run it
 
@@ -78,6 +80,7 @@ open instead of opening a second one.
 
 ## Docs
 
+- [docs/guide/](docs/guide/README.md): how to use the app. The rest is for people building it.
 - [docs/PLAN.md](docs/PLAN.md): Chimerikal, the framework: its architecture and milestones.
 - [docs/SUITE.md](docs/SUITE.md): the product plan: the three blocks, the phases and the file format.
 - [docs/format.md](docs/format.md): the files in a Project folder, and how a save writes them.

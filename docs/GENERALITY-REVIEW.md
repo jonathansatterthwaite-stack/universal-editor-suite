@@ -1187,3 +1187,23 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 **Found:** `run-desktop.bat` had a second way to start, with its own Tauri settings, for when a dev server was already running. Changing between the two compiled the app again (over a minute), and failed while the app was open. `npm run tauri:dev` had no such way. Anything on port 5173 was taken for this app.
 
 **Applied:** `scripts/dev-server.mjs` finds or starts the server for both, and refuses another program's page. The launcher keeps only what a double-click needs: finding Rust and Node, installing packages when the list has changed, and showing the window that is already open.
+
+
+# Thirty-sixth review: the user guide (2026-12-19)
+
+## 131. One guide, beside the design docs (applied)
+**Found:** the README's list of features was the only help there was, and Help › Documentation opened it. It is written for people building the app.
+
+**Applied:** `docs/guide/`, eight pages for people using it, opened by Help › User Guide. What every editor shares (the Document selector, Undo, Find, import and export) is explained once, not for each editor. The README keeps its short list and points to the guide. Writing it showed that a Step-through's bar could be below the part of the Area in sight; the engine now keeps it in view for every editor that uses it.
+
+## 132. The Outliner does not show the Document it picks (open)
+**Found:** clicking a Document in the Outliner, or making one there, makes it active but shows it in no editor. The guide has to tell users to pick it again in an editor's Document selector. Importing already shows the new Document in an editor of its kind.
+
+**Proposed:** one rule for all three: use what importing does when a Document is double-clicked or made in the Outliner. Double-click renames now, so that needs a decision.
+
+## Checked and kept (thirty-sixth review)
+
+| Pair | Why they stay |
+|---|---|
+| The guide vs GLOSSARY.md | The glossary defines terms exactly, for design. The guide says only what a user needs to act. |
+| The guide vs the site's "In the demo" list | The list is a taste for visitors, on one page. The guide is complete. |

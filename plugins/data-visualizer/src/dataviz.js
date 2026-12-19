@@ -720,7 +720,7 @@ import { track } from './drag.js';
     // ---------- Step-through ----------
     // One engine (shared/steps.js) runs every algorithm; this file only says how a Value is read and
     // swapped, and how each step's marks look. The Step bar, speed, pausing and Stop are the engine's.
-    const stepper = Steps.player({ bar: () => { const b = toastBox(); return b && b.parentElement; }, pause: () => reduced() ? 380 : 546, speed: { get: () => o.speed, set: setSpeed } });
+    const stepper = Steps.player({ bar: () => { const b = toastBox(); return b && b.parentElement; }, pause: () => reduced() ? 380 : 546, speed: { get: () => o.speed, set: setSpeed }, scroller: () => main });
     function stepTarget(v) {
       if (!v || (v.kind !== 'list' && v.kind !== 'linked')) return null;
       const items = v.items;

@@ -139,7 +139,7 @@ function setUp(shell: ShellApi) {
   // Help links for this app. Plugins and apps add to the top bar's menus the same way.
   const REPO = 'https://github.com/jonathansatterthwaite-stack/universal-editor-suite';
   for (const [id, title, url, order] of [
-    ['help.docs', 'Documentation', `${REPO}#readme`, 10],
+    ['help.docs', 'User Guide', `${REPO}/blob/main/docs/guide/README.md`, 10],
     ['help.plan', 'Framework Plan', `${REPO}/blob/main/docs/PLAN.md`, 11],
     ['help.bug', 'Report a Bug', `${REPO}/issues/new`, 20],
   ] as const) {

@@ -1,0 +1,67 @@
+# Keyboard shortcuts
+
+On a Mac, press **Cmd** for Ctrl, except for Ctrl+Space. You can change the shortcuts under Everywhere and Find, and the Flow
+formatting ones, in **Edit › Preferences…** under **Keymap**.
+
+## Everywhere
+
+| Keys | What they do |
+|---|---|
+| F3 | Command Search |
+| Ctrl+Space | Fill the window with the Area under the pointer, and back |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z or Ctrl+Y | Redo |
+| Ctrl+O | Open Folder |
+| Ctrl+S | Save |
+| Ctrl+Shift+S | Save As |
+| Ctrl+P | Print |
+| Esc | Cancel a drag, or close a menu |
+
+## Find
+
+| Keys | What they do |
+|---|---|
+| Ctrl+F | Find |
+| Ctrl+H (Cmd+Option+F on a Mac) | Find and Replace |
+| Ctrl+G or Enter | Next match |
+| Ctrl+Shift+G or Shift+Enter | Previous match |
+
+Enter and Shift+Enter work while you are in the Find bar.
+
+## Flow editor
+
+| Keys | What they do |
+|---|---|
+| Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
+| Ctrl+Shift+X | Strikethrough |
+| Ctrl+K | Link |
+| Tab, Shift+Tab | Move a list item in or out |
+| Shift+Enter | New line in the same paragraph |
+
+There are also [things to type](writing.md#type-it-instead) at the start of a line.
+
+## Outliner
+
+| Keys | What they do |
+|---|---|
+| Up, Down, Home, End | Move through the list |
+| Right, Left | Open or close what is inside |
+| Shift+Up, Shift+Down | Select several |
+| F2 | Rename a Document |
+| Delete | Delete a Document |
+
+## Data Visualizer
+
+| Keys | What they do |
+|---|---|
+| Delete | Remove the selected item |
+| Space | Pause or go on, in a step-through |
+| → | One step on |
+| Esc | Stop a step-through and put the data back |
+
+## Undo History
+
+| Keys | What they do |
+|---|---|
+| Up, Down, Home, End | Go to another step |
+| Ctrl+C | Copy the step's Command |
