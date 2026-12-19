@@ -117,6 +117,7 @@ describe('HTML', () => {
     expect(page).toContain('<title>A &lt;b&gt; &amp; c</title>');
     expect(page).toContain('<p dir="auto">Hi <strong>you</strong></p>\n<p dir="auto"><img alt="dot" width="40" src="data:image/png;base64,eA==">lost</p>');
     expect(page).not.toContain('attachment');
+    expect(await writeHtml({ name: 'x', data: { content: [p('小さな月'), p('달'), p('月')] } }, o.h)).toContain('<p dir="auto" lang="ja">小さな月</p>\n<p dir="auto" lang="ko">달</p>\n<p dir="auto">月</p>');
     expect(o.warnings).toEqual(['1 image was not found, so only the description is there.']);
   });
 

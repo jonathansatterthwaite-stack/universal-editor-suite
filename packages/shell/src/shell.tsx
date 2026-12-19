@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -31,6 +31,7 @@ import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs';
+import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
 import { createProject, safeFileName } from './project';
 import { mountSelector } from './docselector';
@@ -88,6 +89,8 @@ export interface ShellOptions {
   windows?: { list(): Promise<string[]>; destroy(id: string): unknown };
   /** Saving and opening one text file (Workspace and theme files). Defaults to the browser's dialogs. */
   fileDialogs?: FileDialogs;
+  /** How pages are printed, and made into PDFs. Defaults to the browser's print dialog. */
+  printer?: Printer;
 }
 
 export interface ShellApi {
@@ -136,6 +139,7 @@ const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!ownUndo' },
   { key: 'Ctrl+Y', command: 'screen.redo', when: '!ownUndo' },
   { key: 'F3', command: 'app.search' },
+  { key: 'Mod+P', command: 'data.print' },
   { key: 'Mod+F', command: 'find.open' },
   // Cmd+H hides the app on a Mac.
   { key: isMacPlatform() ? 'Mod+Alt+F' : 'Mod+H', command: 'find.open', args: { replace: true } },
@@ -152,6 +156,11 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
     options: [{ value: 'system', label: 'Same as system' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   'app.undoSteps': { type: 'number', default: 200, title: 'Undo Steps', description: 'How many steps Undo keeps.', min: 10, max: 1000, step: 10 },
+  'app.paper': {
+    type: 'choice', default: 'region', title: 'Paper Size', description: 'The paper Documents are printed on, and the size of the pages in a PDF.',
+    options: [{ value: 'region', label: 'Usual for my region' }, ...Object.entries(PAPERS).map(([value, label]) => ({ value, label }))],
+  },
+  'app.pageNumbers': { type: 'boolean', default: true, title: 'Page Numbers', description: 'Number the pages of what is printed, and of PDFs.' },
   'app.tooltips': { type: 'boolean', default: true, title: 'Tooltips', description: 'Show a tooltip when the pointer rests on a button or other control.' },
   'app.tooltipDelay': { type: 'number', default: 500, title: 'Tooltip Delay', description: 'How long the pointer rests before the first tooltip shows. Moving on to the next control shows its tooltip at once.', min: 0, max: 2000, step: 50, unit: 'ms' },
   'app.commandTooltips': { type: 'boolean', default: false, title: 'Command Tooltips', description: 'Show the id of the Command a control runs, for writing Plugins and scripts (Blender’s Python Tooltips).' },
@@ -320,6 +329,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const store = new DataStore(undo);
   const files = opts.files ?? createFiles(() => activeWin?.view ?? window);
   const fileDialogs = opts.fileDialogs ?? browserFileDialogs;
+  const printer = opts.printer ?? browserPrinter;
   const jsonFile = (title: string) => ({ title, extensions: ['.json'] });
   if (session) {
     for (const d of session.documents) {
@@ -454,8 +464,16 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       };
     },
   };
+  /** The format a kind's Documents are printed from. */
+  const pageFormat = (kind: string | undefined) => registry.formats().find(f => f.print && f.kind === kind);
+  /** A PDF is the app's own format, for every kind that can be printed. */
+  const PDF = 'app.pdf';
+  const allFormats = (kind: string | undefined): FormatInfo[] => {
+    const page = pageFormat(kind);
+    return [...registry.formats().filter(f => f.kind === kind), ...(page ? [{ id: PDF, kind: page.kind, title: 'PDF', extensions: ['.pdf'], export: true, plugin: page.plugin }] : [])];
+  };
   const formatsOf = (kind: string) =>
-    registry.formats().filter(f => f.kind === kind).map(f => ({ id: f.id, title: f.title, ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}) }));
+    allFormats(kind).map(f => ({ id: f.id, title: f.title, ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}) }));
   /** The File menu's Import, and an Export for each format the active Document can be written in. */
   function formatEntries(): MenuEntry[] {
     const doc = store.active();
@@ -463,7 +481,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     const at = { menu: 'file', group: 'format' } as const;
     return [
       { ...at, command: 'data.import', order: 17 },
-      ...registry.formats().filter(f => f.export && f.kind === kind).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
+      ...allFormats(kind).filter(f => f.export).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
+      { ...at, command: 'data.print', order: 19 },
     ];
   }
   const allEntries = () => [...entries, ...formatEntries()];
@@ -629,6 +648,47 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const title = (f: FormatInfo) => registry.kinds().get(f.kind)?.title ?? f.kind;
       w.popup(at, [{ header: `Import “${name}” as` }, ...fits.map((f): MenuItem => ({ label: title(f), sub: f.title, run: () => resolve(f) }))], () => setTimeout(() => resolve(undefined)));
     });
+  /** A Document as a file; undefined if its Plugin could not start, which the registry has said. */
+  const written = async (f: FormatInfo, info: DocumentInfo, notes: string[]) =>
+    (await formatCode(f))?.write?.({ name: info.name, data: store.get(info.id) ?? null }, formatHost(notes, info.id));
+  /** A Document as a page to print, on the paper the user has. */
+  const pageOf = async (info: DocumentInfo, notes: string[]) => {
+    const f = pageFormat(info.kind);
+    const file = f && (await written(f, info, notes));
+    if (!f || file === undefined) return undefined;
+    const paper = settings.get<string>('app.paper');
+    return printable(typeof file === 'string' ? file : await file.text(), {
+      name: info.name,
+      html: /^\.html?$/.test(f.extensions[0]!),
+      paper: paper in PAPERS ? (paper as Paper) : paperOf(navigator.language),
+      numbers: settings.get<boolean>('app.pageNumbers'),
+    });
+  };
+  /** After what was just changed is on screen: a print dialog stops all drawing. */
+  const drawn = (view: Window) => new Promise<void>(r => (view.requestAnimationFrame(() => view.setTimeout(r, 30)), view.setTimeout(r, 300)));
+  command<W & { doc?: string }>({
+    id: 'data.print', title: 'Print…', when: 'data.canPrint',
+    run: async a => {
+      const w = winOf(a);
+      const doc = a?.doc ?? store.active();
+      if (doc) store.flush(doc);
+      const info = doc === undefined ? undefined : store.info(doc);
+      if (!w || !info) return false;
+      const notes: string[] = [];
+      try {
+        const page = await pageOf(info, notes);
+        if (page === undefined) return w.notify(`“${info.name}” cannot be printed.`, { kind: 'error' }), false;
+        if (notes.length) {
+          w.notify(andOthers(notes).trim());
+          await drawn(w.view);
+        }
+        await printer.print(w.view, page);
+      } catch (e) {
+        return w.notify(`“${info.name}” cannot be printed: ${why(e)}`, { kind: 'error' }), false;
+      }
+      return true;
+    },
+  });
   command<W & { doc?: string; format: string }>({
     id: 'data.export', title: 'Export Document',
     run: async a => {
@@ -637,13 +697,24 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (doc) store.flush(doc);
       const info = doc === undefined ? undefined : store.info(doc);
       if (!w || !info) return false;
-      const f = registry.formats().find(x => x.export && x.kind === info.kind && x.id === a?.format);
+      const f = allFormats(info.kind).find(x => x.export && x.id === a?.format);
       if (!f) return w.notify(`“${info.name}” cannot be exported in that format.`, { kind: 'error' }), false;
       const notes: string[] = [];
       try {
-        const code = await formatCode(f);
-        if (!code?.write) return false;
-        const file = await code.write({ name: info.name, data: store.get(info.id) ?? null }, formatHost(notes, info.id));
+        let file: Blob | string | undefined;
+        if (f.id !== PDF) file = await written(f, info, notes);
+        else {
+          const page = await pageOf(info, notes);
+          if (page === undefined) return false;
+          if (!printer.pdf) {
+            w.notify(`To make a PDF, choose “Save as PDF” in the print dialog.${andOthers(notes)}`);
+            await drawn(w.view);
+            await printer.print(w.view, page);
+            return true;
+          }
+          file = await printer.pdf(page);
+        }
+        if (file === undefined) return false;
         if (!(await fileDialogs.save(w.view, safeFileName(info.name) + f.extensions[0], file, { title: f.title, extensions: f.extensions }))) return false;
       } catch (e) {
         return w.notify(`“${info.name}” cannot be exported: ${why(e)}`, { kind: 'error' }), false;
@@ -1975,6 +2046,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             editor: a?.editor.type, 'area.maximized': !!current.maximized, inputFocused: isTextInput(view.document.activeElement), ownUndo: ownUndo(view.document.activeElement), gesture: gestureActive,
             'find.can': !!findArea(), 'find.open': !!findOf(typingArea() ?? activeId)?.isOpen,
             'data.canImport': registry.formats().some(f => f.import),
+            'data.canPrint': !!pageFormat(store.info(store.active() ?? '')?.kind),
             'window.main': o.main, 'window.closable': !o.first,
           };
         },

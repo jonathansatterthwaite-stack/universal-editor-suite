@@ -309,6 +309,7 @@
 .ck-find .hbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text) !important; }
 .ck-find-count { min-width: 64px; padding: 0 5px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .ck-find.none .ck-find-count { color: var(--warn); }
+.ck-print { position: fixed; width: 0; height: 0; border: 0; }
 .ck-find-slot { flex: none; container-type: inline-size; }
 /* A narrow Area: the buttons go below their field. */
 @container (max-width: 330px) {

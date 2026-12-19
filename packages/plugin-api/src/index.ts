@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.9';
+export const API_VERSION = '0.10.10';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -626,8 +626,12 @@ export interface PluginContributions {
    * Formats of other apps that Documents of a kind are imported from and exported to, each with the endings of its
    * files, such as `.md` (the first is the one it writes). The code (`formats`) has `read` for `import` and `write` for
    * `export`. They are in the File menu, the Document selector and the Outliner. Since 0.10.9.
+   *
+   * `print`: what `write` gives is a whole HTML page that needs no other file, or plain text (by its ending), and the
+   * host prints it and makes PDFs of it. The page's own print rules (`@page`, `@media print`) win over the host's paper
+   * and margins. Since 0.10.10.
    */
-  formats?: { id: string; kind: string; title: string; extensions: string[]; import?: boolean; export?: boolean }[];
+  formats?: { id: string; kind: string; title: string; extensions: string[]; import?: boolean; export?: boolean; print?: boolean }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];

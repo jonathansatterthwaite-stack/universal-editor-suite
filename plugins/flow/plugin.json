@@ -2,7 +2,7 @@
   "id": "core.flow",
   "name": "Flow",
   "version": "0.1.0",
-  "apiVersion": "^0.10.9",
+  "apiVersion": "^0.10.10",
   "description": "The word processor: flowing text with headings, lists, quotes, code, links and images.",
   "main": "src/index.ts",
   "contributes": {
@@ -12,7 +12,7 @@
     "documentKinds": [{ "id": "flow", "title": "Flow", "extension": ".flow.json" }],
     "formats": [
       { "id": "flow.markdown", "kind": "flow", "title": "Markdown", "extensions": [".md", ".markdown"], "import": true, "export": true },
-      { "id": "flow.html", "kind": "flow", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true },
+      { "id": "flow.html", "kind": "flow", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true, "print": true },
       { "id": "flow.text", "kind": "flow", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true }
     ],
     "commands": [

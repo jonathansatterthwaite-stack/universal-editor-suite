@@ -343,7 +343,9 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-log",
+ "webview2-com",
  "whole-file",
+ "windows",
 ]
 
 [[package]]

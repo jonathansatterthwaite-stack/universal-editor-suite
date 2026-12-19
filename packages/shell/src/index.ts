@@ -7,4 +7,5 @@ export { readSession, readWorkspaceFile, type Session, type Workspace } from './
 export { typeOfFile } from './attachments';
 export type { HostFiles } from './files';
 export type { FileDialogs, FileType } from './filedialogs';
+export { browserPrinter, type Printer } from './print';
 export { importCode, opfsPluginStore, readManifest, type PluginManager, type PluginRow, type PluginStore } from './plugins';

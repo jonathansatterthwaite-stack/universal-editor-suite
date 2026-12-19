@@ -103,7 +103,7 @@ What falls out of this, with no extra subsystems:
 │        built: themes · Find · planned: clipboard · search in every Document                 │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│  File: a Project folder of Document files · the session · import/export · planned: PDF      │
+│  File: a Project folder of Document files · the session · import/export · print and PDF     │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
           later: IronCalc (WASM) for formulas · Rust (Tauri side) or WASM for pixel hot paths
 ```
@@ -119,7 +119,7 @@ What falls out of this, with no extra subsystems:
 | Document model | Documents in a `DataStore` with one Selection each; every change is a Command with arguments and one Undo step | No CRDT: one writer per file. ([ADR-0003](adr/0003-single-writer-operation-log.md)) |
 | Formulas (Phase 2) | **IronCalc** prebuilt WASM package | Excel-compatible formulas without writing Rust. |
 | Native file | A **Project folder**: one JSON file per Document, in the user's own folders | Readable, diffable, arranged in the Outliner. ([ADR-0006](adr/0006-project-folder.md), which replaces ADR-0004's SQLite file) |
-| PDF export | The webview's print-to-PDF | WebView2 on Windows can print to PDF; macOS and Linux need checking, with a Rust-side fallback if they fall short. |
+| PDF export | The webview's print-to-PDF (*built*, PLAN.md §7.11) | WebView2 makes a PDF without a dialog. macOS, Linux and browsers use the print dialog, which saves PDFs; the macOS and Linux apps still need checking by hand. |
 | Spellcheck | The system webview's spellchecker | Differs per OS. |
 | Build | **Vite** + **npm workspaces**; the Tauri bundler for Windows, macOS and Linux installers | |
 | Tests | **Vitest** with fast-check property tests; Playwright for end-to-end tests | |
@@ -197,7 +197,7 @@ them as ordering, not promises.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
-- **Import/export:** Markdown, HTML, plain text (*built*, 2026-12-19: PLAN.md §7.10). PDF via print.
+- **Import/export:** Markdown, HTML, plain text (*built*, 2026-12-19: PLAN.md §7.10). PDF via print (*built*, 2026-12-19: PLAN.md §7.11).
 - Find/replace (*built*, 2026-12-18, for every editor of text: PLAN.md §7.9), spellcheck, word count.
 - Unsigned installers (Tauri bundler) for Windows, macOS and Linux on GitHub Releases, with an
   in-app "new version available" notice.
@@ -325,6 +325,6 @@ universal-editor-suite/
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
 5. ~~The Flow editor's text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
-   Next for it: grids in the text (after step 6) and PDF. ~~Import and export.~~ Done (2026-12-19). ~~Find/replace.~~ Done (2026-12-18).
+   Next for it: grids in the text (after step 6). ~~PDF. Import and export.~~ Done (2026-12-19). ~~Find/replace.~~ Done (2026-12-18).
 6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

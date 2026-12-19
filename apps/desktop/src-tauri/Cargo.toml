@@ -28,3 +28,8 @@ tauri = { version = "2.13.0", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 whole-file = { path = "whole-file" }
+
+# The versions Tauri itself uses: they must be the same.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"

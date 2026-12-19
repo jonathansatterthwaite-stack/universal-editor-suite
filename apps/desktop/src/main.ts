@@ -9,7 +9,7 @@
  */
 import { createLayout, isError, setEditorState, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
 import { mountShell, type PluginStore, type ShellApi, type ShellStorage } from '@chimerikal/shell';
-import { nativeFiles, nativeFileDialogs } from './native';
+import { nativeFiles, nativeFileDialogs, nativePrinter } from './native';
 import type { Plugin, PluginManifest } from '@chimerikal/plugin-api';
 import dataVisualizer from '@chimerikal/data-visualizer/plugin.json';
 import outliner from '@chimerikal/outliner/plugin.json';
@@ -120,7 +120,7 @@ mountShell(document.getElementById('app')!, {
   // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).
   ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
     // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.
-    files: nativeFiles((c, a, o) => tauri.core.invoke(c, a, o)), fileDialogs: nativeFileDialogs((c, a, o) => tauri.core.invoke(c, a, o)),
+    files: nativeFiles((c, a, o) => tauri.core.invoke(c, a, o)), fileDialogs: nativeFileDialogs((c, a, o) => tauri.core.invoke(c, a, o)), printer: nativePrinter((c, a, o) => tauri.core.invoke(c, a, o)),
     // A pop-up closed from the page stays in the taskbar: the window itself is closed from Rust.
     windows: {
       list: () => tauri.core.invoke<string[]>('window_labels'),

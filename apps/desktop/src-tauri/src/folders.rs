@@ -209,7 +209,7 @@ fn header(request: &tauri::ipc::Request<'_>, name: &str) -> Result<String, Strin
 }
 
 /// The bytes a message holds.
-fn body<'a>(request: &'a tauri::ipc::Request<'_>) -> Result<std::borrow::Cow<'a, [u8]>, String> {
+pub fn body<'a>(request: &'a tauri::ipc::Request<'_>) -> Result<std::borrow::Cow<'a, [u8]>, String> {
   match request.body() {
     tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.into()),
     // Where the webview cannot send bytes, they come as a list of numbers.

@@ -274,6 +274,14 @@ code { font: .92em ui-monospace, Consolas, monospace; }
 blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }
 li > p { margin: 0; }
 hr { border: 0; border-top: 1px solid #8886; margin: 2em 0; }
+@media print {
+  body { max-width: none; margin: 0; padding: 0; font-size: 11pt; line-height: 1.5; }
+  body > :first-child { margin-top: 0; }
+  p, li { orphans: 2; widows: 2; }
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  img { max-height: 90vh; object-fit: contain; break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
 `;
 
 /** One page that needs no other file. */
@@ -287,6 +295,11 @@ export async function writeHtml(doc: { name: string; data: Json }, host: FormatH
     img.removeAttribute('data-attachment');
     if (url) img.setAttribute('src', url);
     else img.replaceWith(img.getAttribute('alt') ?? '');
+  }
+  // Chinese, Japanese and Korean share characters but not their shapes: say which where the text shows it.
+  for (const el of body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, pre')) {
+    const lang = /[\u3041-\u30ff]/.test(el.textContent!) ? 'ja' : /[\uac00-\ud7a3]/.test(el.textContent!) ? 'ko' : undefined;
+    if (lang) el.setAttribute('lang', lang);
   }
   const holder = dom.createElement('div');
   const blocks = [...body.children].map(el => (holder.replaceChildren(el), holder.innerHTML));

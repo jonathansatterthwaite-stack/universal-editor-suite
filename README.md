@@ -51,6 +51,7 @@ Built:
   images are in the Outliner. (Tables are still to come.)
 - **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Plugins can add formats.
+- **Print and PDF** (Ctrl+P): Flows and Texts, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.

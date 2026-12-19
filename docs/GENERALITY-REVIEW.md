@@ -1077,3 +1077,33 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | `data.import` vs `workspace.import` and `theme.import` | Those are the app's own files and do not make a Document. They share the dialogs. |
 | A format's `read` vs pasting HTML into a Flow | Both use the schema's own rules. A paste goes into a Document and takes pictures from the clipboard; merge them if tables or pictures in pasted HTML need the same care. |
 | A format vs a template | A template has its data already; a format makes it from a file. |
+
+# Thirty-first review: printing and PDF (2026-12-19)
+
+## 118. PDF is not a format of the Flow — Generalize (applied)
+**Found:** asked for in the Flow editor, as Markdown and HTML were. But drawings, slides and cells will all want it, and none of them should make a PDF itself.
+
+**Applied:** a format that writes a page says so (`print: true`). The host makes the PDF, and offers it for every such kind. The Text Editor got it with one word in its manifest.
+
+## 119. Print and Export as PDF — Merge (applied)
+**Found:** both lay the same page out on paper. Two ways to do it would differ in margins and page breaks.
+
+**Applied:** one page (`printable`), one `Printer`. Where only a print dialog can save a PDF, Export as PDF opens it and says what to choose.
+
+## 120. Paper size and page numbers — Generalize (applied)
+**Found:** they could have been settings of the Flow.
+
+**Applied:** they are the app's Preferences, and go before the page's own rules, so a kind with fixed pages can say otherwise.
+
+## 121. Page setup for each Document (open)
+**Found:** a paper size in Preferences is the same for every Document. A letter and a poster differ.
+
+**Proposed:** wait for Pages (SUITE.md Phase 3), whose Documents have a size of their own, and give a Flow the same fields then.
+
+## Checked and kept (thirty-first review)
+
+| Pair | Why they stay |
+|---|---|
+| The page window (`page://`) vs the frame a browser prints | A frame cannot become a PDF without a dialog, and WKWebView cannot print one. Both get the same page. |
+| The HTML export vs the page to print | One file: its print rules are in it, so an exported page also prints well from a browser. |
+| `printer` vs `fileDialogs` in `ShellOptions` | Both are the system's dialogs, but a print dialog takes a page and gives nothing back. |

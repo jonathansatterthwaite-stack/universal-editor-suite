@@ -4,7 +4,7 @@
  * browser's File System Access API is Chromium only. The web side never sees a path: a picked folder is an id.
  */
 import type { FileStat, FolderEntry, FolderInfo } from '@chimerikal/plugin-api';
-import { typeOfFile, type FileDialogs, type HostFiles } from '@chimerikal/shell';
+import { browserPrinter, typeOfFile, type FileDialogs, type HostFiles, type Printer } from '@chimerikal/shell';
 
 type Invoke = <T>(cmd: string, args?: object | Uint8Array, options?: { headers: Record<string, string> }) => Promise<T>;
 type Row = FolderInfo & { opened: number };
@@ -62,6 +62,20 @@ export function nativeFiles(invoke: Invoke): HostFiles {
       return () => subs.delete(f);
     },
   };
+}
+
+/**
+ * WebView2 can make a PDF without a dialog. WKWebView cannot print a frame, so a page gets a window of its own there.
+ * WebKitGTK prints as a browser does.
+ */
+export function nativePrinter(invoke: Invoke, agent = navigator.userAgent): Printer {
+  const bytes = (page: string) => new TextEncoder().encode(page);
+  if (/Windows/.test(agent))
+    return {
+      ...browserPrinter,
+      pdf: async page => new Blob([Uint8Array.from(atob(await invoke<string>('page_pdf', bytes(page))), c => c.charCodeAt(0))], { type: 'application/pdf' }),
+    };
+  return /Mac/.test(agent) ? { print: (_view, page) => invoke<void>('page_print', bytes(page)) } : browserPrinter;
 }
 
 export function nativeFileDialogs(invoke: Invoke): FileDialogs {

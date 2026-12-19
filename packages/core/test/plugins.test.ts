@@ -325,7 +325,7 @@ describe('plugin registry', () => {
     expect(reg.add({ manifest: { ...ex([md]), id: 'other' }, load: () => ({}) })[0]).toMatch(/the format ex\.md already comes from Ex/);
     reg.remove('ex');
     expect(reg.formats()).toEqual([]);
-    for (const [f, why] of [[{ ...md, extensions: [] }, /needs extensions/], [{ ...md, extensions: ['md'] }, /needs extensions/], [{ ...md, import: false }, /needs import or export/], [{ ...md, kind: '' }, /has no kind/]] as const)
+    for (const [f, why] of [[{ ...md, extensions: [] }, /needs extensions/], [{ ...md, extensions: ['md'] }, /needs extensions/], [{ ...md, import: false }, /needs import or export/], [{ ...md, kind: '' }, /has no kind/], [{ ...md, print: true }, /needs export to be true to print/]] as const)
       expect(validateManifest(ex([f]), '0.8.0')[0]).toMatch(why);
   });
 });
