@@ -5,6 +5,14 @@ setlocal
 cd /d "%~dp0"
 title Chimerikal desktop
 
+rem Already open from this folder: show that window. A second one would save over the first one's session.
+set "APP=%~dp0apps\desktop\src-tauri\target\debug\chimerikal-desktop.exe"
+powershell -NoProfile -Command "$p = Get-Process chimerikal-desktop -ErrorAction SilentlyContinue | Where-Object Path -eq $env:APP | Select-Object -First 1; if ($p) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); exit 9 }"
+if "%errorlevel%"=="9" (
+  echo The app is already open.
+  exit /b 0
+)
+
 rem rustup installs Rust for this user only; make sure this window can find it.
 if exist "%USERPROFILE%\.cargo\bin\cargo.exe" set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
 
@@ -17,28 +25,26 @@ where cargo >nul 2>nul || (
   goto :failed
 )
 
-rem Install packages on the first run, and again after the folder is moved or renamed
-rem (the links in node_modules point at the old place).
-if not exist "node_modules\@chimerikal\shell\package.json" (
+rem Install packages on the first run, after an update that changes them, and after the folder is moved or renamed
+rem (the links in node_modules point at the old place). The copy says which list was installed last.
+set "INSTALLED=node_modules\.run-desktop-lock.json"
+set "READY=1"
+if not exist "node_modules\@chimerikal\shell\package.json" set "READY="
+fc /b package-lock.json "%INSTALLED%" >nul 2>nul || set "READY="
+if not defined READY (
   echo Installing packages...
   call npm install || goto :failed
+  copy /y package-lock.json "%INSTALLED%" >nul
 )
 
-rem The app window loads http://127.0.0.1:5173. If a dev server is already running there,
-rem such as the browser preview, the app uses it instead of starting a second one.
-echo The first start compiles the Rust side and can take a few minutes.
-netstat -ano | findstr /c:"LISTENING" | findstr /c:"127.0.0.1:5173 " >nul
-if errorlevel 1 (
-  call npm run tauri:dev
-) else (
-  echo A dev server is already running on port 5173, so the app will use it.
-  call npm run tauri -w @chimerikal/desktop -- dev --config "%~dp0apps\desktop\src-tauri\tauri.attach.conf.json"
-)
-if errorlevel 1 goto :failed
+rem The app window loads http://127.0.0.1:5173, from the dev server already running there (such as the browser
+rem preview) or one started for it: apps\desktop\scripts\dev-server.mjs.
+echo Starting. The first time, and after changes to the Rust side, this can take a few minutes.
+call npm run tauri:dev || goto :failed
 exit /b 0
 
 :failed
 echo.
-echo The desktop app did not start. See the messages above.
+echo The desktop app did not start, or stopped with an error. See the messages above.
 pause
 exit /b 1

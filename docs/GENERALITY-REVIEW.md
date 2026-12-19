@@ -1179,3 +1179,11 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 |---|---|
 | `ask` vs `fileDialogs` | One answers yes or no, the other gives files. A host can provide either alone. |
 | The system's dialog vs one drawn by the shell | The shell has no dialog of its own yet. `ask` is where one would go. |
+
+
+# Thirty-fifth review: starting the desktop window (2026-12-19)
+
+## 130. One way to start — Merge (applied)
+**Found:** `run-desktop.bat` had a second way to start, with its own Tauri settings, for when a dev server was already running. Changing between the two compiled the app again (over a minute), and failed while the app was open. `npm run tauri:dev` had no such way. Anything on port 5173 was taken for this app.
+
+**Applied:** `scripts/dev-server.mjs` finds or starts the server for both, and refuses another program's page. The launcher keeps only what a double-click needs: finding Rust and Node, installing packages when the list has changed, and showing the window that is already open.

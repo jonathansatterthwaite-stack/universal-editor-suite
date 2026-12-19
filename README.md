@@ -67,13 +67,14 @@ npm install
 npm run dev          # http://127.0.0.1:5173 in a browser
 npm test
 npm run typecheck
-npm run tauri:dev    # the native window (stop `npm run dev` first: both use port 5173)
+npm run tauri:dev    # the native window (uses `npm run dev`'s server if it is running)
 npm run site         # the public site (demo, mockups, prototypes) into _site/
 npm run licences     # every dependency the app ships has an allowed licence
 ```
 
 On Windows, double-click `run-desktop.bat` to open the native window. It installs
-packages if needed and reuses a dev server that is already running on port 5173.
+packages when they are missing or out of date, and shows the window that is already
+open instead of opening a second one.
 
 ## Docs
 
