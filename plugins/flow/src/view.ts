@@ -81,6 +81,9 @@ export interface FlowView {
   mark(ranges: readonly { from: number; to: number }[], active: number): void;
 }
 
+/** Pictures go in the text. Any other file dropped here is the app's to import, with the pictures that came with it. */
+const pictures = (files: readonly { type: string }[]) => files.length > 0 && files.every(f => f.type.startsWith('image/'));
+
 export function createView(el: HTMLElement, doc: PMNode, on: {
   /** The user changed the text. */
   typed(): void;
@@ -95,6 +98,12 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   images: ImageHost;
 }): FlowView {
   const HOST = 'host';
+  // ProseMirror takes every drag over the text for its own. Not doing so leaves it to the app, which shows what it will do.
+  const overText = (_v: EditorView, e: DragEvent) => {
+    const theirs = !!e.dataTransfer?.types.includes('Files') && !pictures([...e.dataTransfer.items].filter(i => i.kind === 'file'));
+    el.classList.toggle('fl-nodrop', theirs);
+    return theirs;
+  };
   const view: EditorView = new EditorView(el, {
     state: EditorState.create({ doc, plugins }),
     attributes: s => ({
@@ -114,7 +123,7 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
     },
     handleDrop(v, e, _slice, moved) {
       const files = [...(e.dataTransfer?.files ?? [])];
-      if (moved || !files.length) return false;
+      if (moved || !pictures(files)) return false;
       const at = v.posAtCoords({ left: e.clientX, top: e.clientY });
       if (at) v.dispatch(v.state.tr.setSelection(Selection.near(v.state.doc.resolve(at.pos))));
       v.focus();
@@ -124,6 +133,8 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
     scrollMargin: 40,
     scrollThreshold: 40,
     handleDOMEvents: {
+      dragenter: overText,
+      dragover: overText,
       focus: () => (on.focus(), false),
       blur: () => (on.blur(), false),
       // ProseMirror claims these for itself, bound or not. They are the app's: let them through to its keys.

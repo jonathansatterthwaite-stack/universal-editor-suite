@@ -69,6 +69,19 @@ export class DataStore {
     }
   }
 
+  /** Do something to many Documents. Listeners hear once, at the end, that there are others now: each may look at them all. */
+  together<T>(f: () => T): T {
+    this.holding++;
+    try {
+      return f();
+    } finally {
+      if (!--this.holding && this.held) {
+        this.held = false;
+        this.emit({ type: 'documents' });
+      }
+    }
+  }
+
   /** Add a Document and return its id. */
   add(doc: { id?: string; kind: string; name: string }, data: Json): string {
     let id = doc.id;
@@ -133,15 +146,19 @@ export class DataStore {
 
   /** Add a Document as one Undo step (New, Duplicate): undoing it closes the Document again. */
   create(doc: { id?: string; kind: string; name: string }, data: Json, label = 'New Document'): string {
-    const id = this.add(doc, data);
-    const info = { ...this.need(id).info };
-    const { data: copy, state } = this.need(id);
+    return this.createAll([{ ...doc, data }], label)[0]!;
+  }
+
+  /** Add Documents as one Undo step, however many. */
+  createAll(docs: readonly { id?: string; kind: string; name: string; data: Json }[], label = 'New Documents'): string[] {
+    const ids = this.together(() => docs.map(d => this.add(d, d.data)));
+    const was = ids.map(id => ({ ...this.need(id), info: { ...this.need(id).info } }));
     const back = () => {
-      this.docs.set(id, { info: { ...info }, data: copy, state, selection: { items: [] } });
+      for (const { info, data, state } of was) this.docs.set(info.id, { info: { ...info }, data, state, selection: { items: [] } });
       this.emit({ type: 'documents' });
     };
-    this.undo?.push({ label, doc: id, undo: () => this.remove(id), redo: back });
-    return id;
+    if (ids.length) this.undo?.push({ label, ...(ids.length === 1 ? { doc: ids[0]! } : {}), undo: () => this.together(() => ids.forEach(id => this.remove(id))), redo: back });
+    return ids;
   }
 
   /** Delete a Document as one Undo step: undoing it brings it back with its id, data and Selection. */
@@ -234,7 +251,10 @@ export class DataStore {
     if (this.docs.size) this.emit({ type: 'documents' });
   }
 
+  private holding = 0;
+  private held = false;
   private emit(e: DataEvent) {
+    if (this.holding && e.type === 'documents') return void (this.held = true);
     for (const f of this.subs) {
       try {
         f(e);

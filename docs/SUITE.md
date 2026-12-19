@@ -197,7 +197,7 @@ them as ordering, not promises.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
-- **Import/export:** Markdown, HTML, plain text (*built*, 2026-12-19: PLAN.md §7.10). PDF via print (*built*, 2026-12-19: PLAN.md §7.11).
+- **Import/export:** Markdown, HTML, plain text, from the menu or dropped on the app with their pictures (*built*, 2026-12-19: PLAN.md §7.10). PDF via print (*built*, 2026-12-19: PLAN.md §7.11).
 - Find/replace (*built*, 2026-12-18, for every editor of text: PLAN.md §7.9), spellcheck, word count.
 - Unsigned installers (Tauri bundler) for Windows, macOS and Linux on GitHub Releases, with an
   in-app "new version available" notice.

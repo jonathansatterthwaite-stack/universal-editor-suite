@@ -28,6 +28,7 @@ const CSS = `
 .fl-found { background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
 .fl-found-now { background: var(--warn); color: var(--area-bg); }
 .fl-drop { pointer-events: none; }
+.fl-nodrop .fl-drop { display: none; }
 .fl-doc .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-doc img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }
 .fl-doc.fl-empty > p:first-child::before { content: 'Write here. # and a space starts a heading, - a list.'; }

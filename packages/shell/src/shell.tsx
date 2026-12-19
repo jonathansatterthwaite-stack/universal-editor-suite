@@ -31,9 +31,10 @@ import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs';
+import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
-import { createProject, safeFileName } from './project';
+import { DOC_FORMAT, createProject, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
 
@@ -130,6 +131,7 @@ type Overlay =
   | { kind: 'split'; area: string; dir: SplitDir; pos: number; ok: boolean; side: 'start' | 'end'; factor: number }
   | { kind: 'join'; keep: string; remove: string; ok: boolean; side: Side | null }
   | { kind: 'swap'; a: string; b: string }
+  | { kind: 'drop'; area?: string }
   | { kind: 'edge'; orient: Divider['orient']; pos: number; from: number; to: number };
 interface Toast { id: number; msg: string; kind: 'info' | 'error'; area?: string }
 
@@ -276,8 +278,12 @@ interface Win {
   find(): FindBar | undefined;
   pickSplit(dir: SplitDir): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
-  /** Show a Document in an editor of its kind that is on screen: the Area worked in, else any. False if there is none. */
-  show(doc: string): boolean;
+  /** Show a Document in an editor of its kind that is on screen: in `area` if it can, the Area worked in, else any. False if there is none. */
+  show(doc: string, area?: string): boolean;
+  /** Something dragged from outside the app is over the window, or dropped on it. */
+  fileDrag(e: DragEvent): void;
+  /** The kind of Document the editor in an Area can be given. */
+  shows(area: string | undefined): string | undefined;
   /** `closed` is called when it closes, however it does: before the item that was picked runs. */
   popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[], closed?: () => void): void;
   /** Open Command search in this window, or focus it if it is open. */
@@ -383,6 +389,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   }, () => pluginPreferences());
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
+  const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
   const dataApi: Omit<DataService, 'show' | 'selector'> = {
     documents: () => store.documents(),
     info: d => store.info(d),
@@ -413,8 +420,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const k = registry.kinds().get(info.kind);
       const data = store.get(d) ?? null;
       if (k?.items) {
+        // Asked for every Document whenever one changes: the same data has the same Items.
+        const had = typeof data === 'object' && data ? itemLists.get(data) : undefined;
+        if (had?.by === k.items) return had.list;
         try {
-          return k.items(data);
+          const list = k.items(data);
+          if (typeof data === 'object' && data) itemLists.set(data, { by: k.items, list });
+          return list;
         } catch (e) {
           console.error(`The ${k.title} Document kind could not list its Items`, e);
           return [];
@@ -599,8 +611,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   // and what the user is told are the same for all.
   const andOthers = (notes: string[]) => [...new Set(notes)].map(n => ` ${n}`).join('');
   const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
-  const formatHost = (notes: string[], doc?: string): FormatHost => ({
+  const formatHost = (notes: string[], doc?: string, beside?: (address: string) => File | undefined): FormatHost => ({
     text: decodeText,
+    beside: async address => beside?.(address),
     keep: attachments.add,
     attachment: async ref => (doc ? attachments.get(doc, ref) : undefined),
     warn: m => void notes.push(m),
@@ -619,28 +632,128 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (!offered.length) return w.notify('No plugin here can import that.', { kind: 'error' }), false;
       // One that takes them all first: two kinds of Document can read the same files.
       const types = [...new Map(offered.map(f => [f.title, { title: f.title, extensions: f.extensions }])).values()];
-      const every = { title: 'All that can be imported', extensions: [...new Set(offered.flatMap(f => f.extensions))] };
-      const file = await fileDialogs.open(w.view, types.length > 1 ? [every, ...types] : types);
-      if (!file) return false;
-      const ending = (f: FormatInfo) => f.extensions.find(x => file.name.toLowerCase().endsWith(x));
-      const fits = offered.filter(ending);
-      const f = fits.length > 1 ? await pickFormat(w, file.name, fits) : fits[0];
-      if (!f) return fits.length ? false : (w.notify(`${file.name} cannot be imported: it is none of ${every.extensions.join(', ')}.`, { kind: 'error' }), false);
-      const notes: string[] = [];
-      let data: Json;
+      const every = { title: 'All that can be imported', extensions: endingsOf(offered) };
+      let files: File[];
       try {
-        const code = await formatCode(f);
-        if (!code?.read) return false; // the registry has said why
-        data = await code.read(file, formatHost(notes));
+        files = await fileDialogs.open(w.view, types.length > 1 ? [every, ...types] : types, true);
       } catch (e) {
-        return w.notify(`${file.name} cannot be imported: ${why(e)}`, { kind: 'error' }), false;
+        return w.notify(`That cannot be imported: ${why(e)}`, { kind: 'error' }), false;
       }
-      const id = commands.run('data.new', { kind: f.kind, name: file.name.slice(0, -ending(f)!.length) || file.name, data }).result;
-      const seen = typeof id === 'string' && w.show(id);
-      w.notify(`Imported <b>${file.name}</b>.${andOthers(notes)}${seen ? '' : ' Pick it in an editor to see it.'}`);
-      return id;
+      return importFiles(w, files.map(file => ({ path: file.name, file })), { offered });
     },
   });
+  command<{ documents: { kind: string; name: string; data: Json }[] }>({
+    id: 'data.add', title: 'Add Documents',
+    run: a => {
+      const names = docNames();
+      const docs = (a?.documents ?? []).map(d => {
+        const name = uniqueName(d.name, names);
+        names.push(name);
+        return { kind: d.kind, name, data: d.data };
+      });
+      const not = docs.find(d => !registry.kinds().get(d.kind));
+      if (not) return activeWin.notify(`There is no kind of Document called “${not.kind}”.`, { kind: 'error' }), false;
+      const ids = store.createAll(docs, `Add ${docs.length} Documents`);
+      store.setActive(ids[0]);
+      return ids;
+    },
+  });
+  const endingsOf = (formats: readonly FormatInfo[]) => [...new Set(formats.flatMap(f => f.extensions))];
+  const endingIn = (f: FormatInfo, name: string) => f.extensions.find(x => name.toLowerCase().endsWith(x));
+  const baseName = (path: string) => path.split('/').pop()!;
+  /** "a, b and 3 others" */
+  const listed = (names: string[], most = 3) => (names.length > most + 1 ? `${names.slice(0, most).join(', ')} and ${names.length - most} others` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'));
+  const MOST_AT_ONCE = 500;
+  /**
+   * Make Documents of the files that came together, from the dialog or a drop: those a format can read. The others may
+   * be pictures of theirs (`FormatHost.beside`). `area`: where they were dropped, which also says what a file that
+   * more than one kind reads should be. Returns the new Document's id, or all of them.
+   */
+  async function importFiles(w: Win, files: Incoming[], o: { offered: FormatInfo[]; area?: string; folders?: string[] }): Promise<string | string[] | false> {
+    const loose = (f: Incoming) => !f.path.includes('/');
+    const cannot = (m: string) => (w.notify(m, { kind: 'error' }), false as const);
+    const list = files.map(f => ({ ...f, name: baseName(f.path), fits: o.offered.filter(x => endingIn(x, f.path)) }));
+    const readable = list.filter(f => f.fits.length);
+    if (!readable.length) {
+      if (o.folders?.length) return cannot(`${listed(o.folders)}: nothing in there can be imported.`);
+      return files.length ? cannot(`${listed(list.map(f => f.name))} cannot be imported: only ${endingsOf(o.offered).join(', ')} can.`) : false;
+    }
+    if (readable.length > MOST_AT_ONCE) return cannot(`That is ${readable.length.toLocaleString('en')} files to import. At most ${MOST_AT_ONCE} can be imported at once.`);
+    // What to make of a file that two kinds read: what the Area it was dropped on shows, or else ask, once for each choice.
+    const here = w.shows(o.area);
+    const chosen = new Map<string, FormatInfo>();
+    for (const f of readable) {
+      const choice = f.fits.map(x => x.id).join();
+      if (chosen.has(choice)) continue;
+      const same = readable.filter(x => x.fits.map(y => y.id).join() === choice);
+      const pick = f.fits.length === 1 ? f.fits[0] : (f.fits.find(x => x.kind === here) ?? (await pickFormat(w, same.length > 1 ? `${same.length} files` : f.name, f.fits)));
+      if (!pick) return false;
+      chosen.set(choice, pick);
+    }
+    if (readable.length > 10) w.notify(`Importing ${readable.length} files…`);
+    /** Files that became part of another: a picture of a Document. */
+    const lent = new Set<string>();
+    // The formats' code first: if a Plugin cannot start, the registry has said why.
+    for (const f of chosen.values()) if (!(await formatCode(f))?.read) return false;
+    type Read = { name: string; own: string[]; failed?: string; doc?: { kind: string; name: string; data: Json } };
+    const read = async (f: (typeof readable)[number]): Promise<Read> => {
+      const format = chosen.get(f.fits.map(x => x.id).join())!;
+      const own: string[] = [];
+      try {
+        const data = await registry.format(format.id)!.read!(f.file, formatHost(own, undefined, address => {
+          const file = besideOf(f.path, address, files);
+          if (file) lent.add(file.name);
+          return file;
+        }));
+        return { name: f.name, own, doc: { kind: format.kind, name: f.name.slice(0, -endingIn(format, f.name)!.length) || f.name, data } };
+      } catch (e) {
+        return { name: f.name, own, failed: `${f.name} cannot be imported: ${why(e)}` };
+      }
+    };
+    // A few at a time: most of the wait is for the disk.
+    const all: Read[] = [];
+    let next = 0;
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      for (let i = next++; i < readable.length; i = next++) all[i] = await read(readable[i]!);
+    }));
+    const done = all.filter(r => r.doc), made = done.map(r => r.doc!), failed = all.flatMap(r => r.failed ?? []);
+    const notes = done.flatMap(r => r.own), lacking = done.filter(r => r.own.length).map(r => r.name);
+    // What was dropped on its own and nothing became of. In a folder, other files are to be expected.
+    const left = list.filter(f => !f.fits.length && loose(f) && !lent.has(f.name)).map(f => f.name);
+    const also = `${failed.length ? ` ${failed.slice(0, 3).join(' ')}${failed.length > 3 ? ` So cannot ${failed.length - 3} others.` : ''}` : ''}${left.length ? ` Left out: ${listed(left)}.` : ''}`;
+    if (!made.length) return cannot(also.trim());
+    const one = made.length === 1;
+    const ids = one ? commands.run('data.new', { ...made[0]! }).result : commands.run('data.add', { documents: made }).result;
+    if (ids === false || ids === undefined) return false;
+    const first = (Array.isArray(ids) ? ids : [ids as string]) as string[];
+    const show = first.find(id => store.info(id)?.kind === here) ?? first[0]!;
+    const seen = w.show(show, o.area);
+    const said = one ? andOthers(notes) : lacking.length ? ` Not everything in ${listed(lacking)} came along.` : '';
+    w.notify(`Imported ${one ? `<b>${done[0]!.name}</b>` : `${made.length} Documents`}.${said}${also}${seen ? '' : one ? ' Pick it in an editor to see it.' : ' Pick one in an editor to see it.'}`, failed.length || left.length ? { kind: 'error' } : undefined);
+    return one ? first[0]! : first;
+  }
+  /** What was dropped on a window: whatever one of the Import items of the menus takes. */
+  async function takeDrop(w: Win, d: DataTransfer, area?: string) {
+    let files: Incoming[], folders: string[];
+    try {
+      ({ files, folders } = await gather(d));
+    } catch (e) {
+      return w.notify(`That cannot be imported: ${why(e)}`, { kind: 'error' });
+    }
+    const own = files.filter(f => /\.json$/i.test(f.path));
+    for (const f of own.filter(x => !x.path.includes('/'))) {
+      const take = /\.workspace\.json$/i.test(f.path) ? importWorkspace : /\.theme\.json$/i.test(f.path) ? importTheme : undefined;
+      if (!take) continue;
+      await take(w, f.file);
+      files = files.filter(x => x !== f);
+    }
+    if (!files.length && own.length) return;
+    // A Project is opened, not copied into this one. A few files are enough to tell.
+    for (const f of own.slice(0, 20))
+      if (files.includes(f) && (await f.file.slice(0, 200).text().catch(() => '')).includes(DOC_FORMAT))
+        return w.notify(`${folders.length ? listed(folders) : f.path} belongs to a Project. To open one, use File › Open Folder….`, { kind: 'error' });
+    await importFiles(w, files, { offered: registry.formats().filter(f => f.import), area, folders });
+  }
   /** Which kind of Document to make, where more than one reads this file. Undefined if the menu is closed. */
   const pickFormat = (w: Win, name: string, fits: FormatInfo[]) =>
     new Promise<FormatInfo | undefined>(resolve => {
@@ -930,17 +1043,18 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (ok) w.notify(`Exported the theme <b>${name}</b>.`);
     },
   });
+  async function importTheme(w: Win, f: File) {
+    const r = readThemeFile(await f.text());
+    if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
+    setTheme(r);
+    w.notify(`The theme is now <b>${r.name ?? f.name}</b>.`);
+  }
   command<W>({
     id: 'theme.import', title: 'Import Theme…',
     run: async a => {
       const w = winOf(a);
-      if (!w) return false;
-      const f = await fileDialogs.open(w.view, [jsonFile('Theme')]);
-      if (!f) return false;
-      const r = readThemeFile(await f.text());
-      if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
-      setTheme(r);
-      w.notify(`The theme is now <b>${r.name ?? f.name}</b>.`);
+      const [f] = w ? await fileDialogs.open(w.view, [jsonFile('Theme')]) : [];
+      return w && f ? importTheme(w, f) : false;
     },
   });
 
@@ -1353,16 +1467,17 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (ok) w.notify(`Exported <b>${ws.name}</b>.`);
     },
   });
+  async function importWorkspace(w: Win, f: File) {
+    const r = readWorkspaceFile(await f.text());
+    if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
+    run('workspace.add', withWin(w, { layout: r.layout, name: r.name }));
+  }
   command<W>({
     id: 'workspace.import', title: 'Import Workspace…',
     run: async a => {
       const w = winOf(a);
-      if (!w) return false;
-      const f = await fileDialogs.open(w.view, [jsonFile('Workspace')]);
-      if (!f) return false;
-      const r = readWorkspaceFile(await f.text());
-      if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
-      run('workspace.add', { layout: r.layout, name: r.name, ...(a?.window ? { window: a.window } : {}) });
+      const [f] = w ? await fileDialogs.open(w.view, [jsonFile('Workspace')]) : [];
+      return w && f ? importWorkspace(w, f) : false;
     },
   });
   command({
@@ -1575,6 +1690,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const [hint, setHint] = createSignal<string | null>(null);
       const [catcher, setCatcher] = createSignal<string | null>(null);
       const [overlay, setOverlay] = createSignal<Overlay | null>(null);
+      let dragEnd: number | undefined;
       const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[]; owner?: string; side?: (d: -1 | 1) => void; closed?: () => void } | null>(null);
       const [bar, setBar] = createSignal<TopBarMenu | null>(null);
       const [statusOn, setStatusOn] = createSignal(o.statusBar ?? true);
@@ -2076,10 +2192,40 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         minFor,
         targetArea,
         find: () => findOf(findArea()),
-        show(doc) {
+        /**
+         * Files dragged from outside, where no editor takes them: mark where the new Documents will show, and import
+         * them when they are dropped. What cannot be imported is refused: the browser would open it in place of the app.
+         */
+        fileDrag(e) {
+          const over = overlay();
+          const clear = () => overlay()?.kind === 'drop' && setOverlay(null);
+          const ours = !e.defaultPrevented && !!e.dataTransfer?.types.includes('Files');
+          // Leaving one part of the window enters another, which says so first.
+          if (e.type === 'dragleave') return void (e.relatedTarget || clear());
+          view.clearTimeout(dragEnd);
+          if (!ours) return void clear();
+          e.preventDefault();
+          const p = norm(e);
+          const at = p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 ? areaAt(current, p.x, p.y) : undefined;
+          const kind = win.shows(at ?? undefined);
+          const area = registry.formats().some(f => f.import && f.kind === kind) ? (at ?? undefined) : undefined;
+          const take = maybeDocuments(e.dataTransfer);
+          if (e.type === 'drop') {
+            clear();
+            if (take) void takeDrop(win, e.dataTransfer!, area);
+            return;
+          }
+          e.dataTransfer!.dropEffect = take ? 'copy' : 'none';
+          if (!take) return void clear();
+          if (over?.kind !== 'drop' || over.area !== area) setOverlay({ kind: 'drop', ...(area ? { area } : {}) });
+          // Some browsers do not say when the drag is given up (Escape). While it goes on, this comes all the time.
+          dragEnd = view.setTimeout(clear, 800);
+        },
+        shows: area => pickers.get(current.areas[area ?? '']?.editor.key ?? '')?.kind,
+        show(doc, area) {
           const kind = store.info(doc)?.kind;
           const at = Object.values(current.areas).filter(a => pickers.get(a.editor.key)?.kind === kind);
-          const a = at.find(x => x.id === activeId) ?? at[0];
+          const a = at.find(x => x.id === area) ?? at.find(x => x.id === activeId) ?? at[0];
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
         },
@@ -2382,6 +2528,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
                     </For>
                   )}
                 </Show>
+                <Show when={o().kind === 'drop' && (o() as Extract<Overlay, { kind: 'drop' }>)}>
+                  {d => (
+                    <div class="ck-ov-area keep" style={d().area ? areaStyle(box(d().area!)) : { inset: '1px' }}>
+                      <span class="ck-ov-arrow">↓</span>
+                      <span class="ck-ov-label">{d().area ? 'Drop to import here' : 'Drop to import'}</span>
+                    </div>
+                  )}
+                </Show>
                 <Show when={o().kind === 'edge' && (o() as Extract<Overlay, { kind: 'edge' }>)}>
                   {d => {
                     const st = createMemo(() => {
@@ -2566,13 +2720,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     // A new window starts at the webview's own zoom.
     applyScale();
     if (!first) first = win;
-    // A file dropped where no editor takes it: the browser would open it in place of the app.
-    for (const type of ['dragover', 'drop'] as const)
-      view.addEventListener(type, e => {
-        if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'none';
-      });
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) view.addEventListener(type, win.fileDrag);
     view.addEventListener('focus', () => focusWindow(win));
     view.addEventListener('pointerdown', () => focusWindow(win), true);
     if (!o.first) {

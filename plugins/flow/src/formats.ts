@@ -2,8 +2,8 @@
  * A Flow Document from and to Markdown, HTML and plain text. This module is loaded the first time one is needed.
  *
  * Markdown is read by way of HTML, which it may hold, so there is one reader for both. It works on a document that is
- * never shown: nothing in it runs, and nothing it points to is loaded. Pictures inside the file become attachments;
- * one that is somewhere else becomes a link to it.
+ * never shown: nothing in it runs, and nothing it points to is loaded. Pictures inside the file, and those that came with it,
+ * become attachments; one that is somewhere else becomes a link to it.
  */
 import type { FormatHost, Json } from '@chimerikal/plugin-api';
 import MarkdownIt from 'markdown-it';
@@ -64,18 +64,20 @@ async function picturesOf(doc: PMNode, host: FormatHost, again = false): Promise
 // ---- reading ----
 
 async function bringPictures(dom: Document, host: FormatHost) {
-  let left = 0;
+  let left = 0, near = false;
   for (const img of dom.querySelectorAll('img')) {
     // Only the references made here count, never ones the file came with.
     img.removeAttribute('data-attachment');
     const src = img.getAttribute('src') ?? '';
     const alt = (img.getAttribute('alt') ?? '').trim();
-    const file = pictureIn(src);
-    if (file) {
-      img.setAttribute('data-attachment', await host.keep(file, `${alt.slice(0, 40) || 'image'}.`));
+    const inside = pictureIn(src);
+    const beside = inside || !src ? undefined : await host.beside(src);
+    if (inside || (beside && IMAGE_TYPES.test(beside.type))) {
+      img.setAttribute('data-attachment', await host.keep((inside ?? beside)!, beside?.name ?? `${alt.slice(0, 40) || 'image'}.`));
       continue;
     }
     left++;
+    near ||= !!src && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
     const text = alt || (/^data:/i.test(src) ? '' : src.split(/[?#]/)[0]!.split('/').pop()) || 'image';
     const href = /^data:/i.test(src) || img.closest('a') ? undefined : safeHref(src);
     const instead = dom.createElement(href ? 'a' : 'span');
@@ -84,6 +86,7 @@ async function bringPictures(dom: Document, host: FormatHost) {
     img.replaceWith(instead);
   }
   if (left) host.warn(`${many(left, 'image is', 'images are')} not inside the file, so ${left === 1 ? 'a link stands in its place' : 'links stand in their place'}.`);
+  if (near) host.warn('Images beside a file come along when they are dropped with it, or in the same folder.');
 }
 
 /** Tables of data become text in columns, until a Flow can hold grids. One that only lays out a page is left to fall apart. */

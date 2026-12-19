@@ -26,7 +26,7 @@ const br: B = { type: 'break' };
 const pic = (src: string, alt = '', width: number | null = null): B => ({ type: 'image', attrs: { src, alt, width } });
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-function host(files: Record<string, Blob> = {}) {
+function host(files: Record<string, Blob> = {}, beside: Record<string, File> = {}) {
   const warnings: string[] = [];
   const names: (string | undefined)[] = [];
   const h: FormatHost = {
@@ -37,6 +37,7 @@ function host(files: Record<string, Blob> = {}) {
       files[ref] = f;
       return ref;
     },
+    beside: async address => beside[address],
     attachment: async ref => files[ref],
     warn: m => void warnings.push(m),
   };
@@ -136,7 +137,18 @@ describe('HTML', () => {
     ]);
     expect(o.files['attachment:images/1.png']?.type).toBe('image/png');
     expect(o.names).toEqual(['A dot.']);
-    expect(o.warnings).toEqual(['5 images are not inside the file, so links stand in their place.']);
+    expect(o.warnings).toEqual(['5 images are not inside the file, so links stand in their place.', 'Images beside a file come along when they are dropped with it, or in the same folder.']);
+  });
+
+  it('takes the pictures that came with the file, and nothing else', async () => {
+    const o = host({}, { 'pics/b%20c.png': new File(['x'], 'b c.png', { type: 'image/png' }), 'run.html': new File(['x'], 'run.html', { type: 'text/html' }) });
+    expect(await md('![B](<pics/b c.png>) ![R](run.html) ![F](https://x.y/f.png)', o)).toEqual([p(pic('attachment:images/1.png', 'B'), ' ', t('R', link('run.html')), ' ', t('F', link('https://x.y/f.png')))]);
+    expect(o.names).toEqual(['b c.png']);
+    expect(o.warnings[0]).toBe('2 images are not inside the file, so links stand in their place.');
+    // One that is only on the web cannot be dropped with it.
+    const far = host();
+    await md('![F](https://x.y/f.png)', far);
+    expect(far.warnings).toHaveLength(1);
   });
 
   it('reads a table that lays out a page as the page, and one of data as text', async () => {

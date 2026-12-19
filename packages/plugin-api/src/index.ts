@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.10';
+export const API_VERSION = '0.10.11';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -249,6 +249,11 @@ export interface FormatHost {
   text(file: Blob): Promise<string>;
   /** Keep a file that was inside the one being read, such as a picture: the reference to put in the data. */
   keep(file: Blob, name?: string): Promise<string>;
+  /**
+   * A file that came with the one being read, by an address in it, such as `images/moon.png`: from the same dropped
+   * folder, or dropped or picked together. Undefined if there is none, and for an address on the web. Since 0.10.11.
+   */
+  beside(address: string): Promise<File | undefined>;
   /** A file the Document being written refers to, or undefined if it cannot be found. */
   attachment(ref: string): Promise<Blob | undefined>;
   /** Tell the user, in a short sentence, about something that did not come along. */

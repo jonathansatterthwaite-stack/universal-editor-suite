@@ -1064,7 +1064,7 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 
 **Applied:** the host can show a Document in any editor with a Document selector of its kind (`Win.show`). It knows no Editor type by name.
 
-## 117. A file dropped on the app, and several at once (open)
+## 117. A file dropped on the app, and several at once (applied in the thirty-second review)
 **Found:** Import takes one file from a dialog. Dropping a Markdown file on a window, picking ten, or a folder of notes with their pictures would all mean the same thing.
 
 **Proposed:** let `data.import` take a list of files, from the dialog or a drop, with the pictures among them given to the format as files beside the one it reads.
@@ -1107,3 +1107,36 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | The page window (`page://`) vs the frame a browser prints | A frame cannot become a PDF without a dialog, and WKWebView cannot print one. Both get the same page. |
 | The HTML export vs the page to print | One file: its print rules are in it, so an exported page also prints well from a browser. |
 | `printer` vs `fileDialogs` in `ShellOptions` | Both are the system's dialogs, but a print dialog takes a page and gives nothing back. |
+
+# Thirty-second review: dropping files (2026-12-19)
+
+## 122. Dropping, and picking several — Merge (applied; settles item 117)
+**Found:** asked for as dropping files on the Flow editor. The dialog could also have taken several, and a dropped folder is many files too.
+
+**Applied:** one `importFiles` for all three, for every format of every Plugin, on any Area and in any window. Only where the files come from differs.
+
+## 123. Pictures beside a Markdown file — Generalize (applied)
+**Found:** a special case for Markdown and images would have been the short way.
+
+**Applied:** a format can ask for any file by the address in the one it reads (`FormatHost.beside`). HTML got it with the same line, and a style sheet or a data file can be found in the same way later.
+
+## 124. Workspace and theme files — Merge (applied)
+**Found:** they have Import items of their own, and would have been refused when dropped.
+
+**Applied:** what Export writes can be dropped. They still have their own menu items, since one replaces a setting and the other adds a tab.
+
+## 125. Hundreds of Documents (open)
+**Found:** 400 dropped notes took three minutes. Every Document added made the Outliner redraw and the Project compare every Document with its file. The same held for opening a large Project.
+
+**Applied:** listeners hear once about many Documents (`DataStore.together`), and what is worked out from a Document's data is kept as long as the data is. The same drop takes 17 s here, and one of ordinary notes a few.
+
+**Open:** the Outliner still draws every row at each change, which takes about 0.3 s with 400 Documents in it. It should draw only the rows in sight.
+
+## Checked and kept (thirty-second review)
+
+| Pair | Why they stay |
+|---|---|
+| A picture dropped in the text vs an imported file | One adds to a Document, the other makes one. The type of the files says which, and the mark shows it before the drop. |
+| `data.add` vs `data.new` | New makes one Document, from a template or a kind's own start. Add takes many that are ready. New uses the same code in the store. |
+| `host.beside` vs `host.attachment` | One finds a file of the user's that is being read, the other a file the app already keeps. |
+| Dropping a Project folder vs Open Folder | Opening replaces what is open, which a drop should not do by surprise. |

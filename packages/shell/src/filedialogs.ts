@@ -1,5 +1,5 @@
 /**
- * Save and open one file through the window's own file dialogs (File System Access API in Chromium), falling back to
+ * Save a file and open some through the window's own file dialogs (File System Access API in Chromium), falling back to
  * a download and an `<input type=file>` elsewhere. Call from a click or a key press.
  */
 type Picker = {
@@ -14,14 +14,14 @@ export interface FileType {
 }
 
 /**
- * Save and open one file: what the shell uses for Workspaces, themes, and importing and exporting Documents. A host
+ * Save a file and open some: what the shell uses for Workspaces, themes, and importing and exporting Documents. A host
  * app with dialogs of its own (the desktop app's, through Rust) passes them as `ShellOptions.fileDialogs`.
  */
 export interface FileDialogs {
   /** False if the user cancelled. */
   save(view: Window, name: string, data: Blob | string, type: FileType): Promise<boolean>;
-  /** Undefined if the user cancelled. The first type is the one the dialog starts with. */
-  open(view: Window, types: FileType[]): Promise<File | undefined>;
+  /** None if the user cancelled. The first type is the one the dialog starts with. Only one file, unless `many`. */
+  open(view: Window, types: FileType[], many?: boolean): Promise<File[]>;
 }
 
 const MIME: Record<string, string> = {
@@ -62,23 +62,23 @@ export const browserFileDialogs: FileDialogs = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     return true;
   },
-  async open(view, types) {
+  async open(view, types, many = false) {
     const p = view as Window & Picker;
     if (p.showOpenFilePicker) {
       try {
-        const [h] = await p.showOpenFilePicker({ types: pickerTypes(types), multiple: false });
-        return await h!.getFile();
+        return await Promise.all((await p.showOpenFilePicker({ types: pickerTypes(types), multiple: many })).map(h => h.getFile()));
       } catch (e) {
-        if (aborted(e)) return undefined;
+        if (aborted(e)) return [];
         throw e;
       }
     }
     return new Promise(resolve => {
       const i = view.document.createElement('input');
       i.type = 'file';
+      i.multiple = many;
       i.accept = [...new Set(types.flatMap(t => t.extensions))].join(',');
-      i.addEventListener('change', () => resolve(i.files?.[0]));
-      i.addEventListener('cancel', () => resolve(undefined));
+      i.addEventListener('change', () => resolve([...(i.files ?? [])]));
+      i.addEventListener('cancel', () => resolve([]));
       i.click();
     });
   },

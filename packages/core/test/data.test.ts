@@ -110,4 +110,20 @@ describe('DataStore', () => {
     undo.redo();
     expect(store.info(id)).toBeUndefined();
   });
+
+  it('adds many Documents as one Undo step', () => {
+    const { undo, store, id } = setup();
+    const ids = store.createAll(['a', 'b', 'c'].map(name => ({ kind: 'k', name, data: { name } })), 'Add 3 Documents');
+    expect(undo.labels.done).toEqual(['Add 3 Documents']);
+    let told = 0;
+    store.onChange(() => told++);
+    undo.undo();
+    expect(told).toBe(1);
+    expect(store.documents().map(d => d.id)).toEqual([id]);
+    undo.redo();
+    expect(store.documents().map(d => d.id)).toEqual([id, ...ids]);
+    expect(ids.map(d => store.get(d))).toEqual([{ name: 'a' }, { name: 'b' }, { name: 'c' }]);
+    expect(store.createAll([])).toEqual([]);
+    expect(undo.labels.done).toHaveLength(1);
+  });
 });

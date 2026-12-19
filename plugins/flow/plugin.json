@@ -2,7 +2,7 @@
   "id": "core.flow",
   "name": "Flow",
   "version": "0.1.0",
-  "apiVersion": "^0.10.10",
+  "apiVersion": "^0.10.11",
   "description": "The word processor: flowing text with headings, lists, quotes, code, links and images.",
   "main": "src/index.ts",
   "contributes": {

@@ -137,6 +137,8 @@ export function createAttachments(d: AttachmentDeps): HostAttachments {
   const kept = new Map<string, Blob>();
   /** Where the app's own files were seen, for a picture copied to a Document in another folder. */
   const seen = new Map<string, Place>();
+  /** The references files got under their own names. */
+  let added = new WeakMap<Blob, string>();
   const subs = new Set<() => void>();
   const emit = () => subs.forEach(f => f());
   d.files.onChange(emit);
@@ -186,8 +188,12 @@ export function createAttachments(d: AttachmentDeps): HostAttachments {
 
   return {
     async add(file, name) {
+      // One picture in many Documents is read and kept once.
+      const had = name === undefined || name === (file as File).name ? added.get(file) : undefined;
+      if (had) return had;
       const ref = newRef(new Uint8Array(await file.arrayBuffer()), file.type, name ?? (file as File).name);
-      await keep(ref, file);
+      if (!kept.has(ref)) await keep(ref, file);
+      if (name === undefined || name === (file as File).name) added.set(file, ref);
       return ref;
     },
     get,
@@ -208,6 +214,7 @@ export function createAttachments(d: AttachmentDeps): HostAttachments {
     clear() {
       kept.clear();
       seen.clear();
+      added = new WeakMap();
     },
     onChange(f) {
       subs.add(f);

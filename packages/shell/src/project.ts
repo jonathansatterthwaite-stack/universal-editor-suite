@@ -173,7 +173,17 @@ export function createProject(d: ProjectDeps): HostProject {
   d.store.onChange(e => (e.type === 'data' || e.type === 'documents') && emit());
   d.files.onChange(emit);
 
-  const textOf = (doc: string) => `${d.store.info(doc)?.name}\n${JSON.stringify(d.store.get(doc) ?? null)}`;
+  /** The data as text, kept for as long as the data is: whether a Document is saved is asked for all of them at every change. */
+  const texts = new WeakMap<object, string>();
+  const textOf = (doc: string) => {
+    const data = d.store.get(doc) ?? null;
+    let text = typeof data === 'object' && data ? texts.get(data) : undefined;
+    if (text === undefined) {
+      text = JSON.stringify(data);
+      if (typeof data === 'object' && data) texts.set(data, text);
+    }
+    return `${d.store.info(doc)?.name}\n${text}`;
+  };
   const fileText = (doc: string) => docFileText(d.store.info(doc)!.kind, d.store.get(doc)!);
   const savable = () => {
     const kinds = d.kinds();
@@ -237,7 +247,7 @@ export function createProject(d: ProjectDeps): HostProject {
       return false;
     }
     // The old Project's Documents close, and with them every Undo step that could bring them back.
-    for (const x of savable()) d.store.remove(x.id);
+    d.store.together(() => savable().forEach(x => d.store.remove(x.id)));
     d.undo.clear();
     paths.clear();
     saved.clear();
@@ -247,11 +257,13 @@ export function createProject(d: ProjectDeps): HostProject {
     d.attachments?.clear();
     leftover = [];
     folderId = f.id;
-    for (const l of loaded) {
-      const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
-      paths.set(id, l.path);
-      saved.set(id, { path: l.path, text: textOf(id) });
-    }
+    d.store.together(() => {
+      for (const l of loaded) {
+        const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
+        paths.set(id, l.path);
+        saved.set(id, { path: l.path, text: textOf(id) });
+      }
+    });
     if (loaded[0]) d.store.setActive(d.store.documents().find(x => paths.get(x.id) === loaded[0]!.path)?.id);
     d.replaced();
     emit();

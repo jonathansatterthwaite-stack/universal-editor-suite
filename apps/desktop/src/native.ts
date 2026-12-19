@@ -85,11 +85,23 @@ export function nativeFileDialogs(invoke: Invoke): FileDialogs {
       invoke<boolean>('file_save', new Uint8Array(await new Blob([data]).arrayBuffer()), {
         headers: { name: encodeURIComponent(name), title: encodeURIComponent(type.title), extensions: dots(type.extensions).join(',') },
       }),
-    open: async (_view, types) => {
-      // The file's name, a zero, and what it holds; nothing at all if the user cancelled.
-      const all = new Uint8Array(await invoke<ArrayBuffer>('file_open', { types: types.map(t => [t.title, dots(t.extensions)]) }));
-      const end = all.indexOf(0);
-      return end < 0 ? undefined : new File([all.subarray(end + 1)], new TextDecoder().decode(all.subarray(0, end)));
+    open: async (_view, types, many = false) => {
+      // For each file its name, its size and what it holds, with a zero after the first two; nothing if the user cancelled.
+      const all = new Uint8Array(await invoke<ArrayBuffer>('file_open', { types: types.map(t => [t.title, dots(t.extensions)]), many }));
+      const files: File[] = [];
+      let at = 0;
+      const word = () => {
+        const end = all.indexOf(0, at);
+        const text = new TextDecoder().decode(all.subarray(at, end));
+        at = end + 1;
+        return text;
+      };
+      while (at < all.length) {
+        const name = word(), size = Number(word());
+        files.push(new File([all.subarray(at, at + size)], name, { type: typeOfFile(name) }));
+        at += size;
+      }
+      return files;
     },
   };
 }

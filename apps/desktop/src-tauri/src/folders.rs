@@ -279,18 +279,20 @@ pub async fn file_save(app: tauri::AppHandle, window: tauri::WebviewWindow, requ
 /// Open one file the user picks with the system's Open dialog, which offers these kinds (a title and endings each).
 /// The answer is the file's name, a zero (no name has one), and what it holds; nothing if the user cancels.
 #[tauri::command]
-pub async fn file_open(app: tauri::AppHandle, window: tauri::WebviewWindow, types: Vec<(String, Vec<String>)>) -> Result<tauri::ipc::Response, String> {
+pub async fn file_open(app: tauri::AppHandle, window: tauri::WebviewWindow, types: Vec<(String, Vec<String>)>, many: bool) -> Result<tauri::ipc::Response, String> {
   let mut dialog = app.dialog().file().set_parent(&window);
   for (title, endings) in &types {
     dialog = dialog.add_filter(title, &endings.iter().map(String::as_str).collect::<Vec<_>>());
   }
-  let Some(picked) = dialog.blocking_pick_file() else {
-    return Ok(tauri::ipc::Response::new(Vec::new()));
-  };
-  let path = picked.into_path().map_err(|e| e.to_string())?;
-  let mut out = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into_bytes();
-  out.push(0);
-  out.extend(fs::read(&path).map_err(|e| e.to_string())?);
+  let picked = if many { dialog.blocking_pick_files() } else { dialog.blocking_pick_file().map(|f| vec![f]) };
+  let mut out = Vec::new();
+  for file in picked.unwrap_or_default() {
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let holds = fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
+    out.extend(format!("{name}\0{}\0", holds.len()).into_bytes());
+    out.extend(holds);
+  }
   Ok(tauri::ipc::Response::new(out))
 }
 
