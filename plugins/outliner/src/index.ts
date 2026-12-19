@@ -10,6 +10,7 @@
  */
 import type { DocumentKind, EditorType, FolderInfo, MenuItemSpec, PluginContext } from '@chimerikal/plugin-api';
 import { asFolder, baseName, describe, emptyFolder, extOf, keyMove, loadedFolders, rangeBetween, rows, withListing, type FolderData, type Row } from './tree';
+import { ROW, createRowList, places, type RowLook } from './rowlist';
 import { docKey, docKeyMove, docRows, itemRange, type DocRow } from './docs';
 
 export const FOLDER_KIND = 'files.folder';
@@ -57,8 +58,9 @@ const TINT: Record<string, string> = {
 
 const CSS = `
 .ol-root { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.ol-tree { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 8px; outline: 0; position: relative; }
-.ol-row { position: relative; height: 22px; display: flex; align-items: center; gap: 4px; padding-right: 8px; white-space: nowrap; cursor: default; }
+.ol-tree { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; contain: strict; outline: 0; position: relative; }
+.ol-rows { box-sizing: border-box; }
+.ol-row { position: relative; box-sizing: border-box; height: ${ROW}px; display: flex; align-items: center; gap: 4px; padding-right: 8px; white-space: nowrap; cursor: default; }
 .ol-row:hover { background: var(--hover-bg); }
 .ol-row.sel { background: color-mix(in srgb, var(--accent) 38%, var(--area-bg)); }
 .ol-tree:focus-visible .ol-row.active { outline: 1px solid var(--accent); outline-offset: -1px; }
@@ -90,7 +92,7 @@ const CSS = `
 .ol-row.current.sel { background: color-mix(in srgb, var(--accent) 38%, var(--area-bg)); }
 .ol-dot { color: var(--warn); font-size: 9px; margin-left: 4px; flex: none; }
 .ol-note { color: var(--text-faint); margin-left: 6px; flex: none; }
-.ol-sep { height: 1px; background: var(--border); margin: 3px 8px; }
+.ol-row.after-new::before { content: ''; position: absolute; top: 0; left: 8px; right: 8px; height: 1px; background: var(--border); }
 .ol-row.dr .ol-name { font-weight: 600; color: var(--text); }
 .ol-ic.it { color: var(--text-dim); }
 .ol-ic.grp { color: #c9a26b; }
@@ -123,14 +125,27 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     let cursor: string | undefined;
     let itemAnchor: string | undefined;
     let renaming: string | undefined;
+    /** The row the keys move from when the rows were last drawn: only a new one is scrolled to. */
+    let revealed: string | undefined;
     let list: Row[] = [];
     let anchor: string | undefined;
     let busy = false;
 
+    /** `html` is our own: icons and fixed words. A name goes in as text. */
+    const icons = new Map<string, HTMLTemplateElement>();
     const el = (tag: string, cls: string, html = '') => {
       const e = document.createElement(tag);
       e.className = cls;
-      if (html) e.innerHTML = html;
+      if (html) {
+        // Every row has the same few icons: reading them as text each time is most of the work of a row.
+        let made = icons.get(html);
+        if (!made) {
+          made = document.createElement('template');
+          made.innerHTML = html;
+          icons.set(html, made);
+        }
+        e.append(made.content.cloneNode(true));
+      }
       return e;
     };
     const root = el('div', 'ol-root');
@@ -138,6 +153,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     tree.tabIndex = 0;
     tree.setAttribute('role', 'tree');
     tree.setAttribute('aria-multiselectable', 'true');
+    const rowList = createRowList(tree);
     const button = (cls: string, html: string, title: string, run: () => unknown) => {
       const b = el('button', cls, html) as HTMLButtonElement;
       b.type = 'button';
@@ -218,7 +234,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** Where the Project's Documents are: when that changes (a save, a rename), the folder is read again. */
     let placed = '';
     function followProject() {
-      if (mode !== 'files') return draw();
+      if (mode !== 'files') return later();
       const f = ctx.project.folder();
       if (f?.id !== folder || (f && f.ready && !doc)) {
         if (f?.ready) show(f.id);
@@ -233,7 +249,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (now !== placed) {
         placed = now;
         void refresh();
-      } else draw();
+      } else later();
     }
     function show(id: string) {
       if (id !== folder) expanded.clear();
@@ -281,6 +297,33 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     }
     /** The Documents that are saved nowhere yet. */
     const newRows = () => ctx.data.documents().filter(x => x.kind !== FOLDER_KIND && !ctx.project.pathOf(x.id) && ctx.project.unsaved(x.id));
+    /** Show rows, and the one the keys move from if it is another than before. */
+    function showRows(depths: number[], active: number, key: string | undefined, at: (i: number, among: { at: number; of: number }) => RowLook<any>) {
+      const among = places(depths);
+      rowList.draw(depths.length, i => at(i, among[i]!));
+      if (key === revealed) return;
+      revealed = key;
+      rowList.reveal(active);
+    }
+    /** What both modes' rows have: how deep it is, and its place among the others there. */
+    function treeRow(cls: string, o: { depth: number; among: { at: number; of: number }; sel?: boolean; open?: boolean }) {
+      const row = el('div', `ol-row${cls}`);
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-level', String(o.depth + 1));
+      row.setAttribute('aria-posinset', String(o.among.at));
+      row.setAttribute('aria-setsize', String(o.among.of));
+      if (o.sel !== undefined) row.setAttribute('aria-selected', String(o.sel));
+      if (o.open !== undefined) row.setAttribute('aria-expanded', String(o.open));
+      row.style.paddingLeft = `${4 + o.depth * 12}px`;
+      for (let g = 0; g < o.depth; g++) {
+        const guide = el('span', 'ol-guide');
+        guide.style.left = `${12 + g * 12}px`;
+        row.append(guide);
+      }
+      return row;
+    }
+    /** A part of a row that says something: always as text, since it may come from a file. */
+    const words = (cls: string, text: string) => Object.assign(el('span', cls), { textContent: text });
     function draw() {
       modeBtn.innerHTML = `<span>${MODES.find(m => m.id === mode)!.label}</span><span class="chev">▾</span>`;
       newBtn.hidden = mode !== 'documents';
@@ -316,56 +359,51 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!list.length && !fresh.length) return empty('This folder is empty.');
       const sel = new Set(selection().items), act = selection().active;
       const current = ctx.data.active();
-      const frag = document.createDocumentFragment();
+      // A row is made from its look alone, so one whose look is the same need not be made again.
+      type Among = { at: number; of: number };
       // Documents with no file yet: Save puts them in the top folder.
-      for (const n of fresh) {
-        const row = el('div', `ol-row new doc${n.id === current ? ' current' : ''}`);
-        row.dataset.doc = n.id;
-        row.setAttribute('role', 'treeitem');
-        row.style.paddingLeft = '4px';
-        const name = el('span', 'ol-name');
-        name.textContent = n.name;
-        row.append(el('span', 'ol-tw'), el('span', 'ol-ic doc', svg(ICON.doc, 15)), name, el('span', 'ol-note', 'not saved yet'));
-        row.title = `${n.name}: a new Document. Save (Ctrl+S) writes it to this folder.`;
-        frag.append(row);
-      }
-      if (fresh.length && list.length) frag.append(el('div', 'ol-sep'));
-      for (const r of list) {
-        const row = el('div', `ol-row${sel.has(r.path) ? ' sel' : ''}${r.path === act ? ' active' : ''}`);
-        row.dataset.path = r.path;
-        row.setAttribute('role', 'treeitem');
-        row.setAttribute('aria-level', String(r.depth + 1));
-        row.setAttribute('aria-selected', String(sel.has(r.path)));
-        if (r.kind === 'folder') row.setAttribute('aria-expanded', String(r.expanded));
-        row.style.paddingLeft = `${4 + r.depth * 12}px`;
-        for (let g = 0; g < r.depth; g++) {
-          const guide = el('span', 'ol-guide');
-          guide.style.left = `${12 + g * 12}px`;
-          row.append(guide);
-        }
+      const newRow = (n: (typeof fresh)[number], among: Among) => ({
+        key: `new:${n.id}`,
+        look: { doc: n.id, name: n.name, current: n.id === current, among },
+        make: (o: { doc: string; name: string; current: boolean; among: Among }) => {
+          const row = treeRow(` new doc${o.current ? ' current' : ''}`, { depth: 0, among: o.among });
+          row.dataset.doc = o.doc;
+          row.append(el('span', 'ol-tw'), el('span', 'ol-ic doc', svg(ICON.doc, 15)), words('ol-name', o.name), words('ol-note', 'not saved yet'));
+          row.title = `${o.name}: a new Document. Save (Ctrl+S) writes it to this folder.`;
+          return row;
+        },
+      });
+      const fileLook = (r: Row, among: Among) => {
         const owner = r.kind === 'file' ? ctx.project.docAt(r.path) : undefined;
-        if (owner) row.classList.add('doc');
-        if (owner && owner === current) row.classList.add('current');
-        const tw = el('span', 'ol-tw', r.kind === 'folder' ? svg(r.expanded ? ICON.chev : ICON.chevr, 12) : '');
-        const ic = el('span', `ol-ic${r.kind === 'folder' ? ' dir' : owner ? ' doc' : ''}`, svg(r.kind === 'folder' ? (r.expanded ? ICON.folderOpen : ICON.folder) : owner ? ICON.doc : ICON.file, 15));
-        const tint = r.kind === 'file' && !owner && TINT[extOf(r.name)];
-        if (tint) ic.style.color = tint;
-        const name = el('span', 'ol-name');
-        name.textContent = r.name;
-        row.append(tw, ic, name);
-        if (owner) {
-          row.title = `${r.path}: the Document “${ctx.data.info(owner)?.name}”${ctx.project.unsaved(owner) ? ', with unsaved changes' : ''}`;
-          if (ctx.project.unsaved(owner)) row.append(el('span', 'ol-dot', '●'));
-        }
-        frag.append(row);
-      }
-      tree.replaceChildren(frag);
-      tree.querySelector('.ol-row.active')?.scrollIntoView({ block: 'nearest' });
+        return {
+          ...r, among, sel: sel.has(r.path), active: r.path === act, afterNew: fresh.length > 0 && r === list[0],
+          ...(owner ? { owner: { name: ctx.data.info(owner)?.name, unsaved: ctx.project.unsaved(owner), current: owner === current } } : {}),
+        };
+      };
+      const fileRow = (r: Row, among: Among) => ({
+        key: `file:${r.path}`,
+        look: fileLook(r, among),
+        make: (o: ReturnType<typeof fileLook>) => {
+          const dir = o.kind === 'folder', owner = o.owner;
+          const row = treeRow(`${o.afterNew ? ' after-new' : ''}${o.sel ? ' sel' : ''}${o.active ? ' active' : ''}${owner ? ' doc' : ''}${owner?.current ? ' current' : ''}`, { depth: o.depth, among: o.among, sel: o.sel, ...(dir ? { open: o.expanded } : {}) });
+          row.dataset.path = o.path;
+          const ic = el('span', `ol-ic${dir ? ' dir' : owner ? ' doc' : ''}`, svg(dir ? (o.expanded ? ICON.folderOpen : ICON.folder) : owner ? ICON.doc : ICON.file, 15));
+          const tint = !dir && !owner && TINT[extOf(o.name)];
+          if (tint) ic.style.color = tint;
+          row.append(el('span', 'ol-tw', dir ? svg(o.expanded ? ICON.chev : ICON.chevr, 12) : ''), ic, words('ol-name', o.name));
+          if (owner) {
+            row.title = `${o.path}: the Document “${owner.name}”${owner.unsaved ? ', with unsaved changes' : ''}`;
+            if (owner.unsaved) row.append(words('ol-dot', '●'));
+          }
+          return row;
+        },
+      });
+      const here = list.findIndex(r => r.path === act);
+      showRows([...fresh.map(() => 0), ...list.map(r => r.depth)], here < 0 ? here : here + fresh.length, act, (i, among) => (i < fresh.length ? newRow(fresh[i]!, among) : fileRow(list[i - fresh.length]!, among)));
     }
 
     // ---- Documents mode ----
     const docs = () => ctx.data.documents().filter(d => d.kind !== FOLDER_KIND);
-    const kindTitle = (k: string) => ctx.data.kinds().find(x => x.id === k)?.title ?? k;
     function setMode(m: Mode) {
       if (m === mode) return;
       mode = m;
@@ -407,7 +445,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       cursor = key;
       ctx.data.show(r.doc);
       ctx.data.setActive(r.doc);
-      if (r.item === undefined) return draw();
+      if (r.item === undefined) return later();
       const sel = ctx.data.selection(r.doc);
       if (e?.shiftKey) ctx.data.select(r.doc, itemRange(docList, r.doc, itemAnchor ?? sel.active, r.item), r.item);
       else if (e?.ctrlKey || e?.metaKey) {
@@ -439,6 +477,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     function startRename(d: string) {
       renaming = d;
       draw();
+      rowList.reveal(docList.findIndex(r => r.key === docKey(d)));
+      const input = tree.querySelector<HTMLInputElement>('.ol-rename');
+      input?.focus({ preventScroll: true });
+      input?.select();
     }
     function drawDocs() {
       ctx.area.setTitle('');
@@ -448,62 +490,62 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!list.length) {
         return empty('No Documents are open.', button('ol-btn', 'New Document…', 'New Document', () => newMenu(tree.querySelector('.ol-btn') as HTMLElement)));
       }
-      docList = docRows(list, d => ctx.data.items(d), opened, closed, kindTitle);
+      const titles = new Map(ctx.data.kinds().map(k => [k.id, k.title]));
+      docList = docRows(list, d => ctx.data.items(d), opened, closed, k => titles.get(k) ?? k);
       const current = ctx.data.active();
-      const frag = document.createDocumentFragment();
-      for (const r of docList) {
-        const sel = r.item !== undefined && ctx.data.selection(r.doc);
-        const isSel = !!sel && sel.items.includes(r.item!);
-        const row = el('div', `ol-row${r.item === undefined ? ' dr doc' : ''}${isSel ? ' sel' : ''}${r.key === cursor ? ' active' : ''}${r.item === undefined && r.doc === current ? ' current' : ''}`);
-        row.dataset.key = r.key;
-        row.setAttribute('role', 'treeitem');
-        row.setAttribute('aria-level', String(r.depth + 1));
-        if (r.item !== undefined) row.setAttribute('aria-selected', String(isSel));
-        if (r.hasChildren) row.setAttribute('aria-expanded', String(r.expanded));
-        row.style.paddingLeft = `${4 + r.depth * 12}px`;
-        for (let g = 0; g < r.depth; g++) {
-          const guide = el('span', 'ol-guide');
-          guide.style.left = `${12 + g * 12}px`;
-          row.append(guide);
-        }
-        const tw = el('span', 'ol-tw', r.hasChildren ? svg(r.expanded ? ICON.chev : ICON.chevr, 12) : '');
+      const look = (r: DocRow, among: { at: number; of: number }) => {
+        const isDoc = r.item === undefined;
+        const { key, doc, name, note, depth, hasChildren, expanded } = r;
+        const base = { key, doc, note, depth, hasChildren, expanded, isDoc, among, active: key === cursor };
+        if (!isDoc) return { ...base, name, sel: ctx.data.selection(doc).items.includes(r.item!) };
+        // The field for a new name stays as it is, whatever changes meanwhile.
+        if (renaming === doc) return { ...base, name: '', renaming: true };
+        return { ...base, name, current: doc === current, saved: ctx.project.pathOf(doc), unsaved: ctx.project.unsaved(doc) };
+      };
+      type Look = { sel?: boolean; current?: boolean; renaming?: boolean; saved?: string; unsaved?: boolean } & ReturnType<typeof look>;
+      showRows(docList.map(r => r.depth), docList.findIndex(r => r.key === cursor), cursor, (i, among) => ({ key: docList[i]!.key, look: look(docList[i]!, among), make: (o: Look) => docRow(o) }));
+
+      function docRow(o: Look) {
+        const row = treeRow(`${o.isDoc ? ' dr doc' : ''}${o.sel ? ' sel' : ''}${o.active ? ' active' : ''}${o.current ? ' current' : ''}`, { depth: o.depth, among: o.among, ...(o.isDoc ? {} : { sel: !!o.sel }), ...(o.hasChildren ? { open: o.expanded } : {}) });
+        row.dataset.key = o.key;
+        const tw = el('span', 'ol-tw', o.hasChildren ? svg(o.expanded ? ICON.chev : ICON.chevr, 12) : '');
         tw.dataset.twisty = '1';
-        const ic = r.item === undefined ? el('span', 'ol-ic doc', svg(ICON.doc, 15)) : el('span', `ol-ic ${r.hasChildren ? 'grp' : 'it'}`, svg(r.hasChildren ? ICON.group : ICON.item, r.hasChildren ? 14 : 12));
-        row.append(tw, ic);
-        if (r.item === undefined && renaming === r.doc) {
-          const input = el('input', 'ol-rename') as HTMLInputElement;
-          input.value = r.name;
-          const done = (ok: boolean) => {
-            if (renaming !== r.doc) return;
-            renaming = undefined;
-            const v = input.value.trim();
-            if (ok && v && v !== r.name) ctx.commands.run('data.rename', { doc: r.doc, name: v });
-            draw();
-            tree.focus();
-          };
-          input.addEventListener('keydown', e => {
-            e.stopPropagation();
-            if (e.key === 'Enter') done(true);
-            if (e.key === 'Escape') done(false);
-          });
-          input.addEventListener('blur', () => done(true));
-          row.append(input);
-          queueMicrotask(() => (input.focus(), input.select()));
-        } else {
-          const name = el('span', 'ol-name');
-          name.textContent = r.name;
-          row.append(name);
-          if (r.note) row.append(el('span', 'ol-note', r.note));
+        row.append(tw, o.isDoc ? el('span', 'ol-ic doc', svg(ICON.doc, 15)) : el('span', `ol-ic ${o.hasChildren ? 'grp' : 'it'}`, svg(o.hasChildren ? ICON.group : ICON.item, o.hasChildren ? 14 : 12)));
+        if (o.renaming) {
+          row.append(nameField(o.doc));
+          return row;
         }
-        if (r.item === undefined) {
-          const saved = ctx.project.pathOf(r.doc);
-          row.title = `${r.name}: a ${r.note} Document${saved ? `, saved as ${saved}` : ', not saved in a folder yet'}. Double-click to rename, right-click for more.`;
-          if (ctx.project.unsaved(r.doc)) row.append(el('span', 'ol-dot', '●'));
+        row.append(words('ol-name', o.name));
+        if (o.note) row.append(words('ol-note', o.note));
+        if (o.isDoc) {
+          row.title = `${o.name}: a ${o.note} Document${o.saved ? `, saved as ${o.saved}` : ', not saved in a folder yet'}. Double-click to rename, right-click for more.`;
+          if (o.unsaved) row.append(words('ol-dot', '●'));
         }
-        frag.append(row);
+        return row;
       }
-      tree.replaceChildren(frag);
-      tree.querySelector('.ol-row.active')?.scrollIntoView({ block: 'nearest' });
+    }
+    /** The field a Document's new name is typed in. */
+    function nameField(d: string) {
+      const input = el('input', 'ol-rename') as HTMLInputElement;
+      const was = ctx.data.info(d)?.name ?? '';
+      input.value = was;
+      input.setAttribute('aria-label', 'Name');
+      const done = (ok: boolean, stay = true) => {
+        if (renaming !== d) return;
+        renaming = undefined;
+        const name = input.value.trim();
+        if (ok && name && name !== was && ctx.data.info(d)) ctx.commands.run('data.rename', { doc: d, name });
+        draw();
+        if (stay) tree.focus({ preventScroll: true });
+      };
+      input.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') done(true);
+        if (e.key === 'Escape') done(false);
+      });
+      // Not at once: the rows may be changing, with this one scrolled out of sight.
+      input.addEventListener('blur', () => queueMicrotask(() => input !== input.ownerDocument.activeElement && done(true, false)));
+      return input;
     }
 
     tree.addEventListener('contextmenu', e => {
@@ -584,7 +626,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
           ctx.data.onChange(e => (e.type === 'active' || (mode === 'documents' && (e.type === 'documents' || e.type === 'data' || e.type === 'selection'))) && later()),
           ctx.data.onChange(e => {
             if (mode === 'files' && (e.type === 'data' || e.type === 'selection') && e.doc === doc) {
-              draw();
+              later();
               if (e.type === 'selection') void statActive();
             }
           }),
@@ -602,6 +644,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         if (mode === 'files' && folder && info()?.ready) show(folder);
         else draw();
       },
+      resize: ({ h }) => rowList.resize(h),
       activate() {
         live.unshift(...live.splice(live.indexOf(self), 1));
       },

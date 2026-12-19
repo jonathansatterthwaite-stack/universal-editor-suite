@@ -158,7 +158,7 @@ pub fn folder_forget(app: tauri::AppHandle, state: State<'_, Folders>, id: Strin
   })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folder_entries(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<Vec<Entry>, String> {
   let (_, p) = resolve(&app, &state, &id, &path, true)?;
   let mut out = vec![];
@@ -170,7 +170,7 @@ pub fn folder_entries(app: tauri::AppHandle, state: State<'_, Folders>, id: Stri
   Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folder_stat(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<Stat, String> {
   let (_, p) = resolve(&app, &state, &id, &path, true)?;
   let m = fs::metadata(&p).map_err(|e| e.to_string())?;
@@ -178,14 +178,14 @@ pub fn folder_stat(app: tauri::AppHandle, state: State<'_, Folders>, id: String,
   Ok(Stat { size: m.len(), modified })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folder_read(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<String, String> {
   let (_, p) = resolve(&app, &state, &id, &path, true)?;
   fs::read_to_string(&p).map_err(|e| e.to_string())
 }
 
 /// A file's bytes, for one that is not text: they go to the web side as they are.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folder_read_bytes(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<tauri::ipc::Response, String> {
   let (_, p) = resolve(&app, &state, &id, &path, true)?;
   fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())

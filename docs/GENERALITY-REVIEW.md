@@ -1125,7 +1125,7 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 
 **Applied:** what Export writes can be dropped. They still have their own menu items, since one replaces a setting and the other adds a tab.
 
-## 125. Hundreds of Documents (open)
+## 125. Hundreds of Documents (applied; the last part in the thirty-third review)
 **Found:** 400 dropped notes took three minutes. Every Document added made the Outliner redraw and the Project compare every Document with its file. The same held for opening a large Project.
 
 **Applied:** listeners hear once about many Documents (`DataStore.together`), and what is worked out from a Document's data is kept as long as the data is. The same drop takes 17 s here, and one of ordinary notes a few.
@@ -1140,3 +1140,27 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | `data.add` vs `data.new` | New makes one Document, from a template or a kind's own start. Add takes many that are ready. New uses the same code in the store. |
 | `host.beside` vs `host.attachment` | One finds a file of the user's that is being read, the other a file the app already keeps. |
 | Dropping a Project folder vs Open Folder | Opening replaces what is open, which a drop should not do by surprise. |
+
+# Thirty-third review: a fast Outliner (2026-12-19)
+
+## 126. Documents and Files — Merge (applied; settles item 125)
+**Found:** each Display mode drew its own rows, with the same guides, levels and scrolling written twice. Both drew every row at each change.
+
+**Applied:** one list (`rowlist.ts`) and one row frame for both. Only the rows in sight are made, and a row is made again only if it looks different. With 400 Documents a change takes about 18 ms here instead of several hundred. A name being typed, and where the list is scrolled to, now survive a change elsewhere.
+
+## 127. Reading many files — Merge (applied)
+**Found:** importing read eight files at a time and opening a Project one at a time. 400 Documents took 13 to 23 s to open in the desktop app (a debug build).
+
+**Applied:** one helper for both (`eachOf` in `packages/core`). The desktop app's file reads also moved off its main thread, so they really run side by side. The same folder now opens in about 3 s.
+
+## 128. Other long lists (open)
+**Found:** the Undo History, a menu of hundreds of Documents and Command search also make every row. They are drawn when opened or at a step, not at each key press.
+
+**Proposed:** move `rowlist.ts` to the plugin API when a second editor needs it. The grid (SUITE.md Phase 2) will need more: columns, and rows of different heights.
+
+## Checked and kept (thirty-third review)
+
+| Pair | Why they stay |
+|---|---|
+| `rowlist.ts` vs the shell's Solid lists | Plugins do not have to use Solid, and the shell's own lists are short. |
+| The look of a row vs comparing elements | Comparing needs the new element made first, which is most of the work. |

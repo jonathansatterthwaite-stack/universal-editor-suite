@@ -302,8 +302,13 @@ export class PluginRegistry {
   /** Every Document kind: its title from the manifest, and its code once the Plugin is active. */
   kinds(): Map<string, KindInfo> {
     const out = new Map<string, KindInfo>();
-    for (const [id, o] of this.kindOwner) out.set(id, { ...this.entries.get(o.plugin)?.kinds.get(id), ...o, id });
+    for (const id of this.kindOwner.keys()) out.set(id, this.kind(id)!);
     return out;
+  }
+  /** One kind, for what is asked about every Document. */
+  kind(id: string): KindInfo | undefined {
+    const o = this.kindOwner.get(id);
+    return o && { ...this.entries.get(o.plugin)?.kinds.get(id), ...o, id };
   }
 
   /** Every template, in the order the Plugins were added. */

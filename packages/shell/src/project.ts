@@ -9,7 +9,7 @@
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
  */
-import type { DataStore, KindInfo, UndoStack } from '@chimerikal/core';
+import { eachOf, type DataStore, type KindInfo, type UndoStack } from '@chimerikal/core';
 import type { FilesService, FolderInfo, Json, ProjectService } from '@chimerikal/plugin-api';
 
 export const DOC_FORMAT = 'chimerikal.document';
@@ -233,15 +233,16 @@ export function createProject(d: ProjectDeps): HostProject {
     const problems: string[] = [];
     const loaded: { path: string; kind: string; name: string; data: Json }[] = [];
     try {
-      for (const file of await walk(f.id)) {
+      const { id } = f;
+      const read = async (file: { path: string; kind: string; docName: string }) => {
         try {
-          const r = readDocFile(await d.files.read(f.id, file.path), file.kind);
-          if ('error' in r) problems.push(`${file.path} was not opened: ${r.error}.`);
-          else loaded.push({ path: file.path, kind: file.kind, name: file.docName, data: r.data });
+          const r = readDocFile(await d.files.read(id, file.path), file.kind);
+          return 'error' in r ? `${file.path} was not opened: ${r.error}.` : { path: file.path, kind: file.kind, name: file.docName, data: r.data };
         } catch (e) {
-          problems.push(`${file.path} could not be read: ${message(e)}`);
+          return `${file.path} could not be read: ${message(e)}`;
         }
-      }
+      };
+      for (const r of await eachOf(await walk(id), read)) typeof r === 'string' ? problems.push(r) : loaded.push(r);
     } catch (e) {
       d.notify(`“${f.name}” could not be read: ${message(e)}`, { kind: 'error' });
       return false;

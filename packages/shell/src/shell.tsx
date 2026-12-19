@@ -17,7 +17,7 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
+import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, eachOf, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
 import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
@@ -417,7 +417,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     items: d => {
       const info = store.info(d);
       if (!info) return [];
-      const k = registry.kinds().get(info.kind);
+      const k = registry.kind(info.kind);
       const data = store.get(d) ?? null;
       if (k?.items) {
         // Asked for every Document whenever one changes: the same data has the same Items.
@@ -592,7 +592,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => {
       const t = a?.template !== undefined ? registry.templates().find(x => x.id === a.template) : undefined;
       if (a?.template !== undefined && !t) return activeWin.notify(`There is no template called “${a.template}”.`, { kind: 'error' }), false;
-      const k = registry.kinds().get(t?.kind ?? a?.kind ?? '');
+      const k = registry.kind(t?.kind ?? a?.kind ?? '');
       if (!k) return activeWin.notify(`There is no kind of Document called “${t?.kind ?? a?.kind}”.`, { kind: 'error' }), false;
       // What a new one holds comes from code (the template's Plugin, or the kind's): load it first, then run again,
       // so the call in the Undo History is the one the user made.
@@ -651,7 +651,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         names.push(name);
         return { kind: d.kind, name, data: d.data };
       });
-      const not = docs.find(d => !registry.kinds().get(d.kind));
+      const not = docs.find(d => !registry.kind(d.kind));
       if (not) return activeWin.notify(`There is no kind of Document called “${not.kind}”.`, { kind: 'error' }), false;
       const ids = store.createAll(docs, `Add ${docs.length} Documents`);
       store.setActive(ids[0]);
@@ -710,12 +710,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         return { name: f.name, own, failed: `${f.name} cannot be imported: ${why(e)}` };
       }
     };
-    // A few at a time: most of the wait is for the disk.
-    const all: Read[] = [];
-    let next = 0;
-    await Promise.all(Array.from({ length: 8 }, async () => {
-      for (let i = next++; i < readable.length; i = next++) all[i] = await read(readable[i]!);
-    }));
+    const all = await eachOf(readable, read);
     const done = all.filter(r => r.doc), made = done.map(r => r.doc!), failed = all.flatMap(r => r.failed ?? []);
     const notes = done.flatMap(r => r.own), lacking = done.filter(r => r.own.length).map(r => r.name);
     // What was dropped on its own and nothing became of. In a folder, other files are to be expected.
@@ -758,7 +753,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const pickFormat = (w: Win, name: string, fits: FormatInfo[]) =>
     new Promise<FormatInfo | undefined>(resolve => {
       const at = { x: Math.max(8, w.view.innerWidth / 2 - 110), y: w.view.innerHeight / 3 };
-      const title = (f: FormatInfo) => registry.kinds().get(f.kind)?.title ?? f.kind;
+      const title = (f: FormatInfo) => registry.kind(f.kind)?.title ?? f.kind;
       w.popup(at, [{ header: `Import “${name}” as` }, ...fits.map((f): MenuItem => ({ label: title(f), sub: f.title, run: () => resolve(f) }))], () => setTimeout(() => resolve(undefined)));
     });
   /** A Document as a file; undefined if its Plugin could not start, which the registry has said. */
@@ -1703,7 +1698,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       // The Project's name, and a dot while anything is unsaved, as most editors show it.
       const projNow = () => {
         const f = project.folder();
-        const dirty = store.documents().some(d => !registry.kinds().get(d.kind)?.transient && project.unsaved(d.id)) || project.removed().length > 0;
+        const dirty = store.documents().some(d => !registry.kind(d.kind)?.transient && project.unsaved(d.id)) || project.removed().length > 0;
         return { name: f?.name ?? 'Unsaved', dirty, saved: !!f };
       };
       const proj0 = projNow();
@@ -1767,7 +1762,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             pickers.set(key, o);
             const off = mountSelector(el, o, {
               store,
-              title: k => registry.kinds().get(k)?.title ?? k,
+              title: k => registry.kind(k)?.title ?? k,
               templates: k => registry.templates().filter(t => t.kind === k).map(t => ({ id: t.id, title: t.title })),
               formats: formatsOf,
               current: () => shownDoc.get(key),
