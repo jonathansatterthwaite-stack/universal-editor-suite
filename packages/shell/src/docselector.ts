@@ -1,7 +1,7 @@
 /**
  * The Document selector (`ctx.data.selector`), like Blender's data-block selector: in an editor's header, it
  * shows the Document the editor shows, with a menu of the other Documents of its kind, its name to rename it, and
- * buttons for New and Delete. Every change is a Command (`data.new`, `data.duplicate`, `data.delete`,
+ * buttons for New and Delete, and the formats it is imported from and exported to. Every change is a Command (`data.new`, `data.duplicate`, `data.delete`,
  * `data.rename`), so it is an Undo step that says how it was made.
  */
 import type { DataStore } from '@chimerikal/core';
@@ -13,6 +13,8 @@ export interface SelectorDeps {
   title(kind: string): string;
   /** The templates a new one can start from. */
   templates(kind: string): { id: string; title: string }[];
+  /** The formats files of other apps are read from and written in. */
+  formats(kind: string): { id: string; title: string; import?: boolean; export?: boolean }[];
   /** The Document the editor shows now. */
   current(): string | undefined;
   /** Hear when the editor shows another Document. */
@@ -56,6 +58,8 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
   const picked = (id: unknown) => void Promise.resolve(id).then(x => typeof x === 'string' && o.pick(x));
   const create = () => picked(d.run('data.new', { kind: o.kind }));
   const duplicate = (from: string) => picked(d.run('data.duplicate', { doc: from }));
+  const canImport = () => d.formats(o.kind).some(f => f.import);
+  const importFile = () => picked(d.run('data.import', { kind: o.kind }));
   const fromTemplate = (id: string) => picked(d.run('data.new', { template: id }));
   // While the editor shows none: say so where its content goes, and offer a new one, empty or from a template.
   // Drawn each time, since the templates come and go with their Plugins.
@@ -70,6 +74,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
   function fillBlank() {
     const templates = d.templates(o.kind);
     blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${title} Document is open.` }), button(`New ${title}`, `A new, empty ${title}`, create));
+    if (canImport()) blank.append(button('Import…', `A ${title} from a file of another app`, importFile));
     if (!templates.length) return;
     const row = make('div', 'ck-docempty-templates');
     row.append(Object.assign(doc.createElement('span'), { textContent: 'Or start from' }), ...templates.map(t => button(t.title, `A new ${title} from the template “${t.title}”`, () => fromTemplate(t.id))));
@@ -108,6 +113,9 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
       { label: `New ${title}`, run: create },
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },
       { label: 'Delete', disabled: !cur, run: () => cur && d.run('data.delete', { doc: cur }) },
+      ...(d.formats(o.kind).length ? ['sep' as const] : []),
+      ...(canImport() ? [{ label: 'Import…', run: importFile }] : []),
+      ...d.formats(o.kind).filter(f => f.export).map((f): MenuItem => ({ label: `Export as ${f.title}…`, disabled: !cur, run: () => cur && d.run('data.export', { doc: cur, format: f.id }) })),
       ...(templates.length ? ['sep' as const, { header: 'New from template' }, ...templates.map((t): MenuItem => ({ label: t.title, run: () => fromTemplate(t.id) }))] : []),
     ]);
   });

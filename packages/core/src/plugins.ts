@@ -8,7 +8,7 @@
  * runs, or a Document of one of its kinds is open. A Command declared in the manifest runs as a stand-in until
  * then: it loads the Plugin and runs the real Command with the same arguments.
  */
-import type { DocumentKind, DocumentTemplate, EditorType, MenusService, Plugin, PluginContext, PluginManifest, PluginModule, RegionSpec, SettingSpec, MenuId } from '@chimerikal/plugin-api';
+import type { DocumentFormat, DocumentKind, DocumentTemplate, EditorType, MenusService, Plugin, PluginContext, PluginManifest, PluginModule, RegionSpec, SettingSpec, MenuId } from '@chimerikal/plugin-api';
 import type { Command, CommandRegistry } from './commands';
 import type { Keymap } from './keymap';
 import { checkSetting, type Settings } from './settings';
@@ -46,6 +46,17 @@ export interface TemplateInfo {
   plugin: string;
 }
 
+/** A format Documents are imported from or exported to (the manifest's `formats`). */
+export interface FormatInfo {
+  id: string;
+  kind: string;
+  title: string;
+  extensions: string[];
+  import?: boolean;
+  export?: boolean;
+  plugin: string;
+}
+
 export interface PluginInfo {
   id: string;
   name: string;
@@ -79,6 +90,7 @@ interface Entry {
   editors: Map<string, EditorType>;
   kinds: Map<string, DocumentKind>;
   templates: Map<string, DocumentTemplate>;
+  formats: Map<string, DocumentFormat>;
   deactivate?: () => void;
   /** Undo what the Plugin added to the app: its Commands, keys, menu items and settings. */
   off: (() => void)[];
@@ -136,6 +148,18 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
           : undefined),
   );
   list('templates', x => idTitle(x) ?? (!str(x.kind) ? 'has no kind' : x.open !== undefined && typeof x.open !== 'boolean' ? 'has an open that is not true or false' : undefined));
+  list(
+    'formats',
+    x =>
+      idTitle(x) ??
+      (!str(x.kind)
+        ? 'has no kind'
+        : !Array.isArray(x.extensions) || !x.extensions.length || !x.extensions.every(e => typeof e === 'string' && /^\.[a-z0-9]{1,15}$/.test(e))
+          ? 'needs extensions, a list such as [".md"]'
+          : x.import !== true && x.export !== true
+            ? 'needs import or export to be true'
+            : undefined),
+  );
   list('commands', x => idTitle(x) ?? (x.when !== undefined && typeof x.when !== 'string' ? 'has a when that is not text' : undefined));
   list('keymap', x => (!str(x.key) ? 'has no key' : !str(x.command) ? 'has no command' : undefined));
   list('menus', x => (!MENUS.includes(x.menu as MenuId) ? `has no menu (one of ${MENUS.join(', ')})` : !str(x.command) ? 'has no command' : undefined));
@@ -159,6 +183,7 @@ export class PluginRegistry {
   private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string }>();
   private commandOwner = new Map<string, { plugin: string; title: string; when?: string }>();
   private templateOwner = new Map<string, TemplateInfo>();
+  private formatOwner = new Map<string, FormatInfo>();
   private standIns = new Map<string, Command>();
 
   constructor(private host: PluginHost) {}
@@ -174,16 +199,19 @@ export class PluginRegistry {
     for (const e of c.editors ?? []) taken('Editor type', e.id, this.editorOwner.get(e.id)?.plugin);
     for (const k of c.documentKinds ?? []) taken('Document kind', k.id, this.kindOwner.get(k.id)?.plugin);
     for (const t of c.templates ?? []) taken('template', t.id, this.templateOwner.get(t.id)?.plugin);
+    for (const f of c.formats ?? []) taken('format', f.id, this.formatOwner.get(f.id)?.plugin);
     for (const x of c.commands ?? []) taken('Command', x.id, this.commandOwner.get(x.id)?.plugin ?? (this.host.commands.get(x.id) ? 'the app' : undefined));
     for (const k of Object.keys(c.settings ?? {})) taken('setting', k, this.host.settings.info(k)?.owner);
     if (errs.length) return errs;
 
-    const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map(), templates: new Map(), off: [] };
+    const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map(), templates: new Map(), formats: new Map(), off: [] };
     this.entries.set(m.id, entry);
     for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize } });
     for (const k of c.documentKinds ?? [])
       this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}) });
     for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });
+    for (const f of c.formats ?? [])
+      this.formatOwner.set(f.id, { id: f.id, kind: f.kind, title: f.title, extensions: [...f.extensions], ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}), plugin: m.id });
     for (const x of c.commands ?? []) {
       this.commandOwner.set(x.id, { plugin: m.id, title: x.title, when: x.when });
       const c: Command = { id: x.id, title: x.title, module: m.name, when: x.when, run: args => this.standIn(entry, x.id, args) };
@@ -218,6 +246,7 @@ export class PluginRegistry {
     for (const x of c.editors ?? []) this.editorOwner.delete(x.id);
     for (const x of c.documentKinds ?? []) this.kindOwner.delete(x.id);
     for (const x of c.templates ?? []) this.templateOwner.delete(x.id);
+    for (const x of c.formats ?? []) this.formatOwner.delete(x.id);
     for (const x of c.commands ?? []) {
       this.commandOwner.delete(x.id);
       this.standIns.delete(x.id);
@@ -282,6 +311,17 @@ export class PluginRegistry {
   template(id: string): DocumentTemplate | undefined {
     const o = this.templateOwner.get(id);
     return o && this.entries.get(o.plugin)?.templates.get(id);
+  }
+
+  /** Every format, in the order the Plugins were added. */
+  formats(): FormatInfo[] {
+    return [...this.formatOwner.values()];
+  }
+
+  /** A format's code, once its Plugin is active. */
+  format(id: string): DocumentFormat | undefined {
+    const o = this.formatOwner.get(id);
+    return o && this.entries.get(o.plugin)?.formats.get(id);
   }
 
   /** The Plugin that contributes this Editor type, Document kind or Command. */
@@ -375,6 +415,12 @@ export class PluginRegistry {
       if (declared(m.contributes?.templates, t.id)) e.templates.set(t.id, t);
       else problems.push(`its code has a template ${t.id} that the manifest does not declare`);
     }
+    for (const f of mod?.formats ?? []) {
+      if (declared(m.contributes?.formats, f.id)) e.formats.set(f.id, f);
+      else problems.push(`its code has a format ${f.id} that the manifest does not declare`);
+    }
+    for (const x of m.contributes?.formats ?? [])
+      for (const [can, f] of [['import', 'read'], ['export', 'write']] as const) if (x[can] && !e.formats.get(x.id)?.[f]) problems.push(`its code cannot ${can} the format ${x.id}`);
     for (const x of m.contributes?.editors ?? []) if (!e.editors.has(x.id)) problems.push(`its code has no Editor type ${x.id}`);
     for (const x of m.contributes?.templates ?? []) if (!e.templates.has(x.id)) problems.push(`its code has no template ${x.id}`);
     // What the Plugin adds while it runs is taken away with it (`remove`), even if its deactivate forgets.

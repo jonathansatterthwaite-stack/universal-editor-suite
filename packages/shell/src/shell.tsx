@@ -17,8 +17,8 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentTemplate, type EditorContext, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -30,9 +30,9 @@ import { installTooltips, setTooltip, type TipOptions } from './tooltip';
 import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
-import { browserTextFiles, type TextFiles } from './textfile';
+import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
-import { createProject } from './project';
+import { createProject, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
 
@@ -87,7 +87,7 @@ export interface ShellOptions {
    */
   windows?: { list(): Promise<string[]>; destroy(id: string): unknown };
   /** Saving and opening one text file (Workspace and theme files). Defaults to the browser's dialogs. */
-  textFiles?: TextFiles;
+  fileDialogs?: FileDialogs;
 }
 
 export interface ShellApi {
@@ -267,7 +267,10 @@ interface Win {
   find(): FindBar | undefined;
   pickSplit(dir: SplitDir): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
-  popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[]): void;
+  /** Show a Document in an editor of its kind that is on screen: the Area worked in, else any. False if there is none. */
+  show(doc: string): boolean;
+  /** `closed` is called when it closes, however it does: before the item that was picked runs. */
+  popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[], closed?: () => void): void;
   /** Open Command search in this window, or focus it if it is open. */
   search(): void;
   barButton(menu: TopBarMenu): HTMLElement | undefined;
@@ -316,7 +319,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const undo = new UndoStack(undefined, () => commands.running);
   const store = new DataStore(undo);
   const files = opts.files ?? createFiles(() => activeWin?.view ?? window);
-  const textFiles = opts.textFiles ?? browserTextFiles;
+  const fileDialogs = opts.fileDialogs ?? browserFileDialogs;
+  const jsonFile = (title: string) => ({ title, extensions: ['.json'] });
   if (session) {
     for (const d of session.documents) {
       store.add(d, d.data);
@@ -391,6 +395,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ...(k.extension ? { extension: k.extension } : {}),
         ...(k.transient ? { transient: true } : {}),
         templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
+        formats: formatsOf(k.id),
       })),
     items: d => {
       const info = store.info(d);
@@ -449,10 +454,23 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       };
     },
   };
+  const formatsOf = (kind: string) =>
+    registry.formats().filter(f => f.kind === kind).map(f => ({ id: f.id, title: f.title, ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}) }));
+  /** The File menu's Import, and an Export for each format the active Document can be written in. */
+  function formatEntries(): MenuEntry[] {
+    const doc = store.active();
+    const kind = doc && store.info(doc)?.kind;
+    const at = { menu: 'file', group: 'format' } as const;
+    return [
+      { ...at, command: 'data.import', order: 17 },
+      ...registry.formats().filter(f => f.export && f.kind === kind).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
+    ];
+  }
+  const allEntries = () => [...entries, ...formatEntries()];
   /** A menu's items now: only Commands that exist, once each, sorted, with separators between groups. */
   function menuItems(menu: TopBarMenu): MenuItem[] {
     const seen = new Set<string>();
-    const list = entries
+    const list = allEntries()
       .map((e, i) => ({ e, i }))
       .filter(({ e }) => {
         const k = e.command + JSON.stringify(e.args ?? null);
@@ -489,7 +507,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   function searchItems(): SearchItem[] {
     const seen = new Set<string>();
     const out: SearchItem[] = [];
-    for (const e of entries) {
+    for (const e of allEntries()) {
       const c = commands.get(e.command);
       const id = e.command + JSON.stringify(e.args ?? null);
       if (!c || seen.has(id)) continue;
@@ -556,6 +574,82 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
       store.setActive(id);
       return id;
+    },
+  });
+  // Files of other apps' formats (a Plugin's `formats`). The Plugin reads and writes; the dialogs, the Document made
+  // and what the user is told are the same for all.
+  const andOthers = (notes: string[]) => [...new Set(notes)].map(n => ` ${n}`).join('');
+  const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const formatHost = (notes: string[], doc?: string): FormatHost => ({
+    text: decodeText,
+    keep: attachments.add,
+    attachment: async ref => (doc ? attachments.get(doc, ref) : undefined),
+    warn: m => void notes.push(m),
+  });
+  /** The formats' code, loaded if it has to be. */
+  const formatCode = async (f: FormatInfo) => {
+    await registry.activate(f.plugin);
+    return registry.format(f.id);
+  };
+  command<W & { kind?: string; format?: string }>({
+    id: 'data.import', title: 'Import Document…', when: 'data.canImport',
+    run: async a => {
+      const w = winOf(a);
+      const offered = registry.formats().filter(f => f.import && (a?.kind === undefined || f.kind === a.kind) && (a?.format === undefined || f.id === a.format));
+      if (!w) return false;
+      if (!offered.length) return w.notify('No plugin here can import that.', { kind: 'error' }), false;
+      // One that takes them all first: two kinds of Document can read the same files.
+      const types = [...new Map(offered.map(f => [f.title, { title: f.title, extensions: f.extensions }])).values()];
+      const every = { title: 'All that can be imported', extensions: [...new Set(offered.flatMap(f => f.extensions))] };
+      const file = await fileDialogs.open(w.view, types.length > 1 ? [every, ...types] : types);
+      if (!file) return false;
+      const ending = (f: FormatInfo) => f.extensions.find(x => file.name.toLowerCase().endsWith(x));
+      const fits = offered.filter(ending);
+      const f = fits.length > 1 ? await pickFormat(w, file.name, fits) : fits[0];
+      if (!f) return fits.length ? false : (w.notify(`${file.name} cannot be imported: it is none of ${every.extensions.join(', ')}.`, { kind: 'error' }), false);
+      const notes: string[] = [];
+      let data: Json;
+      try {
+        const code = await formatCode(f);
+        if (!code?.read) return false; // the registry has said why
+        data = await code.read(file, formatHost(notes));
+      } catch (e) {
+        return w.notify(`${file.name} cannot be imported: ${why(e)}`, { kind: 'error' }), false;
+      }
+      const id = commands.run('data.new', { kind: f.kind, name: file.name.slice(0, -ending(f)!.length) || file.name, data }).result;
+      const seen = typeof id === 'string' && w.show(id);
+      w.notify(`Imported <b>${file.name}</b>.${andOthers(notes)}${seen ? '' : ' Pick it in an editor to see it.'}`);
+      return id;
+    },
+  });
+  /** Which kind of Document to make, where more than one reads this file. Undefined if the menu is closed. */
+  const pickFormat = (w: Win, name: string, fits: FormatInfo[]) =>
+    new Promise<FormatInfo | undefined>(resolve => {
+      const at = { x: Math.max(8, w.view.innerWidth / 2 - 110), y: w.view.innerHeight / 3 };
+      const title = (f: FormatInfo) => registry.kinds().get(f.kind)?.title ?? f.kind;
+      w.popup(at, [{ header: `Import “${name}” as` }, ...fits.map((f): MenuItem => ({ label: title(f), sub: f.title, run: () => resolve(f) }))], () => setTimeout(() => resolve(undefined)));
+    });
+  command<W & { doc?: string; format: string }>({
+    id: 'data.export', title: 'Export Document',
+    run: async a => {
+      const w = winOf(a);
+      const doc = a?.doc ?? store.active();
+      if (doc) store.flush(doc);
+      const info = doc === undefined ? undefined : store.info(doc);
+      if (!w || !info) return false;
+      const f = registry.formats().find(x => x.export && x.kind === info.kind && x.id === a?.format);
+      if (!f) return w.notify(`“${info.name}” cannot be exported in that format.`, { kind: 'error' }), false;
+      const notes: string[] = [];
+      try {
+        const code = await formatCode(f);
+        if (!code?.write) return false;
+        const file = await code.write({ name: info.name, data: store.get(info.id) ?? null }, formatHost(notes, info.id));
+        if (!(await fileDialogs.save(w.view, safeFileName(info.name) + f.extensions[0], file, { title: f.title, extensions: f.extensions }))) return false;
+      } catch (e) {
+        return w.notify(`“${info.name}” cannot be exported: ${why(e)}`, { kind: 'error' }), false;
+      }
+      w.notify(`Exported <b>${info.name}</b> as ${f.title}.${andOthers(notes)}`);
+      return true;
     },
   });
   command<{ doc: string; name?: string }>({
@@ -761,7 +855,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const w = winOf(a);
       if (!w) return false;
       const name = theme.name ?? (Object.keys(theme.tokens).length ? `My ${THEMES[theme.base]!.title}` : THEMES[theme.base]!.title);
-      const ok = await textFiles.save(w.view, `${name}.theme.json`, JSON.stringify(themeFile(theme, name), null, 1), 'Theme');
+      const ok = await fileDialogs.save(w.view, `${name}.theme.json`, JSON.stringify(themeFile(theme, name), null, 1), jsonFile('Theme'));
       if (ok) w.notify(`Exported the theme <b>${name}</b>.`);
     },
   });
@@ -770,9 +864,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: async a => {
       const w = winOf(a);
       if (!w) return false;
-      const f = await textFiles.open(w.view, 'Theme');
+      const f = await fileDialogs.open(w.view, [jsonFile('Theme')]);
       if (!f) return false;
-      const r = readThemeFile(f.text);
+      const r = readThemeFile(await f.text());
       if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
       setTheme(r);
       w.notify(`The theme is now <b>${r.name ?? f.name}</b>.`);
@@ -1184,7 +1278,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: async a => {
       const w = winOf(a), ws = needWs(a?.workspace ?? w?.workspaceId());
       if (!w || !ws) return false;
-      const ok = await textFiles.save(w.view, `${ws.name}.workspace.json`, JSON.stringify(workspaceFile({ name: ws.name, layout: layoutOf(ws) }), null, 1), 'Workspace');
+      const ok = await fileDialogs.save(w.view, `${ws.name}.workspace.json`, JSON.stringify(workspaceFile({ name: ws.name, layout: layoutOf(ws) }), null, 1), jsonFile('Workspace'));
       if (ok) w.notify(`Exported <b>${ws.name}</b>.`);
     },
   });
@@ -1193,9 +1287,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: async a => {
       const w = winOf(a);
       if (!w) return false;
-      const f = await textFiles.open(w.view, 'Workspace');
+      const f = await fileDialogs.open(w.view, [jsonFile('Workspace')]);
       if (!f) return false;
-      const r = readWorkspaceFile(f.text);
+      const r = readWorkspaceFile(await f.text());
       if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
       run('workspace.add', { layout: r.layout, name: r.name, ...(a?.window ? { window: a.window } : {}) });
     },
@@ -1410,7 +1504,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const [hint, setHint] = createSignal<string | null>(null);
       const [catcher, setCatcher] = createSignal<string | null>(null);
       const [overlay, setOverlay] = createSignal<Overlay | null>(null);
-      const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[]; owner?: string; side?: (d: -1 | 1) => void } | null>(null);
+      const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[]; owner?: string; side?: (d: -1 | 1) => void; closed?: () => void } | null>(null);
       const [bar, setBar] = createSignal<TopBarMenu | null>(null);
       const [statusOn, setStatusOn] = createSignal(o.statusBar ?? true);
       let statusNow = o.statusBar ?? true;
@@ -1456,15 +1550,17 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const activeKey = () => (activeId ? current.areas[activeId]?.editor.key : undefined);
       let menuAnchor: object | undefined;
       let lastClosed: { anchor: object; t: number } | undefined;
-      function popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[]) {
+      function popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[], closed?: () => void) {
         // A press on the anchor closes its open menu; the click that follows should not reopen it.
         if (lastClosed?.anchor === anchor && performance.now() - lastClosed.t < 400) return;
         const at = 'getBoundingClientRect' in anchor ? (({ left, bottom }) => ({ x: left, y: bottom + 4 }))(anchor.getBoundingClientRect()) : anchor;
         menuAnchor = anchor;
-        setMenu({ ...at, items });
+        setMenu({ ...at, items, ...(closed ? { closed } : {}) });
       }
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })));
+      /** The editors with a Document selector, by key: how the host shows one of them a Document. */
+      const pickers = new Map<string, { kind: string; pick(doc: string | undefined): void }>();
       const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
@@ -1481,15 +1577,21 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           },
           selector: (el, o) => {
             const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
-            return mountSelector(el, o, {
+            pickers.set(key, o);
+            const off = mountSelector(el, o, {
               store,
               title: k => registry.kinds().get(k)?.title ?? k,
               templates: k => registry.templates().filter(t => t.kind === k).map(t => ({ id: t.id, title: t.title })),
+              formats: formatsOf,
               current: () => shownDoc.get(key),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               run: (id, a) => commands.run(id, a).result,
               popup: (anchor, items) => popup(anchor, items),
             });
+            return () => {
+              if (pickers.get(key) === o) pickers.delete(key);
+              off();
+            };
           },
         },
         project,
@@ -1602,7 +1704,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           const drop = new Set(same.slice(0, Math.max(0, same.length - 2)).map(x => x.id));
           return [...ts.filter(x => !drop.has(x.id)), t];
         });
-        setTimeout(() => setToasts(ts => ts.filter(x => x.id !== t.id)), 3200);
+        setTimeout(() => setToasts(ts => ts.filter(x => x.id !== t.id)), Math.max(3200, msg.length * 60));
       }
 
       // ---- gestures ----
@@ -1872,6 +1974,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           return {
             editor: a?.editor.type, 'area.maximized': !!current.maximized, inputFocused: isTextInput(view.document.activeElement), ownUndo: ownUndo(view.document.activeElement), gesture: gestureActive,
             'find.can': !!findArea(), 'find.open': !!findOf(typingArea() ?? activeId)?.isOpen,
+            'data.canImport': registry.formats().some(f => f.import),
             'window.main': o.main, 'window.closable': !o.first,
           };
         },
@@ -1901,6 +2004,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         minFor,
         targetArea,
         find: () => findOf(findArea()),
+        show(doc) {
+          const kind = store.info(doc)?.kind;
+          const at = Object.values(current.areas).filter(a => pickers.get(a.editor.key)?.kind === kind);
+          const a = at.find(x => x.id === activeId) ?? at[0];
+          if (a) pickers.get(a.editor.key)!.pick(doc);
+          return !!a;
+        },
         pickSplit,
         notify,
         popup,
@@ -2352,6 +2462,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
                     setBar(null);
                   }
                   setMenu(null);
+                  m.closed?.();
                 }}
               />
             )}

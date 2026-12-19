@@ -100,10 +100,10 @@ What falls out of this, with no extra subsystems:
 │                          … and the Data Visualizer (built)                                  │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Core (packages/core): Documents and Selection · Commands · one Undo history · Keymap       │
-│        built: themes · Find · planned: clipboard · search in every Document                │
+│        built: themes · Find · planned: clipboard · search in every Document                 │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│  File: a Project folder of Document files · the session · planned: import/export (MD, PDF)  │
+│  File: a Project folder of Document files · the session · import/export · planned: PDF      │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
           later: IronCalc (WASM) for formulas · Rust (Tauri side) or WASM for pixel hot paths
 ```
@@ -160,7 +160,7 @@ Built ([ADR-0006](adr/0006-project-folder.md), [PLAN.md §8.1](PLAN.md)):
   after a crash or restart.
 - **Document files** are JSON, `{ format: "chimerikal.document", version, kind, data }`, with a migration for
   every version bump, specified in [format.md](format.md).
-- Import/export converts to and from the object model; it never touches the file format directly.
+- Import/export (built, PLAN.md §7.10) converts to and from the object model; it never touches the file format directly.
 - Images are files of their own next to the JSON ([format.md §5](format.md)). Pixel layers will be too.
 
 ---
@@ -197,7 +197,7 @@ them as ordering, not promises.
 - **Tables:** grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
-- **Import/export:** Markdown, HTML, plain text. PDF via print.
+- **Import/export:** Markdown, HTML, plain text (*built*, 2026-12-19: PLAN.md §7.10). PDF via print.
 - Find/replace (*built*, 2026-12-18, for every editor of text: PLAN.md §7.9), spellcheck, word count.
 - Unsigned installers (Tauri bundler) for Windows, macOS and Linux on GitHub Releases, with an
   in-app "new version available" notice.
@@ -264,8 +264,6 @@ universal-editor-suite/
 │   ├── core/             Commands, Keymap, Undo, Documents and Selection
 │   ├── plugin-api/       The only package Plugins import
 │   ├── shell/            Areas, menus, Command search, Notifications, Properties renderer
-│   ├── file/             planned: import/export helpers
-│   ├── interop/          planned: Markdown/HTML/text/PDF, later CSV/XLSX/SVG/PSD
 │   └── cli/              planned: headless convert/inspect tool used by tests
 ├── plugins/              Editors, written against plugin-api only
 │   ├── flow/        the word processor's text (ProseMirror)
@@ -286,7 +284,7 @@ universal-editor-suite/
   has these; recorded Command calls make the same possible for Documents.)
 - **Crash-safety tests** (built, [format.md §4](format.md)): kill the process during save in a loop; the file and
   the recovery file must always open.
-- **Import fuzzing:** every importer parses untrusted files and is fuzzed.
+- **Import fuzzing** (built for Markdown, HTML and text): every importer parses untrusted files and is fuzzed.
 - **Golden renders:** a corpus of documents is rendered headlessly and compared
   against reference images.
 - **Performance budgets in CI:** typing latency in a 50-page document, file
@@ -312,8 +310,8 @@ universal-editor-suite/
 ## 8. Security and privacy
 
 - No telemetry. Any future crash reporting is opt-in.
-- Importers run in a worker and are fuzzed; a malformed file cannot crash the
-  app or run code.
+- Importers are fuzzed; a malformed file cannot crash the app or run code. They run in the page, since reading
+  HTML needs the browser's own parser, which workers do not have; a 50,000-word file takes about 0.1 s.
 - Remote content (links, remote images) never loads without consent.
 
 ---
@@ -327,6 +325,6 @@ universal-editor-suite/
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
 5. ~~The Flow editor's text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
-   Next for it: grids in the text (after step 6), import and export. ~~Find/replace.~~ Done (2026-12-18).
+   Next for it: grids in the text (after step 6) and PDF. ~~Import and export.~~ Done (2026-12-19). ~~Find/replace.~~ Done (2026-12-18).
 6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

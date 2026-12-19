@@ -6,7 +6,7 @@
  * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
-import type { DocumentKind, EditorType, FindTarget, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
+import type { DocumentFormat, DocumentKind, EditorType, FindTarget, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
 import addShapeGif from './add-shape.gif';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
@@ -625,6 +625,9 @@ function hslToHex(hue: number, sat: number, light: number) {
 
 export const editors = [shapesEditor, textEditor, canvasDemo, infoEditor, crashTest];
 export const documentKinds = [sceneKind, textKind];
+export const formats: DocumentFormat[] = [
+  { id: 'text.plain', read: async (f, host) => ({ text: (await host.text(f)).replace(/\r\n?/g, '\n') }), write: async d => (d.data as { text?: string }).text ?? '' },
+];
 
 export function activate(ctx: PluginContext) {
   // Every change is a Command with full arguments, so the Undo History can say which call made it. Without

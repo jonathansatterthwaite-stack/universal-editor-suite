@@ -3,7 +3,7 @@
  * edits it here and stays inside this Plugin (docs/adr/0005). Every change is a Command with full arguments, so the
  * Undo History can name it and it can run again, with or without an editor open.
  */
-import type { DocumentKind, EditorContext, EditorType, FindMatch, FindTarget, PluginContext } from '@chimerikal/plugin-api';
+import type { DocumentFormat, DocumentKind, EditorContext, EditorType, FindMatch, FindTarget, PluginContext } from '@chimerikal/plugin-api';
 import type { Node as PMNode } from 'prosemirror-model';
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { Step } from 'prosemirror-transform';
@@ -399,6 +399,13 @@ const flowEditor: EditorType<{ doc?: string }> = {
 
 export const editors = [flowEditor];
 export const documentKinds = [flowKind];
+/** The code that reads and writes them is a file of its own: most sessions never need it. */
+const code = () => import('./formats');
+export const formats: DocumentFormat[] = [
+  { id: 'flow.markdown', read: async (f, h) => (await code()).readMarkdown(f, h), write: async (d, h) => (await code()).writeMarkdown(d, h) },
+  { id: 'flow.html', read: async (f, h) => (await code()).readHtml(f, h), write: async (d, h) => (await code()).writeHtml(d, h) },
+  { id: 'flow.text', read: async (f, h) => (await code()).readText(f, h), write: async d => (await code()).writeText(d) },
+];
 
 /** Where a Command works: a Document, and two places in its text as ProseMirror counts them. */
 interface Range {

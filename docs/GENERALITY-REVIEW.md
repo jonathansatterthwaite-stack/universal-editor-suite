@@ -1041,3 +1041,39 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | `flow.replace` vs `flow.blocks` | Both change text. `flow.blocks` takes whole blocks, which for 900 matches would be most of the Document; `flow.replace` takes the places. |
 | `find.select` vs the Document's Selection | A Selection holds Items. A match is a few letters inside one. |
 | Find in the Data Visualizer's Step-through (linear search) | That one shows how an algorithm looks for a value. |
+
+# Thirtieth review: import and export (2026-12-19)
+
+## 113. Formats are something a Plugin declares — Generalize (applied)
+**Found:** asked for in the Flow editor, but cells need CSV and drawings need SVG the same way. Buttons in each editor would each bring their own dialogs, names, errors and Undo.
+
+**Applied:** `formats` in the manifest and `DocumentFormat` in the code, as templates are. The host has `data.import`, `data.export`, the menus and the messages. The Text Editor got plain text at the same time, which showed what happens when two kinds read the same file: the host asks.
+
+## 114. One file dialog — Merge (applied)
+**Found:** Workspaces and themes had a dialog that could only save and open JSON text.
+
+**Applied:** it takes any kinds of file and any bytes (`FileDialogs`), in the browser and in Rust, and all of them use it. `text_save` and `text_open` became `file_save` and `file_open`, which share their reading of messages with `folder_write_bytes`.
+
+## 115. One reader for Markdown and HTML — Merge (applied)
+**Found:** a Markdown file may hold HTML, so a Markdown reader needs an HTML reader anyway, with the same care for links, pictures and tables.
+
+**Applied:** Markdown is turned into HTML first. Only the writers differ.
+
+## 116. Show an imported Document — Generalize (applied)
+**Found:** after File › Import, the Flow editor still showed the Document from before, so it looked as if nothing had happened.
+
+**Applied:** the host can show a Document in any editor with a Document selector of its kind (`Win.show`). It knows no Editor type by name.
+
+## 117. A file dropped on the app, and several at once (open)
+**Found:** Import takes one file from a dialog. Dropping a Markdown file on a window, picking ten, or a folder of notes with their pictures would all mean the same thing.
+
+**Proposed:** let `data.import` take a list of files, from the dialog or a drop, with the pictures among them given to the format as files beside the one it reads.
+
+## Checked and kept (thirtieth review)
+
+| Pair | Why they stay |
+|---|---|
+| Export vs Save As… | Save keeps everything and is where the app works from. An export is a copy that may lose things. |
+| `data.import` vs `workspace.import` and `theme.import` | Those are the app's own files and do not make a Document. They share the dialogs. |
+| A format's `read` vs pasting HTML into a Flow | Both use the schema's own rules. A paste goes into a Document and takes pictures from the clipboard; merge them if tables or pictures in pasted HTML need the same care. |
+| A format vs a template | A template has its data already; a format makes it from a file. |

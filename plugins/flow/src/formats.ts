@@ -1,0 +1,315 @@
+/**
+ * A Flow Document from and to Markdown, HTML and plain text. This module is loaded the first time one is needed.
+ *
+ * Markdown is read by way of HTML, which it may hold, so there is one reader for both. It works on a document that is
+ * never shown: nothing in it runs, and nothing it points to is loaded. Pictures inside the file become attachments;
+ * one that is somewhere else becomes a link to it.
+ */
+import type { FormatHost, Json } from '@chimerikal/plugin-api';
+import MarkdownIt from 'markdown-it';
+import { MarkdownSerializer, defaultMarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
+import { DOMParser as BlockParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
+import { IMAGE_TYPES } from './image';
+import { isAttachment, parse, safeHref, schema } from './model';
+
+const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// ---- pictures inside a file ----
+
+/** A `data:` address as a file, or undefined if it is not a picture we can show. */
+export function pictureIn(url: string): Blob | undefined {
+  const m = /^data:([^,;]*)((?:;[^,;]*)*),/i.exec(url);
+  const type = m?.[1]!.trim().toLowerCase();
+  if (!m || !type || !IMAGE_TYPES.test(type)) return undefined;
+  try {
+    const body = decodeURIComponent(url.slice(m[0].length));
+    if (!/;\s*base64\s*$/i.test(m[2]!)) return new Blob([body], { type });
+    const bin = atob(body.replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.length ? new Blob([bytes], { type }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function dataUrl(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${file.type || 'application/octet-stream'};base64,${btoa(bin)}`;
+}
+
+/** More than this inside one file is more text than a browser can hold at once. */
+const MOST = 350e6;
+
+/** Every picture a Document shows, by reference, ready to go inside a file: once, or each time it is shown (`again`). */
+async function picturesOf(doc: PMNode, host: FormatHost, again = false): Promise<Map<string, string>> {
+  const refs = new Map<string, number>();
+  doc.descendants(n => void (n.type.name === 'image' && isAttachment(n.attrs.src) && refs.set(n.attrs.src, again ? (refs.get(n.attrs.src) ?? 0) + 1 : 1)));
+  const out = new Map<string, string>();
+  let size = 0;
+  for (const [ref, times] of refs) {
+    const file = await host.attachment(ref).catch(() => undefined);
+    if (!file) continue;
+    size += file.size * times;
+    if (size > MOST) throw new Error(`its images are too large to go inside one file (more than ${MOST / 1e6} MB).`);
+    out.set(ref, await dataUrl(file));
+  }
+  if (out.size < refs.size) host.warn(`${many(refs.size - out.size, 'image was', 'images were')} not found, so only the description is there.`);
+  return out;
+}
+
+// ---- reading ----
+
+async function bringPictures(dom: Document, host: FormatHost) {
+  let left = 0;
+  for (const img of dom.querySelectorAll('img')) {
+    // Only the references made here count, never ones the file came with.
+    img.removeAttribute('data-attachment');
+    const src = img.getAttribute('src') ?? '';
+    const alt = (img.getAttribute('alt') ?? '').trim();
+    const file = pictureIn(src);
+    if (file) {
+      img.setAttribute('data-attachment', await host.keep(file, `${alt.slice(0, 40) || 'image'}.`));
+      continue;
+    }
+    left++;
+    const text = alt || (/^data:/i.test(src) ? '' : src.split(/[?#]/)[0]!.split('/').pop()) || 'image';
+    const href = /^data:/i.test(src) || img.closest('a') ? undefined : safeHref(src);
+    const instead = dom.createElement(href ? 'a' : 'span');
+    if (href) instead.setAttribute('href', href);
+    instead.textContent = text;
+    img.replaceWith(instead);
+  }
+  if (left) host.warn(`${many(left, 'image is', 'images are')} not inside the file, so ${left === 1 ? 'a link stands in its place' : 'links stand in their place'}.`);
+}
+
+/** Tables of data become text in columns, until a Flow can hold grids. One that only lays out a page is left to fall apart. */
+function tablesAsText(dom: Document, host: FormatHost) {
+  let kept = 0;
+  for (const table of dom.querySelectorAll('table')) {
+    if (table.querySelector('table, ul, ol, pre, blockquote') || table.parentElement?.closest('table')) continue;
+    const rows = [...table.rows].map(r => [...r.cells].map(c => (c.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')));
+    const width = Math.max(0, ...rows.map(r => r.length));
+    if (width < 2 || rows.length < 2) continue;
+    const wide = Array.from({ length: width }, (_, i) => Math.min(60, Math.max(3, ...rows.map(r => r[i]?.length ?? 0))));
+    const line = (cells: string[]) => `| ${wide.map((w, i) => (cells[i] ?? '').padEnd(w)).join(' | ')} |`;
+    const pre = dom.createElement('pre');
+    pre.textContent = [line(rows[0]!), line(wide.map(w => '-'.repeat(w))), ...rows.slice(1).map(line)].join('\n');
+    const caption = table.caption?.textContent?.trim();
+    if (caption) table.before(Object.assign(dom.createElement('p'), { textContent: caption }));
+    table.replaceWith(pre);
+    kept++;
+  }
+  if (kept) host.warn(`${many(kept, 'table is', 'tables are')} there as plain text.`);
+}
+
+/** A list item of a Flow starts with a paragraph. Give one that starts with something else an empty one, so that it stays where it is. */
+function startItems(dom: Document) {
+  for (const li of dom.querySelectorAll('li')) {
+    let first: Node | undefined = li;
+    do first = [...first.childNodes].find(n => n.nodeType === 1 || (n.nodeType === 3 && n.textContent!.trim()));
+    while (first && /^(div|section|article|main|header|figure)$/i.test(first.nodeName));
+    if (first && /^(ul|ol|blockquote|pre|hr|h[1-6])$/i.test(first.nodeName)) li.prepend(dom.createElement('p'));
+  }
+}
+
+export async function fromHtml(html: string, host: FormatHost): Promise<Json> {
+  const dom = new DOMParser().parseFromString(html, 'text/html');
+  tablesAsText(dom, host);
+  startItems(dom);
+  await bringPictures(dom, host);
+  return { content: BlockParser.fromSchema(schema).parse(dom.body).toJSON().content };
+}
+
+const md = new MarkdownIt({ html: true, linkify: true });
+md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+// Addresses are checked once, when the HTML is read (`safeHref`, `pictureIn`).
+md.validateLink = () => true;
+const normalize = md.normalizeLink;
+md.normalizeLink = url => (/^data:/i.test(url) ? url : normalize(url));
+// The last line break of a code block is not part of the code.
+const code = (text: string) => `<pre><code>${escapeHtml(text.replace(/\n$/, ''))}</code></pre>\n`;
+md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, i) => code(tokens[i]!.content);
+
+export async function readMarkdown(file: Blob, host: FormatHost): Promise<Json> {
+  const text = (await host.text(file)).replace(/\r\n?/g, '\n');
+  // The block of settings some apps put first (YAML) is not Markdown: keep it as it is.
+  const front = /^---\n((?:[\w-]+:.*\n|[ \t]+.*\n|- .*\n|#.*\n)+)---\n/.exec(text);
+  return fromHtml((front ? code(front[1]!) : '') + md.render(front ? text.slice(front[0].length) : text), host);
+}
+
+export const readHtml = async (file: Blob, host: FormatHost): Promise<Json> => fromHtml(await host.text(file), host);
+
+/** An empty line starts a new paragraph; a single line break stays one. */
+export async function readText(file: Blob, host: FormatHost): Promise<Json> {
+  const text = (await host.text(file)).replace(/\r\n?/g, '\n').replace(/\u0000/g, '');
+  const content = text.split(/\n(?:[ \t]*\n)+/).map((p): Json => {
+    const lines = p.replace(/^\n+|\n+$/g, '').split('\n');
+    const inline = lines.flatMap((l, i): Json[] => [...(i ? [{ type: 'break' }] : []), ...(l ? [{ type: 'text', text: l }] : [])]);
+    return { type: 'paragraph', ...(inline.length ? { content: inline } : {}) };
+  });
+  // Empty lines at the start and the end of the file are no paragraphs.
+  while (content.length > 1 && !(content.at(-1) as { content?: Json }).content) content.pop();
+  while (content.length > 1 && !(content[0] as { content?: Json }).content) content.shift();
+  return { content };
+}
+
+// ---- writing ----
+
+/** What is written for a list, so that two lists in a row stay two: every other one gets another sign. */
+const everyOther = (node: PMNode, parent: PMNode, index: number) => {
+  let n = 0;
+  while (index > n && parent.child(index - n - 1).type === node.type) n++;
+  return n % 2 === 1;
+};
+const blank = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && !n.childCount;
+/**
+ * Write a list. One inside another follows its line at once, except where Markdown would take it for more of that
+ * line's text: a list that starts with an empty item, or with a number other than 1.
+ */
+function list(s: MarkdownSerializerState, n: PMNode, indent: string, sign: (i: number) => string, from = 1) {
+  const state = s as unknown as { inTightList: boolean };
+  const was = state.inTightList;
+  if (from !== 1 || (blank(n.child(0).child(0)) && n.child(0).childCount === 1)) state.inTightList = false;
+  s.renderList(n, indent, sign);
+  state.inTightList = was;
+}
+/** An address on its own in the text. Escaping an underscore inside it would cut it short. */
+const ADDRESS = /(\bhttps?:\/\/[\w\-./?=&%#:+,@]*[\w/])/;
+const href = (url: string) => url.replace(/[\s<>]/g, c => encodeURIComponent(c)).replace(/[()\\]/g, '\\$&');
+
+/**
+ * Text with a backslash before what Markdown would take for a sign. The library's own (`state.esc`) leaves out signs
+ * that only count at the start or the end of a line, and those after a line break.
+ */
+export function escapeText(text: string, o: { start?: boolean; heading?: boolean } = {}): string {
+  let t = text
+    .replace(/[`*\\~[\]_]/g, (m, i: number) => (m === '_' && /\w/.test(text[i - 1] ?? '') && /\w/.test(text[i + 1] ?? '') ? m : `\\${m}`))
+    // What HTML would take for a tag or a letter's name.
+    .replace(/<(?=[a-z/!?])|&(?=#?\w+;)/gi, '\\$&');
+  // A list, a quote, a heading, or the line below a heading or a table's first row.
+  if (o.start) t = t.replace(/^(\s*)([+-](?=\s|$)|>|#{1,6}(?=\s|$)|=+\s*$|[-:|][-:|\s]*$)/, '$1\\$2').replace(/^(\s*\d{1,9})([.)])(?=\s|$)/, '$1\\$2');
+  return o.heading ? t.replace(/(^|\s)(#+\s*)$/, '$1\\$2') : t;
+}
+
+class Writer extends MarkdownSerializer {
+  constructor(private pictures: Map<string, string>, readonly used: string[] = []) {
+    const ours = defaultMarkdownSerializer;
+    super(
+      {
+        paragraph(s, n) { s.renderInline(n); s.closeBlock(n); },
+        heading(s, n) { s.write('#'.repeat(Math.min(6, Math.max(1, n.attrs.level))) + ' '); s.renderInline(n, false); s.closeBlock(n); },
+        codeblock(s, n) {
+          const fence = '`'.repeat(Math.max(3, ...(n.textContent.match(/`+/g) ?? []).map(x => x.length + 1)));
+          s.write(`${fence}\n`);
+          if (n.textContent) { s.text(n.textContent, false); s.write('\n'); }
+          s.write(fence);
+          s.closeBlock(n);
+        },
+        quote(s, n) { s.wrapBlock('> ', null, n, () => s.renderContent(n)); },
+        bullets(s, n, parent, i) { const sign = everyOther(n, parent, i) ? '* ' : '- '; list(s, n, '  ', () => sign); },
+        numbers(s, n, parent, i) {
+          const first = Math.min(Math.max(0, Math.trunc(n.attrs.start)), 999_999_999 - n.childCount), sign = everyOther(n, parent, i) ? ') ' : '. ';
+          const wide = String(first + n.childCount - 1).length;
+          list(s, n, ' '.repeat(wide + 2), k => (String(first + k) + sign).padEnd(wide + 2), first);
+        },
+        // Its first line may be empty only if nothing follows; a reader puts the empty paragraph back.
+        item(s, n) { n.forEach((c, _, i) => { if (i || n.childCount === 1 || !blank(c)) s.render(c, n, i); }); },
+        // `- ---` would be one line across the page.
+        rule(s, n, parent) { s.write(parent.type.name === 'item' ? '___' : '---'); s.closeBlock(n); },
+        image: (s, n) => {
+          const alt = escapeText(String(n.attrs.alt).replace(/\s+/g, ' '));
+          const url = this.pictures.get(n.attrs.src);
+          if (!url) return s.write(isAttachment(n.attrs.src) ? alt : `![${alt}](${href(n.attrs.src)})`);
+          // The picture itself goes at the end of the file, where it is not in the way of reading.
+          let at = this.used.indexOf(url) + 1;
+          if (!at) at = this.used.push(url);
+          s.write(`![${alt}][image${at}]`);
+        },
+        break(s, n, parent, i) {
+          // One at the end shows nothing, and a heading is one line.
+          if (parent.type.name === 'heading') return s.write('<br>');
+          for (let k = i + 1; k < parent.childCount; k++) if (parent.child(k).type !== n.type) return s.write('\\\n');
+        },
+        text(s, n, parent, at) {
+          const heading = parent.type.name === 'heading';
+          const start = !heading && (at === 0 || parent.child(at - 1).type.name === 'break');
+          const parts = n.text!.split(ADDRESS);
+          parts.forEach((part, i) => {
+            const address = i % 2 === 1 && !/(^|\W)_|_(\W|$)/.test(part);
+            s.text(address ? part : escapeText(part, { start: start && i === 0, heading: heading && i === parts.length - 1 && at === parent.childCount - 1 }), false);
+          });
+        },
+      },
+      {
+        bold: ours.marks.strong!,
+        italic: ours.marks.em!,
+        strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
+        underline: { open: '<u>', close: '</u>', mixable: true },
+        code: ours.marks.code!,
+        link: { open: '[', close: (_s: MarkdownSerializerState, m) => `](${href(m.attrs.href)})`, mixable: true },
+      },
+      { hardBreakNodeName: 'break' },
+    );
+  }
+}
+
+export async function writeMarkdown(doc: { data: Json }, host: FormatHost): Promise<string> {
+  const root = parse(doc.data);
+  const w = new Writer(await picturesOf(root, host));
+  const text = w.serialize(root, { tightLists: true }).trimEnd();
+  return `${text}\n${w.used.length ? `\n${w.used.map((url, i) => `[image${i + 1}]: <${url}>`).join('\n')}\n` : ''}`;
+}
+
+const PAGE = `
+:root { color-scheme: light dark; }
+body { max-width: 42em; margin: 2.5em auto; padding: 0 1.2em; font: 16px/1.6 system-ui, sans-serif; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.5em 0 .5em; }
+img { max-width: 100%; height: auto; }
+pre { padding: .8em 1em; overflow: auto; border-radius: 6px; background: #8882; }
+code { font: .92em ui-monospace, Consolas, monospace; }
+blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }
+li > p { margin: 0; }
+hr { border: 0; border-top: 1px solid #8886; margin: 2em 0; }
+`;
+
+/** One page that needs no other file. */
+export async function writeHtml(doc: { name: string; data: Json }, host: FormatHost): Promise<string> {
+  const root = parse(doc.data);
+  const pictures = await picturesOf(root, host, true);
+  const dom = document.implementation.createHTMLDocument();
+  const body = DOMSerializer.fromSchema(schema).serializeFragment(root.content, { document: dom }) as DocumentFragment;
+  for (const img of body.querySelectorAll('img')) {
+    const url = pictures.get(img.getAttribute('data-attachment') ?? '');
+    img.removeAttribute('data-attachment');
+    if (url) img.setAttribute('src', url);
+    else img.replaceWith(img.getAttribute('alt') ?? '');
+  }
+  const holder = dom.createElement('div');
+  const blocks = [...body.children].map(el => (holder.replaceChildren(el), holder.innerHTML));
+  return `<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>${escapeHtml(doc.name)}</title>\n<style>${PAGE}</style>\n</head>\n<body>\n${blocks.join('\n')}\n</body>\n</html>\n`;
+}
+
+/** The words, with the signs of lists and quotes, as one would type them. */
+export function plainText(node: PMNode): string {
+  const inline = (n: PMNode) => n.textBetween(0, n.content.size, '', leaf => (leaf.type.name === 'break' ? '\n' : leaf.attrs.alt ? `[${leaf.attrs.alt}]` : ''));
+  const under = (text: string, first: string, rest: string) => text.split('\n').map((l, i) => (i ? rest : first) + l).map(l => l.trimEnd()).join('\n');
+  const block = (n: PMNode): string => {
+    switch (n.type.name) {
+      case 'rule': return '----------';
+      case 'quote': return under(blocks(n), '> ', '> ');
+      case 'bullets': return n.children.map(i => under(blocks(i), '- ', '  ')).join('\n');
+      case 'numbers': return n.children.map((i, k) => { const sign = `${n.attrs.start + k}. `; return under(blocks(i), sign, ' '.repeat(sign.length)); }).join('\n');
+      default: return inline(n);
+    }
+  };
+  // A list inside a list follows its line; everything else has an empty line between.
+  const blocks = (n: PMNode): string =>
+    n.children.map((c, i) => (i ? (n.type.name === 'item' && /^(bullets|numbers)$/.test(c.type.name) ? '\n' : '\n\n') : '') + block(c)).join('');
+  return blocks(node);
+}
+
+export const writeText = async (doc: { data: Json }): Promise<string> => `${plainText(parse(doc.data))}\n`;

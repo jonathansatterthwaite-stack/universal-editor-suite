@@ -44,12 +44,6 @@ pub struct Stat {
   modified: u64,
 }
 
-#[derive(Serialize)]
-pub struct TextFile {
-  name: String,
-  text: String,
-}
-
 /// The remembered folders, read from `folders.json` the first time they are needed.
 #[derive(Default)]
 pub struct Folders(Mutex<Option<Vec<Folder>>>);
@@ -206,12 +200,20 @@ pub fn folder_write(app: tauri::AppHandle, state: State<'_, Folders>, id: String
 /// The same for bytes. They are the whole message; the folder and the path (percent-encoded) are in its headers.
 #[tauri::command]
 pub fn folder_write_bytes(app: tauri::AppHandle, state: State<'_, Folders>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-  let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| format!("no {name}"));
-  let (id, path) = (header("folder")?.to_string(), decode(header("path")?)?);
+  write_in(&app, &state, &header(&request, "folder")?, &header(&request, "path")?, &body(&request)?)
+}
+
+/// One of a message's headers, as text (they are percent-encoded).
+fn header(request: &tauri::ipc::Request<'_>, name: &str) -> Result<String, String> {
+  decode(request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| format!("no {name}"))?)
+}
+
+/// The bytes a message holds.
+fn body<'a>(request: &'a tauri::ipc::Request<'_>) -> Result<std::borrow::Cow<'a, [u8]>, String> {
   match request.body() {
-    tauri::ipc::InvokeBody::Raw(bytes) => write_in(&app, &state, &id, &path, bytes),
+    tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.into()),
     // Where the webview cannot send bytes, they come as a list of numbers.
-    tauri::ipc::InvokeBody::Json(v) => write_in(&app, &state, &id, &path, &serde_json::from_value::<Vec<u8>>(v.clone()).map_err(|e| e.to_string())?),
+    tauri::ipc::InvokeBody::Json(v) => serde_json::from_value::<Vec<u8>>(v.clone()).map(Into::into).map_err(|e| e.to_string()),
   }
 }
 
@@ -261,27 +263,35 @@ pub fn folder_remove(app: tauri::AppHandle, state: State<'_, Folders>, id: Strin
   fs::remove_file(&p).map_err(|e| e.to_string())
 }
 
-/// Save one text file where the user says, with the system's Save dialog. False if they cancel.
+/// Save one file where the user says, with the system's Save dialog. False if they cancel. What it holds is the whole
+/// message; its name, its kind and the endings of that kind are in the headers (percent-encoded).
 #[tauri::command]
-pub async fn text_save(app: tauri::AppHandle, window: tauri::WebviewWindow, name: String, text: String, what: String) -> Result<bool, String> {
-  let Some(picked) = app.dialog().file().set_parent(&window).set_file_name(&name).add_filter(&what, &["json"]).blocking_save_file() else {
+pub async fn file_save(app: tauri::AppHandle, window: tauri::WebviewWindow, request: tauri::ipc::Request<'_>) -> Result<bool, String> {
+  let (name, title, extensions) = (header(&request, "name")?, header(&request, "title")?, header(&request, "extensions")?);
+  let endings: Vec<&str> = extensions.split(',').collect();
+  let Some(picked) = app.dialog().file().set_parent(&window).set_file_name(&name).add_filter(&title, &endings).blocking_save_file() else {
     return Ok(false);
   };
-  let path = picked.into_path().map_err(|e| e.to_string())?;
-  write_whole(&path, text.as_bytes())?;
+  write_whole(&picked.into_path().map_err(|e| e.to_string())?, &body(&request)?)?;
   Ok(true)
 }
 
-/// Open one text file the user picks with the system's Open dialog. None if they cancel.
+/// Open one file the user picks with the system's Open dialog, which offers these kinds (a title and endings each).
+/// The answer is the file's name, a zero (no name has one), and what it holds; nothing if the user cancels.
 #[tauri::command]
-pub async fn text_open(app: tauri::AppHandle, window: tauri::WebviewWindow, what: String) -> Result<Option<TextFile>, String> {
-  let Some(picked) = app.dialog().file().set_parent(&window).add_filter(&what, &["json"]).blocking_pick_file() else {
-    return Ok(None);
+pub async fn file_open(app: tauri::AppHandle, window: tauri::WebviewWindow, types: Vec<(String, Vec<String>)>) -> Result<tauri::ipc::Response, String> {
+  let mut dialog = app.dialog().file().set_parent(&window);
+  for (title, endings) in &types {
+    dialog = dialog.add_filter(title, &endings.iter().map(String::as_str).collect::<Vec<_>>());
+  }
+  let Some(picked) = dialog.blocking_pick_file() else {
+    return Ok(tauri::ipc::Response::new(Vec::new()));
   };
   let path = picked.into_path().map_err(|e| e.to_string())?;
-  let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-  let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-  Ok(Some(TextFile { name, text }))
+  let mut out = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into_bytes();
+  out.push(0);
+  out.extend(fs::read(&path).map_err(|e| e.to_string())?);
+  Ok(tauri::ipc::Response::new(out))
 }
 
 #[cfg(test)]

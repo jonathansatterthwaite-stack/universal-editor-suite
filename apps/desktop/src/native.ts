@@ -4,7 +4,7 @@
  * browser's File System Access API is Chromium only. The web side never sees a path: a picked folder is an id.
  */
 import type { FileStat, FolderEntry, FolderInfo } from '@chimerikal/plugin-api';
-import { typeOfFile, type HostFiles, type TextFiles } from '@chimerikal/shell';
+import { typeOfFile, type FileDialogs, type HostFiles } from '@chimerikal/shell';
 
 type Invoke = <T>(cmd: string, args?: object | Uint8Array, options?: { headers: Record<string, string> }) => Promise<T>;
 type Row = FolderInfo & { opened: number };
@@ -64,9 +64,18 @@ export function nativeFiles(invoke: Invoke): HostFiles {
   };
 }
 
-export function nativeTextFiles(invoke: Invoke): TextFiles {
+export function nativeFileDialogs(invoke: Invoke): FileDialogs {
+  const dots = (extensions: string[]) => extensions.map(e => e.slice(1));
   return {
-    save: (_view, name, text, what) => invoke<boolean>('text_save', { name, text, what }),
-    open: async (_view, what) => (await invoke<{ name: string; text: string } | null>('text_open', { what })) ?? undefined,
+    save: async (_view, name, data, type) =>
+      invoke<boolean>('file_save', new Uint8Array(await new Blob([data]).arrayBuffer()), {
+        headers: { name: encodeURIComponent(name), title: encodeURIComponent(type.title), extensions: dots(type.extensions).join(',') },
+      }),
+    open: async (_view, types) => {
+      // The file's name, a zero, and what it holds; nothing at all if the user cancelled.
+      const all = new Uint8Array(await invoke<ArrayBuffer>('file_open', { types: types.map(t => [t.title, dots(t.extensions)]) }));
+      const end = all.indexOf(0);
+      return end < 0 ? undefined : new File([all.subarray(end + 1)], new TextDecoder().decode(all.subarray(0, end)));
+    },
   };
 }

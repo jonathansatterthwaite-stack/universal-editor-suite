@@ -48,8 +48,9 @@ Built:
   you can save your own Default Workspaces or Load Factory Settings.
 - The **Flow** editor, for writing: headings, lists, quotes, code, formatting,
   links and images, with every change in the one Undo history. Its headings and
-  images are in the Outliner. (Tables, import and export are still to come.)
+  images are in the Outliner. (Tables are still to come.)
 - **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
+- **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Plugins can add formats.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.

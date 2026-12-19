@@ -2,7 +2,7 @@
   "id": "demo.editors",
   "name": "Demo Editors",
   "version": "0.1.0",
-  "apiVersion": "^0.10.8",
+  "apiVersion": "^0.10.9",
   "description": "Small editors that show what the framework does: Shapes, a text editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
@@ -72,6 +72,16 @@
         "id": "text",
         "title": "Text",
         "extension": ".text.json"
+      }
+    ],
+    "formats": [
+      {
+        "id": "text.plain",
+        "kind": "text",
+        "title": "Plain Text",
+        "extensions": [".txt"],
+        "import": true,
+        "export": true
       }
     ],
     "commands": [

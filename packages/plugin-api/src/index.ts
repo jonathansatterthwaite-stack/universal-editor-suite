@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.8';
+export const API_VERSION = '0.10.9';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -195,10 +195,15 @@ export interface DataService {
   /** Commit what is still going on in a Document now, as when an editor loses the focus or closes. Since 0.10.6. */
   flush(doc: string): void;
   /**
-   * Every Document kind: id, title from its manifest, and the templates a new one can start from (`data.new` with
-   * `template`). Since 0.10.1.
+   * Every Document kind: id, title from its manifest, the templates a new one can start from (`data.new` with
+   * `template`), and since 0.10.9 the formats it can be read from (`data.import` with `format`) and written to
+   * (`data.export` with `doc` and `format`). Since 0.10.1.
    */
-  kinds(): { id: string; title: string; extension?: string; transient?: boolean; templates: { id: string; title: string }[] }[];
+  kinds(): {
+    id: string; title: string; extension?: string; transient?: boolean;
+    templates: { id: string; title: string }[];
+    formats: { id: string; title: string; import?: boolean; export?: boolean }[];
+  }[];
   /**
    * A Document's Items as a tree, for an outline (the Outliner): from its kind's `items`, or for a kind without
    * code, the fields of its data by JSON Pointer. Empty for a kind that describes Items but cannot list them.
@@ -221,6 +226,33 @@ export interface DocumentTemplate {
   data(): Json;
   /** The files its data refers to, by reference (see `AttachmentsService`). Since 0.10.7. */
   attachments?(): Record<string, Blob>;
+}
+
+/**
+ * Reads a Document of one kind from a file of another app's format, and writes one as such a file. The host shows the
+ * dialogs, makes the Document (one Undo step, `data.new`) and writes the file. Since 0.10.9.
+ */
+export interface DocumentFormat {
+  id: string;
+  /**
+   * The file as a Document's data. The file is from anywhere: take nothing in it for granted, and never load what it
+   * points to. Throw an Error that says what is wrong if it cannot be read at all.
+   */
+  read?(file: Blob, host: FormatHost): Promise<Json>;
+  /** The Document as a file. */
+  write?(doc: { name: string; data: Json }, host: FormatHost): Promise<Blob | string>;
+}
+
+/** What the host gives a format while it reads or writes one file. */
+export interface FormatHost {
+  /** The text in a file, whichever character set it is in. */
+  text(file: Blob): Promise<string>;
+  /** Keep a file that was inside the one being read, such as a picture: the reference to put in the data. */
+  keep(file: Blob, name?: string): Promise<string>;
+  /** A file the Document being written refers to, or undefined if it cannot be found. */
+  attachment(ref: string): Promise<Blob | undefined>;
+  /** Tell the user, in a short sentence, about something that did not come along. */
+  warn(message: string): void;
 }
 
 /** One Item in an outline of a Document. Its id is the Item id the Selection and Properties use. */
@@ -590,6 +622,12 @@ export interface PluginContributions {
    * Since 0.10.1.
    */
   templates?: { id: string; kind: string; title: string; open?: boolean }[];
+  /**
+   * Formats of other apps that Documents of a kind are imported from and exported to, each with the endings of its
+   * files, such as `.md` (the first is the one it writes). The code (`formats`) has `read` for `import` and `write` for
+   * `export`. They are in the File menu, the Document selector and the Outliner. Since 0.10.9.
+   */
+  formats?: { id: string; kind: string; title: string; extensions: string[]; import?: boolean; export?: boolean }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];
@@ -646,6 +684,8 @@ export interface PluginModule {
   documentKinds?: DocumentKind[];
   /** One for each template in the manifest. Since 0.10.1. */
   templates?: DocumentTemplate[];
+  /** One for each format in the manifest. Since 0.10.9. */
+  formats?: DocumentFormat[];
   /**
    * Runs once, when the Plugin is first needed: register the manifest's Commands here. May return a function
    * that undoes it.

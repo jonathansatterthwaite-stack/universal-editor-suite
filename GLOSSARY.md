@@ -220,6 +220,10 @@ _Avoid_: Preset, example (for the mechanism), starter
 The items of a Document that the user has picked. All Editors showing that Document share it. One of them is the **active** Item, the one shown where only one can be. Changing the Selection is not an Undo step.
 _Avoid_: Active items, focus
 
+**Format**:
+A kind of file of other apps that Documents of one kind can be imported from, exported to, or both, such as Markdown for a Flow. A Plugin contributes it. The Documents' own files are not a Format: they are opened and saved.
+_Avoid_: Converter, filter, file type
+
 **Attachment**:
 A file that belongs to a Document but is not JSON, such as a picture. It is saved beside the Document, whose data holds a reference to it.
 _Avoid_: Asset, resource, media, blob

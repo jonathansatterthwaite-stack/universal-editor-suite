@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 /** Licences that never bind the app: permissive ones, and MPL-2.0, whose copyleft stays inside the library's own files. */
 export const ALLOWED = new Set([
   'MIT', 'MIT-0', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD', 'Zlib',
-  'MPL-2.0', 'Unicode-3.0', 'Unicode-DFS-2016', 'CC0-1.0', 'Unlicense', 'BSL-1.0',
+  'MPL-2.0', 'Unicode-3.0', 'Unicode-DFS-2016', 'CC0-1.0', 'Unlicense', 'BSL-1.0', 'PSF-2.0',
 ]);
 
 /**

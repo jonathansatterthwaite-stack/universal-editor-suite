@@ -386,6 +386,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         { header: 'New Document' },
         ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: () => void ctx.commands.run('data.new', { kind: k.id }) })),
         ...(templates.length ? ['separator' as const, { header: 'New from template' }, ...templates] : []),
+        ...(kinds.some(k => k.formats.some(f => f.import)) ? ['separator' as const, { label: 'Import…', run: () => void ctx.commands.run('data.import') }] : []),
       ];
     };
     const newMenu = (anchor: HTMLElement | { x: number; y: number }) => ctx.menu.open(anchor, newItems());
@@ -418,13 +419,16 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       }
     }
     function docMenu(at: { x: number; y: number }, d?: string) {
-      const name = d && ctx.data.info(d)?.name;
+      const info = d ? ctx.data.info(d) : undefined;
+      const name = info?.name;
+      const formats = ctx.data.kinds().find(k => k.id === info?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
         ...(d
           ? [
               { header: name ?? 'Document' },
               { label: 'Rename', detail: 'F2', run: () => startRename(d) },
               { label: 'Duplicate', run: () => void ctx.commands.run('data.duplicate', { doc: d }) },
+              ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => void ctx.commands.run('data.export', { doc: d, format: f.id }) })),
               { label: 'Delete', detail: 'Delete', run: () => void ctx.commands.run('data.delete', { doc: d }) },
               'separator' as const,
             ]

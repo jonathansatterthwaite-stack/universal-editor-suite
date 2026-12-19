@@ -6,5 +6,5 @@ export { mountShell, type ShellApi, type ShellOptions, type ShellStorage } from 
 export { readSession, readWorkspaceFile, type Session, type Workspace } from './session';
 export { typeOfFile } from './attachments';
 export type { HostFiles } from './files';
-export type { TextFiles } from './textfile';
+export type { FileDialogs, FileType } from './filedialogs';
 export { importCode, opfsPluginStore, readManifest, type PluginManager, type PluginRow, type PluginStore } from './plugins';
