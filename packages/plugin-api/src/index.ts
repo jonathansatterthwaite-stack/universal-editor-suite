@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.15';
+export const API_VERSION = '0.10.16';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -674,10 +674,13 @@ export interface PluginContributions {
   /**
    * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
    * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the
-   * Project as files with this ending, and files with it are opened as its Documents.
+   * Project as files with this ending, and files with it are opened as its Documents. `plain`: its data is
+   * `{ text: string }`, and its file is that text and nothing else. `extension` is then the ending a new one gets; any
+   * text file in the folder can be opened as one, keeps its own ending, and goes by its whole name (`data.csv`). The
+   * text has every character of the file, line endings included. Since 0.10.16.
    */
   documentKinds?: {
-    id: string; title: string; transient?: boolean; extension?: string;
+    id: string; title: string; transient?: boolean; extension?: string; plain?: boolean;
     /** Ids and extensions this kind had before: what was saved with one is read as this kind. Since 0.10.14. */
     was?: { id: string; extension?: string }[];
   }[];

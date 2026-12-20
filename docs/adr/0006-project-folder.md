@@ -17,6 +17,9 @@ document instead, which hides the structure inside a database.
   Documents. A kind with no extension cannot be saved in a Project.
 - A file holds `{ "format": "chimerikal.document", "version": 1, "kind": "...", "data": ... }`, as readable
   JSON, so it can be read, diffed and kept in version control.
+- Plain text is the exception (since 2026-12-20): a Text's file is the text itself, so any text file in the folder can be
+  opened, edited and saved as it is, and other programs can read what was written here. Such a file opens when the user
+  asks for it, not with the folder: a folder may hold thousands that have nothing to do with the app.
 - **Save** (Ctrl+S) writes only the Documents changed since they were opened or saved. A new Document goes in the
   Project's top folder; a renamed one moves to its new name in the same folder. The app never writes over a file
   it did not open. Opening another Project closes the open Documents (asking first if any are unsaved) and clears
@@ -46,4 +49,6 @@ document instead, which hides the structure inside a database.
 - A save of several files is not atomic as a whole: each file is complete, but a failure part-way leaves some
   Documents saved and others not, and the app says which. The session is written first and knows what the save was
   doing, so a crash part-way loses nothing and the next save finishes it ([format.md §4](../format.md)).
-- Files changed outside the app while it runs are not read again until the folder is opened again.
+- Files changed outside the app while it runs: an open plain file is read again when the user comes back to the window,
+  unless it was changed here too. The other Documents are not read again until the folder is opened again. Save never writes
+  over a file that another program changed without asking, whatever kind it is.

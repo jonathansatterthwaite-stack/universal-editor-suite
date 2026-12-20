@@ -16,7 +16,7 @@ import {
 } from './model';
 import { createSource, formatted, type Format, type Source } from './source';
 import { style } from './style';
-import { TEXT, textFormat, textKind, textOf } from './text';
+import { TEXT, shown, textFormat, textKind, textOf, typed } from './text';
 import { createView, type RichView } from './view';
 
 const RICH = 'richtext';
@@ -109,7 +109,10 @@ const textEditor: EditorType<TextState> = {
     const commitSource = () => {
       if (!doc || !ctx.data.info(doc)) return;
       const text = source.value();
-      if (plain()) return void (text !== textOf(ctx.data.get(doc)) && ctx.data.change(doc, 'Type Text', () => ({ text })));
+      if (plain()) {
+        const was = textOf(ctx.data.get(doc));
+        return void (text !== shown(was) && ctx.data.change(doc, 'Type Text', () => ({ text: typed(was, text) })));
+      }
       if (!base || !convert) return;
       const now = convert.fromSource(text, base), diff = changedBlocks(base, now);
       base = now;
@@ -389,7 +392,7 @@ const textEditor: EditorType<TextState> = {
           end = m.to;
         }
         t += old.slice(end);
-        if (plain()) return ctx.data.change(doc!, label, () => ({ text: t }));
+        if (plain()) return ctx.data.change(doc!, label, () => ({ text: typed(textOf(ctx.data.get(doc!)), t) }));
         const now = convert!.fromSource(t, base!), diff = changedBlocks(base!, now);
         if (diff) ctx.commands.run('text.blocks', { doc, ...diff, label });
       },
@@ -413,7 +416,7 @@ const textEditor: EditorType<TextState> = {
     const load = (cause = '') => {
       let next: PMNode | undefined;
       problem.remove();
-      if (plain()) source.set(textOf(ctx.data.get(doc!)));
+      if (plain()) source.set(shown(textOf(ctx.data.get(doc!))));
       else if (doc) {
         try {
           next = parse(ctx.data.get(doc));
@@ -639,7 +642,7 @@ export function activate(ctx: PluginContext) {
         if (live[0]?.doc() === doc) live[0].focus();
       },
     });
-  become('text.rich', RICH, 'Make Rich Text', (c, doc) => c.richOf(textOf(ctx.data.get(doc))));
+  become('text.rich', RICH, 'Make Rich Text', (c, doc) => c.richOf(shown(textOf(ctx.data.get(doc)))));
   become('text.plain', TEXT, 'Make Plain Text', (c, doc) => ({ text: c.plainText(parse(ctx.data.get(doc)), true) }));
   // Not an Undo step: it changes what is seen, not the text.
   ctx.commands.register<{ as?: View }>({

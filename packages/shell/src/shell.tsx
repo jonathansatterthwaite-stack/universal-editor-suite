@@ -34,7 +34,7 @@ import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs'
 import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
-import { DOC_FORMAT, createProject, safeFileName } from './project';
+import { DOC_FORMAT, createProject, endingOf, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
 
@@ -414,7 +414,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     get: d => store.get(d),
     add: (d, v) => store.add(d, v),
     change: (d, label, edit) => store.change(d, label, edit),
-    convert: (d, kind, data, label) => store.convert(d, kind, data, label),
+    convert: (d, kind, data, label) => {
+      const name = store.info(d)?.name ?? '', file = project.pathOf(d);
+      // Only a plain file goes by its whole name.
+      store.convert(d, kind, data, label, registry.kind(kind)?.plain ? name : bareName(d));
+      if (file) activeWin.notify(`At the next Save, <b>${project.fileName(d)}</b> takes the place of <b>${file}</b>. Undo changes it back.`);
+    },
     set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
     reload: (d, v) => store.reload(d, v),
     selection: d => store.selection(d),
@@ -605,9 +610,16 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ doc: string; path: string; value: Json; label?: string }>({
     id: 'data.set', title: 'Set Value', run: a => store.set(a.doc, a.path, a.value, a.label),
   });
-  command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, a.name) });
+  command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, project.nameFor(a.doc, a.name)) });
   // New, Duplicate and Delete are Undo steps; the new Document becomes the active one.
   const docNames = () => store.documents().map(d => d.name);
+  /** A name no Document has yet: a number goes before the ending of a plain file's name. */
+  const freshName = (kind: string, name: string, taken = docNames()) => uniqueName(name, taken, registry.kind(kind)?.plain ? endingOf(name) : '');
+  /** A Document's name without the ending that a plain file's has. */
+  const bareName = (doc: string) => {
+    const { kind, name } = store.info(doc)!;
+    return registry.kind(kind)?.plain ? name.slice(0, name.length - endingOf(name).length) : name;
+  };
   /** A Document asked for while no editor could show it: the next editor of its kind that opens does. */
   let awaited: string | undefined;
   /** Show a Document on screen: where it is already, else in an editor of its kind, in this window before others. */
@@ -651,7 +663,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const code = t && registry.template(t.id);
       const data = t ? code && fromTemplate(code) : (a.data ?? k.create?.() ?? {});
       if (data === undefined) return false;
-      const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
+      const id = store.create({ kind: k.id, name: freshName(k.id, a.name ?? t?.title ?? k.title) }, data, `New ${t ? t.title : k.title}`);
       if (a.dir) project.place(id, a.dir);
       store.setActive(id);
       if (a.show) bringUp(activeWin, store.info(id)!);
@@ -698,7 +710,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => {
       const names = docNames();
       const docs = (a?.documents ?? []).map(d => {
-        const name = uniqueName(d.name, names);
+        const name = freshName(d.kind, d.name, names);
         names.push(name);
         return { kind: d.kind, name, data: d.data };
       });
@@ -874,7 +886,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           file = await printer.pdf(page);
         }
         if (file === undefined) return false;
-        if (!(await fileDialogs.save(w.view, safeFileName(info.name) + f.extensions[0], file, { title: f.title, extensions: f.extensions }))) return false;
+        if (!(await fileDialogs.save(w.view, safeFileName(bareName(info.id)) + f.extensions[0], file, { title: f.title, extensions: f.extensions }))) return false;
       } catch (e) {
         return w.notify(`“${info.name}” cannot be exported: ${why(e)}`, { kind: 'error' }), false;
       }
@@ -887,7 +899,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => {
       const info = store.info(a?.doc);
       if (!info) return false;
-      const id = store.create({ kind: info.kind, name: uniqueName(a.name ?? info.name, docNames()) }, store.get(info.id) ?? null, `Duplicate “${info.name}”`);
+      const id = store.create({ kind: info.kind, name: freshName(info.kind, a.name ?? info.name) }, store.get(info.id) ?? null, `Duplicate “${info.name}”`);
       project.beside(id, info.id);
       store.setActive(id);
       if (a.show) bringUp(activeWin, store.info(id)!);
@@ -1571,6 +1583,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ folder?: string }>({ id: 'project.open', title: 'Open Folder…', run: a => project.open(a?.folder) });
   command({ id: 'project.save', title: 'Save', run: () => project.save() });
   command({ id: 'project.saveAs', title: 'Save As…', run: () => project.saveAs() });
+  command<{ path: string }>({
+    id: 'project.openFile', title: 'Open File',
+    run: async a => {
+      const id = await project.openFile(a.path);
+      if (id) bringUp(activeWin, store.info(id)!);
+      return id ?? false;
+    },
+  });
   // What the user does to the Project's folder. The disk follows at the next Save.
   command<{ path: string }>({ id: 'project.newFolder', title: 'New Folder', run: a => project.newFolder(a.path) });
   command<{ path: string; name: string }>({ id: 'project.rename', title: 'Rename', run: a => project.renameEntry(a.path, a.name) });
@@ -2825,7 +2845,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     applyScale();
     if (!first) first = win;
     for (const type of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) view.addEventListener(type, win.fileDrag);
-    view.addEventListener('focus', () => focusWindow(win));
+    view.addEventListener('focus', () => {
+      focusWindow(win);
+      // The user comes back from another program, which may have changed a file that is open here.
+      void project.readAgain();
+    });
     view.addEventListener('pointerdown', () => focusWindow(win), true);
     if (!o.first) {
       // A pop-up: notice when the user closes it.

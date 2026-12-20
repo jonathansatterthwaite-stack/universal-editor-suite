@@ -193,12 +193,12 @@ export function readWorkspaceFile(text: string): { name: string; layout: Layout 
 
 export const workspaceFile = (w: { name: string; layout: Layout }): WorkspaceFile => ({ format: WORKSPACE_FORMAT, version: SESSION_VERSION, workspace: { name: w.name, layout: w.layout } });
 
-/** `base`, or `base.001`, `base.002`… if that is taken, as Blender names copies. */
-export function uniqueName(base: string, taken: string[]): string {
-  const root = base.replace(/\.\d{3}$/, '');
+/** `base`, or `base.001`, `base.002`… if that is taken, as Blender names copies. `ending`: what stays last in it, such as `.csv`. */
+export function uniqueName(base: string, taken: string[], ending = ''): string {
+  const root = base.slice(0, base.length - ending.length).replace(/\.\d{3}$/, '');
   if (!taken.includes(base)) return base;
   for (let n = 1; ; n++) {
-    const name = `${root}.${String(n).padStart(3, '0')}`;
+    const name = `${root}.${String(n).padStart(3, '0')}${ending}`;
     if (!taken.includes(name)) return name;
   }
 }

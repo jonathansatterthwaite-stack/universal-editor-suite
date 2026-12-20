@@ -13,8 +13,8 @@ Document in the tree, it stays closed.
 
 - Click something to select it. Hold Ctrl or Shift to select several things.
 - Click a folder to open or close it.
-- Double-click a Document, or press **Enter**, to show it in an editor. Other files are listed too, but cannot be opened
-  here yet.
+- Double-click a Document, or press **Enter**, to show it in an editor. The same opens any
+  [text file](documents.md#text-files-in-the-folder). Other files, such as pictures, are listed but cannot be opened here.
 - Right-click for more, such as duplicating and exporting.
 
 ### Arrange the folder

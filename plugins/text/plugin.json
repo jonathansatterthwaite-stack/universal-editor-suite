@@ -2,7 +2,7 @@
   "id": "core.text",
   "name": "Text",
   "version": "0.1.0",
-  "apiVersion": "^0.10.14",
+  "apiVersion": "^0.10.16",
   "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
   "main": "src/index.ts",
   "contributes": {
@@ -10,7 +10,7 @@
       { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"] }
     ],
     "documentKinds": [
-      { "id": "text", "title": "Text", "extension": ".text.json" },
+      { "id": "text", "title": "Text", "extension": ".txt", "plain": true, "was": [{ "id": "text", "extension": ".text.json" }] },
       { "id": "richtext", "title": "Rich Text", "extension": ".richtext.json", "was": [{ "id": "flow", "extension": ".flow.json" }] }
     ],
     "formats": [

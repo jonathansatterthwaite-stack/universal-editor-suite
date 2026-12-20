@@ -2,7 +2,8 @@
 
 Everything you write goes in the **Text Editor**. It has two kinds of Document:
 
-- **Text** is plain text: notes, lists, code. It keeps every character as you type it.
+- **Text** is plain text: notes, lists, code. It keeps every character as you type it, and any
+  [text file in your folder](documents.md#text-files-in-the-folder) opens as one.
 - **Rich Text** adds headings, bold, lists, links and pictures, for articles and reports.
 
 ## Text
@@ -17,6 +18,9 @@ text; everything else stays as it is. To start with Rich Text at once, choose **
 
 To go back, choose **Make Plain Text** at the end of the style menu. The words, the signs of lists and the addresses of links
 stay; formatting and pictures go. Ctrl+Z undoes either.
+
+The two are saved as different files. If yours was saved already, the next save replaces it: `notes.md` becomes
+`notes.richtext.json`. To keep the old file, right-click it in the Outliner and choose **Duplicate** first.
 
 ## Rich Text
 

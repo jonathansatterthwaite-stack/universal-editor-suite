@@ -13,7 +13,7 @@ import orders from '../project/Order states.data.json';
 import scene from '../project/Sample scene.scene.json';
 import guide from '../project/Field guide.richtext.json';
 import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
-import notes from '../project/Notes.text.json';
+import notes from '../project/Notes.txt?raw';
 
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
 const from = (id: string, file: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json, ...(attachments ? { attachments } : {}) });
@@ -27,5 +27,5 @@ export const templates: DocumentTemplate[] = [
   from('examples.orders', orders),
   from('examples.scene', scene),
   from('examples.guide', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
-  from('examples.notes', notes),
+  from('examples.notes', { data: { text: notes } }),
 ];

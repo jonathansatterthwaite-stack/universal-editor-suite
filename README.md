@@ -52,7 +52,8 @@ Built:
 - The **Text Editor**, for plain text and for writing: headings, lists, quotes, code, formatting,
   links and images, with every change in the one Undo history. Its headings and
   images are in the Outliner. Switch to **Markdown** to edit the same text as it is
-  written. Plain text files open in it too. (Tables are still to come.)
+  written. Any text file in your folder opens in it too, such as `.md`, `.csv` or code, and is
+  saved back exactly. (Tables are still to come.)
 - **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Drop files or a whole folder on the app to import them, with the pictures beside them. Plugins can add formats.
 - **Print and PDF** (Ctrl+P): Text and Rich Text, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.

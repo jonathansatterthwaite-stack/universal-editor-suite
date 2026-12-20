@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CommandRegistry, DataStore, UndoStack, type KindInfo } from '@chimerikal/core';
 import type { FilesService, FolderEntry } from '@chimerikal/plugin-api';
-import { createProject, docFileText, fileNameFor, kindOfFile, planSave, readDocFile, safeFileName, type SaveItem } from '../src/project';
+import { createProject, docFileText, endingOf, fileNameFor, hashOf, kindOfFile, planSave, readDocFile, safeFileName, type SaveItem } from '../src/project';
 
 describe('file names', () => {
   it('makes names every file system accepts', () => {
@@ -14,6 +14,10 @@ describe('file names', () => {
     expect(fileNameFor('Scene', '.scene.json', [])).toBe('Scene.scene.json');
     expect(fileNameFor('Scene', '.scene.json', ['scene.SCENE.json'])).toBe('Scene.001.scene.json');
     expect(fileNameFor('Scene.001', '.scene.json', ['Scene.001.scene.json', 'Scene.002.scene.json'])).toBe('Scene.003.scene.json');
+  });
+  it('knows what is an ending', () => {
+    for (const [name, ending] of [['a.md', '.md'], ['a.b.csv', '.csv'], ['MAIN.R', '.R'], ['x.TXT', '.TXT'], ['README', ''], ['.gitignore', ''], ['v1.2', ''], ['J.Smith', ''], ['and so on. yes', ''], ['a.', '']])
+      expect(endingOf(name!), name).toBe(ending);
   });
   it('knows a kind by its longest extension', () => {
     const kinds = [{ id: 'json', extension: '.json' }, { id: 'scene', extension: '.scene.json' }];
@@ -64,6 +68,8 @@ describe('planning a save', () => {
 /** A folder in memory, as the files service sees one. */
 function memoryFiles(start: Record<string, string>) {
   const disk = new Map(Object.entries(start));
+  /** For files that are no text. */
+  const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
   let canWrite = true;
   const files: FilesService = {
     available: true,
@@ -82,13 +88,17 @@ function memoryFiles(start: Record<string, string>) {
       }
       return [...out.values()];
     },
-    stat: async () => ({ size: 0, modified: 0 }),
+    stat: async (_f, p) => ({ size: disk.get(p)?.length ?? 0, modified: 0 }),
     read: async (_f, p) => {
       const t = disk.get(p);
       if (t === undefined) throw new Error('missing');
       return t;
     },
-    readBlob: async () => { throw new Error('missing'); },
+    async readBlob(_f, p) {
+      const t = disk.get(p);
+      if (t === undefined) throw new Error('missing');
+      return new Blob([bytes.get(p) ?? t]);
+    },
     write: async (_f, p, t) => void disk.set(p, t as string),
     async remove(_f, p) {
       for (const k of [...disk.keys()]) if (k === p || k.startsWith(`${p}/`)) disk.delete(k);
@@ -104,10 +114,10 @@ function memoryFiles(start: Record<string, string>) {
     },
     onChange: () => () => {},
   };
-  return { files, disk, deny: () => (canWrite = false) };
+  return { files, disk, bytes, deny: () => (canWrite = false) };
 }
 
-function setup(start: Record<string, string>, confirm = true) {
+function setup(start: Record<string, string>, confirm: boolean | ((m: string) => boolean) = true) {
   const undo = new UndoStack();
   const store = new DataStore(undo);
   const fs = memoryFiles(start);
@@ -115,10 +125,11 @@ function setup(start: Record<string, string>, confirm = true) {
   let replaced = 0;
   const kinds = new Map<string, KindInfo>([
     ['scene', { id: 'scene', title: 'Scene', plugin: 'p', extension: '.scene.json' }],
+    ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, was: [{ id: 'text', extension: '.text.json' }] }],
     ['files.folder', { id: 'files.folder', title: 'Folder', plugin: 'o', transient: true }],
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
   ]);
-  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => confirm, replaced: () => replaced++ });
+  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++ });
   void new CommandRegistry();
   return { undo, store, fs, kinds, notes, project, replaced: () => replaced };
 }
@@ -213,7 +224,7 @@ describe('the Project', () => {
     const hall = t.project.docAt('Hall.scene.json')!;
     t.store.change(hall, 'Edit', () => ({ n: 2 }));
     const snap = t.project.snapshot();
-    expect(snap).toEqual({ folder: 'f1', docs: { [hall]: { path: 'Hall.scene.json', unsaved: true } } });
+    expect(snap).toEqual({ folder: 'f1', docs: { [hall]: { seen: [hashOf(docFileText('scene', { n: 1 }))], path: 'Hall.scene.json', unsaved: true } } });
     // A new app with the same Documents.
     const u = setup({ 'Hall.scene.json': docFileText('scene', { n: 1 }) });
     u.store.add({ id: hall, kind: 'scene', name: 'Hall' }, { n: 2 });
@@ -404,5 +415,105 @@ describe('changing the folder', () => {
     expect(u.project.pathOf(hall)).toBe('pictures/Hall.scene.json');
     await u.project.save();
     expect([...u.fs.disk.keys()]).toEqual(['pictures/Hall.scene.json']);
+  });
+});
+
+describe('plain files', () => {
+  const now = (t: ReturnType<typeof setup>) => t.store.documents().map(d => [d.name, t.project.pathOf(d.id)]);
+  async function opened(start: Record<string, string>, confirm?: (m: string) => boolean) {
+    const t = setup(start, confirm);
+    await t.project.open();
+    for (const dir of ['', ...[...t.fs.disk.keys()].flatMap(p => (p.includes('/') ? [p.slice(0, p.lastIndexOf('/'))] : []))]) await t.project.list(dir);
+    return t;
+  }
+  const type = (t: ReturnType<typeof setup>, doc: string | undefined, text: string) => t.store.change(doc!, 'Type', () => ({ text }));
+
+  it('opens one when asked, and saves it as it was, with its own ending', async () => {
+    const mixed = '\ufeffa,b\r\n1,2\n3,4\r';
+    const t = await opened({ 'data.csv': mixed, 'art/README': 'hi', 'x.scene.json': docFileText('scene', 1) });
+    expect(now(t)).toEqual([['x', 'x.scene.json']]);
+    const [a, b] = await Promise.all([t.project.openFile('data.csv'), t.project.openFile('data.csv')]);
+    expect(a).toBe(b);
+    const readme = await t.project.openFile('art/README');
+    expect(now(t)).toEqual([['x', 'x.scene.json'], ['data.csv', 'data.csv'], ['README', 'art/README']]);
+    expect(t.store.get(a!)).toEqual({ text: mixed });
+    expect([t.project.pending(), t.undo.steps().length]).toEqual([false, 0]);
+    type(t, a, `${mixed}5`);
+    type(t, readme, 'hello');
+    expect(await t.project.save()).toBe(true);
+    expect([t.fs.disk.get('data.csv'), t.fs.disk.get('art/README'), t.fs.disk.size]).toEqual([`${mixed}5`, 'hello', 3]);
+  });
+  it('saves a new Text as .txt, or as the ending in its name, and never takes another file’s name', async () => {
+    const t = await opened({ 'Notes.txt': 'mine' });
+    for (const name of ['Notes', 'to do.md', 'v1.2', 'x.scene.json']) t.store.add({ kind: 'text', name }, { text: name });
+    await t.project.save();
+    expect([...t.fs.disk]).toEqual([['Notes.txt', 'mine'], ['Notes.001.txt', 'Notes'], ['to do.md', 'to do.md'], ['v1.2.txt', 'v1.2'], ['x.scene.json.txt', 'x.scene.json']]);
+    const u = await opened(Object.fromEntries(t.fs.disk));
+    await u.project.openFile('v1.2.txt');
+    expect(now(u)).toEqual([['v1.2.txt', 'v1.2.txt']]);
+  });
+  it('turns a Text from before into a .txt file at the next save', async () => {
+    const t = await opened({ 'Notes.text.json': docFileText('text', { text: 'hi' }) });
+    expect(now(t)).toEqual([['Notes', 'Notes.text.json']]);
+    await t.project.save();
+    expect([...t.fs.disk]).toEqual([['Notes.txt', 'hi']]);
+  });
+  it('keeps the ending when only the name is changed, and goes by the name its file has', async () => {
+    const t = await opened({ 'a.md': 'a', 'art/a.md': 'b' });
+    const id = (await t.project.openFile('a.md'))!;
+    t.project.renameEntry('a.md', 'b');
+    expect(now(t)[0]![0]).toBe('b.md');
+    await t.project.save();
+    expect([...t.fs.disk.keys()]).toEqual(['art/a.md', 'b.md']);
+    t.project.renameEntry('b.md', 'b.html');
+    await t.project.save();
+    expect([...t.fs.disk.keys()]).toEqual(['art/a.md', 'b.html']);
+    t.project.renameEntry('art/a.md', 'c.md');
+    await t.project.openFile('art/c.md');
+    expect(t.project.pending()).toBe(true);
+    t.undo.undo();
+    expect([now(t)[1], t.project.pending()]).toEqual([['a.md', 'art/a.md'], false]);
+    t.project.moveEntries({ docs: [id], to: 'art' });
+    expect(now(t)[0]).toEqual(['b.html', 'art/b.html']);
+  });
+  it('says why a file cannot be opened', async () => {
+    const t = await opened({ 'a.png': '', 'b.txt': '', 'c.txt': '', 'big.log': 'x'.repeat(2 * 1024 * 1024 + 1), 'bad.scene.json': '{' });
+    t.fs.bytes.set('a.png', new Uint8Array([137, 80, 0, 1]));
+    t.fs.bytes.set('b.txt', new Uint8Array([99, 97, 102, 0xe9]));
+    t.fs.bytes.set('c.txt', new Uint8Array([0xff, 0xfe, 104, 0]));
+    t.notes.length = 0;
+    for (const p of ['a.png', 'b.txt', 'c.txt', 'big.log', 'bad.scene.json', 'no.txt']) expect(await t.project.openFile(p)).toBeUndefined();
+    expect(t.notes).toEqual([
+      '“a.png” cannot be opened: it is not a text file.',
+      '“b.txt” cannot be opened: it is not in the character set UTF-8, and saving it would change it.',
+      '“c.txt” cannot be opened: it is not in the character set UTF-8, and saving it would change it.',
+      '“big.log” is too big to edit here: it is 2.0 MB, and 2 MB is the most.',
+      '“bad.scene.json” cannot be opened: it is not a JSON file.',
+      '“no.txt” was not found. If it is in the folder, open the folder it is in first.',
+    ]);
+    t.fs.disk.set('bad.scene.json', docFileText('scene', 2));
+    expect(t.store.get((await t.project.openFile('bad.scene.json'))!)).toBe(2);
+  });
+  it('never writes over what another program did without asking', async () => {
+    const asked: string[] = [];
+    let yes = false;
+    const t = await opened({ 'a.md': 'a', 'b.md': 'b' }, m => (asked.push(m), yes));
+    const a = await t.project.openFile('a.md'), b = await t.project.openFile('b.md');
+    t.fs.disk.set('a.md', 'theirs');
+    await t.project.readAgain();
+    expect([t.store.get(a!), t.project.pending(), t.notes.at(-1)]).toEqual([{ text: 'theirs' }, false, 'Read again, since another program changed it: “a.md”.']);
+    type(t, a, 'mine');
+    type(t, b, 'mine');
+    t.fs.disk.set('a.md', 'theirs again');
+    await t.project.readAgain();
+    expect(t.store.get(a!)).toEqual({ text: 'mine' });
+    expect(await t.project.save()).toBe(false);
+    expect(asked).toEqual(['Another program changed “a.md” since it was read here. Saving writes over what it did. Save what you have here?']);
+    expect([...t.fs.disk]).toEqual([['a.md', 'theirs again'], ['b.md', 'mine']]);
+    yes = true;
+    expect(await t.project.save()).toBe(true);
+    expect(t.fs.disk.get('a.md')).toBe('mine');
+    expect(await t.project.save()).toBe(true);
+    expect(asked).toHaveLength(2);
   });
 });

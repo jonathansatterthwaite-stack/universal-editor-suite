@@ -205,8 +205,12 @@ A unit of the user's data, such as a file, a canvas or a dataset, that Editors s
 _Avoid_: Data-block, model, asset
 
 **Text**:
-A Document of plain characters, every one kept as it is. It is the base of the **Text Editor**, which shows it as it is written, and what New makes there.
-_Avoid_: Note, plain-text file
+A Document of plain characters, every one kept as it is. It is the base of the **Text Editor**, which shows it as it is written, and what New makes there. Its file is a **Plain file**.
+_Avoid_: Note
+
+**Plain file**:
+A file in the Project that holds text and nothing else, such as `.txt`, `.md`, `.csv` or source code. It opens as a Text when the user asks, not with the folder, goes by its whole name, and is saved back exactly.
+_Avoid_: Text file Document, raw file
 
 **Rich Text**:
 Text with more to it: headings, formats, lists, quotes, links and pictures, without pages. A Document kind of its own, in the same Text Editor, which shows it **Formatted** or as **Markdown**: two views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
@@ -241,7 +245,7 @@ A folder on the user's disk that the user opened. Its listing is a Document (kin
 _Avoid_: Directory, workspace folder (a Workspace is a saved Layout)
 
 **Project**:
-The Folder the app has open (File › Open Folder…). Each of its Documents is a file in it, named after the Document with its Document kind's extension, and Save writes the changed ones there. The user's own folders inside it are kept.
+The Folder the app has open (File › Open Folder…). Each of its Documents is a file in it, named after the Document with its Document kind's extension, and Save writes the changed ones there. Plain files open as Documents one at a time. The user's own folders inside it are kept.
 _Avoid_: Workspace (a saved Layout), solution, package
 
 **Active document**:

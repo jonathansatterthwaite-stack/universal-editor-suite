@@ -17,6 +17,6 @@ describe('the example Documents', () => {
     expect(seen).toBeGreaterThan(0);
   });
   it('are all offered', () => {
-    expect(files.filter(f => f.endsWith('.json'))).toHaveLength(templates.length);
+    expect(files.filter(f => /\.(json|txt)$/.test(f))).toHaveLength(templates.length);
   });
 });

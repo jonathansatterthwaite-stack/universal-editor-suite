@@ -145,6 +145,12 @@ export class DataStore {
     this.undo?.push({ label: 'Rename Document', doc, undo: () => put(before), redo: () => put(name) });
   }
 
+  /** Give a Document the name its file got. Not an Undo step: what moved the file is one. */
+  retitle(doc: string, name: string) {
+    this.need(doc).info.name = name;
+    this.emit({ type: 'documents' });
+  }
+
   /** Add a Document as one Undo step (New, Duplicate): undoing it closes the Document again. */
   create(doc: { id?: string; kind: string; name: string }, data: Json, label = 'New Document'): string {
     return this.createAll([{ ...doc, data }], label)[0]!;
@@ -197,16 +203,17 @@ export class DataStore {
     this.emit({ type: 'documents', ...(undone ? { cause: 'undo' as const } : {}) });
   }
 
-  /** Make a Document one of another kind, with the data that kind has, as one Undo step. It keeps its id and name. */
-  convert(doc: string, kind: string, data: Json, label: string) {
+  /** Make a Document one of another kind, with the data that kind has, as one Undo step. It keeps its id, and its name unless there is another for it. */
+  convert(doc: string, kind: string, data: Json, label: string, name = this.need(doc).info.name) {
     this.flush(doc);
     const d = this.need(doc);
-    const from = { kind: d.info.kind, state: d.state }, to = { kind, state: {} as State };
+    const from = { kind: d.info.kind, name: d.info.name, state: d.state }, to = { kind, name, state: {} as State };
     const patch = diff(d.data, plain(data));
     const go = (a: typeof from, b: typeof from, p: Patch, cause: 'change' | 'undo' | 'redo') => {
       const now = this.need(doc);
       // Items of one kind mean nothing in the other.
       now.info.kind = b.kind;
+      now.info.name = b.name;
       now.selection = { items: [] };
       this.put(doc, b.state, frozen(apply(now.state === a.state ? now.data : a.state.data!, p)), cause, label, now.state === a.state);
       this.emit({ type: 'documents' });

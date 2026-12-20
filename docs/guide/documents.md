@@ -4,7 +4,7 @@ A **Document** is one thing you work on. There are four kinds:
 
 | Kind | Editor | File name |
 |---|---|---|
-| **Text** | Text Editor: plain text | `.text.json` |
+| **Text** | Text Editor: plain text | `.txt`, or any other text file |
 | **Rich Text** | Text Editor, too: text with headings, lists and pictures | `.richtext.json` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.data.json` |
 | **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
@@ -48,13 +48,27 @@ Good to know:
 
 - Opening another folder closes the Documents you have open. If any have unsaved changes, the app asks first.
 - Deleting a Document removes its file the next time you save. Until then, Ctrl+Z brings back both.
-- Other files in the folder are left alone, unless you move, rename or delete them yourself. Save asks before it deletes
+- Other [text files](#text-files-in-the-folder) open when you double-click them. Nothing else in the folder is touched, unless you move, rename or delete them yourself. Save asks before it deletes
   one, because it is then gone for good: it does not go to the recycle bin.
 - **Save As** copies your Documents and their pictures to the other folder, not the other files. The folder you leave stays as it was
   at the last save.
-- Files saved before December 2026 that end in `.flow.json` still open. They become `.richtext.json` at the next save.
+- Files saved before December 2026 that end in `.flow.json` or `.text.json` still open. They become `.richtext.json` and
+  `.txt` at the next save.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
   in this browser, so save to a folder anything you want to keep.
+
+### Text files in the folder
+
+Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt`, `.md` or `.csv` file or source code,
+to open it in the Text Editor. Save writes back exactly what you see, and changes nothing else in the file.
+
+- Files like these open when you ask, not with the folder. That includes a Text you saved here before.
+- Such a Document goes by its whole file name. Give it a name with another ending and the file gets that too. A new Text
+  is saved as `.txt`, unless its name already has an ending, such as `to do.md`.
+- If another program changes a file you have open, the app reads it again when you come back to its window. If you changed
+  it here as well, Save asks before it writes over the other version.
+- A file has to be text in UTF-8, as nearly all are, and no bigger than 2 MB. The app says so if it is not. A `.txt`, `.md` or
+  `.html` file in another character set can be [imported](#import-files) instead, which makes a copy.
 
 ## Undo
 
@@ -75,7 +89,8 @@ Use **File › Import Document…**, or drop files or a folder on the window.
 | HTML (`.html`) | a Rich Text |
 
 Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is
-the easiest way. Importing makes a copy: the original file never changes.
+the easiest way. Importing makes a copy: the original file never changes. To edit a text file itself, put its folder in the
+Project and [open it there](#text-files-in-the-folder).
 
 Tables are not supported yet, so they come in as plain text in columns.
 

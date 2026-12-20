@@ -34,6 +34,8 @@ export interface KindInfo extends DocumentKind {
   transient?: boolean;
   /** Its Documents are saved in the Project as files with this ending. */
   extension?: string;
+  /** Its files are its text (`{ text }`) as it is, not JSON, and can have any ending. */
+  plain?: boolean;
   /** What it was called before, for what was saved then. */
   was?: { id: string; extension?: string }[];
 }
@@ -151,7 +153,9 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
           ? 'has an extension that is not like ".scene.json"'
           : x.was !== undefined && !(Array.isArray(x.was) && x.was.every(w => isObj(w) && str(w.id) && (w.extension === undefined || typeof w.extension === 'string')))
             ? 'has a was that is not a list of { id, extension }'
-            : undefined),
+            : x.plain !== undefined && (typeof x.plain !== 'boolean' || (x.plain && !x.extension))
+              ? 'has a plain that is not true or false, or no extension for its files'
+              : undefined),
   );
   list('templates', x => idTitle(x) ?? (!str(x.kind) ? 'has no kind' : x.open !== undefined && typeof x.open !== 'boolean' ? 'has an open that is not true or false' : undefined));
   list(
@@ -188,7 +192,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
 export class PluginRegistry {
   private entries = new Map<string, Entry>();
   private editorOwner = new Map<string, { plugin: string; info: Omit<EditorInfo, 'type' | 'plugin'> }>();
-  private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string; was?: { id: string; extension?: string }[] }>();
+  private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string; plain?: boolean; was?: { id: string; extension?: string }[] }>();
   private commandOwner = new Map<string, { plugin: string; title: string; when?: string }>();
   private templateOwner = new Map<string, TemplateInfo>();
   private formatOwner = new Map<string, FormatInfo>();
@@ -216,7 +220,7 @@ export class PluginRegistry {
     this.entries.set(m.id, entry);
     for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize } });
     for (const k of c.documentKinds ?? [])
-      this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.was ? { was: k.was } : {}) });
+      this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.plain ? { plain: true } : {}), ...(k.was ? { was: k.was } : {}) });
     for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });
     for (const f of c.formats ?? [])
       this.formatOwner.set(f.id, { id: f.id, kind: f.kind, title: f.title, extensions: [...f.extensions], ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}), ...(f.print ? { print: true } : {}), plugin: m.id });

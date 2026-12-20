@@ -347,7 +347,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** Put a Document in an editor of its kind: the host picks which, and says so if there is none. */
     function openRow(r: Row) {
       if (r.doc) run('data.show', { doc: r.doc });
-      else if (r.kind === 'file') ctx.notify(r.change === 'deleted' ? `“${r.name}” is deleted at the next Save. Undo brings it back.` : `No editor here opens “${r.name}” yet.`, { area: true });
+      else if (r.kind === 'file') r.change === 'deleted' ? ctx.notify(`“${r.name}” is deleted at the next Save. Undo brings it back.`, { area: true }) : run('project.openFile', { path: r.path });
     }
     const args = (rows: Row[]) => {
       const paths = rows.flatMap(r => (r.path ? [r.path] : [])), ids = rows.flatMap(r => (r.doc ? [r.doc] : []));
@@ -428,7 +428,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const make = ['separator' as const, ...newItems(r && ready() ? dropDir(r) : '')];
       if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
       if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Deleted at the next Save; Undo brings it back', disabled: true }, ...make]);
-      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [{ label: 'Open', detail: 'Enter', run: () => openRow(r) }] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
       const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined;
       const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
@@ -453,7 +453,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const input = tree.querySelector<HTMLInputElement>('.ol-rename');
       input?.focus({ preventScroll: true });
       // The name and not its ending, which says what kind of file it is.
-      const dot = list[at]!.kind === 'file' ? (input?.value.lastIndexOf('.') ?? 0) : 0;
+      const { kind, name } = list[at]!;
+      const dot = kind === 'file' || (kind === 'doc' && /[^.\s]\.[a-z][a-z0-9]*$/i.test(name)) ? name.lastIndexOf('.') : 0;
       if (dot > 0) input?.setSelectionRange(0, dot);
       else input?.select();
     }
@@ -560,7 +561,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         return `${o.name}: a ${o.note} Document, ${state}. A double-click shows it in an editor, right-click for more.`;
       }
       const will = o.change === 'deleted' ? 'is deleted' : o.change === 'new' ? 'is made' : o.change === 'moved' ? `is moved here from ${o.was}` : '';
-      return will ? `${o.path}: ${will} at the next Save` : o.holds ? `${o.path}: holds changes that are not saved yet` : o.path!;
+      return will ? `${o.path}: ${will} at the next Save` : o.holds ? `${o.path}: holds changes that are not saved yet` : o.kind === 'file' ? `${o.path}. A double-click opens it, if it is text.` : o.path!;
     };
     function makeRow(o: Look) {
       const cls = { 'dr doc': o.kind === 'doc', sel: o.sel, active: o.active, current: o.current, gone: o.change === 'deleted', drop: o.drop, in: o.holds && !o.dot };

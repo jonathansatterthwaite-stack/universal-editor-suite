@@ -10,6 +10,9 @@
  * too, as a list of changes (changes.ts). `paths` and `saved` say where a Document's file is on the disk; everything
  * Plugins see is where it will be.
  *
+ * The file of a plain kind (the manifest's `plain`) is the text itself, so any text file can be one. Those are opened
+ * one at a time, when the user asks (`openFile`), and go by their whole name: `data.csv`.
+ *
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
  */
@@ -73,10 +76,46 @@ export function kindOfFile(name: string, kinds: { id: string; extension: string 
   return k && { kind: k.id, docName: name.slice(0, name.length - k.extension.length) };
 }
 
+/**
+ * The ending that says what kind of file a name is for, such as `.md`; empty if there is none. Not every dot starts
+ * one: “v1.2”, “J.Smith” and “.gitignore” have no ending.
+ */
+export const endingOf = (name: string) => /[^.\s](\.(?:[a-z][a-z0-9]{0,11}|[A-Z][A-Z0-9]{0,3}))$/.exec(name)?.[1] ?? '';
+
+/** The text in a file, every character of it, or why it cannot be edited as text and saved back the same. */
+export function readText(bytes: Uint8Array): { text: string } | { error: string } {
+  const other = { error: 'it is not in the character set UTF-8, and saving it would change it' };
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return other;
+  if (bytes.includes(0)) return { error: 'it is not a text file' };
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) };
+  } catch {
+    return other;
+  }
+}
+/** More than this in one text field is too slow to write in. */
+const MOST_TEXT = 2 * 1024 * 1024;
+
+/** A short number for a long text, to see later whether a file still holds it (cyrb53). */
+export function hashOf(text: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
 export interface SaveItem {
   id: string;
+  /** Its name without the ending. */
   name: string;
   ext: string;
+  /** For a plain file, its name as it was opened: it keeps that, whatever `name` and `ext` would make of it. */
+  file?: string;
   /** Its data as text, ready to compare with what was saved. */
   text: string;
   /** Where it is, or should go (a new Document's folder). */
@@ -106,7 +145,7 @@ export function planSave(items: SaveItem[], taken: (dir: string) => Set<string>)
     const names = inDir(dir);
     const mine = own && foldName(baseOf(own));
     if (mine) names.delete(mine);
-    const path = joinPath(dir, own && baseOf(own) === `${safeFileName(it.name)}${it.ext}` ? baseOf(own) : fileNameFor(it.name, it.ext, names));
+    const path = joinPath(dir, own && [it.file, `${safeFileName(it.name)}${it.ext}`].includes(baseOf(own)) ? baseOf(own) : fileNameFor(it.name, it.ext, names));
     names.add(foldName(baseOf(path)));
     if (mine) names.add(mine);
     if (path !== own || it.text !== it.saved?.text) writes.push({ id: it.id, path });
@@ -136,9 +175,10 @@ export interface SavedProject {
   /**
    * `to`: the new file a save is about to write for it. If the app dies, the file may be there or not.
    * `dir`: the folder a Document with no file yet goes in. `from`: the folder that still holds its attachments, until
-   * Save As has copied them, and `fromDir` where in it, if not where the Document is now.
+   * Save As has copied them, and `fromDir` where in it, if not where the Document is now. `seen`: what its file may
+   * hold, as far as the app knows (`hashOf`).
    */
-  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string }>;
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string; seen?: string[] }>;
   /** What else is to be done in the folder at the next Save. */
   changes?: FolderChange[];
   /** Files no Document has any more, removed at the next Save. */
@@ -154,6 +194,14 @@ export interface HostProject extends ProjectService {
   snapshot(): SavedProject;
   restore(s: SavedProject): void;
   saveAs(): Promise<boolean>;
+  /** Open one file of the folder as a Document, which is returned: a text file, or a Document that was not open yet. Says why if it cannot be. */
+  openFile(path: string): Promise<string | undefined>;
+  /** Read the plain files again that another program changed, but for those with changes here. */
+  readAgain(): Promise<void>;
+  /** The name a Document would get: that of a plain file keeps its ending if the new one has none. */
+  nameFor(doc: string, name: string): string;
+  /** The name its file has after the next Save, but for a number if that is taken. */
+  fileName(doc: string): string | undefined;
   removed(): string[];
   /** Whether Save has something to do. */
   pending(): boolean;
@@ -174,6 +222,8 @@ export function createProject(d: ProjectDeps): HostProject {
   let folderId: string | undefined;
   const paths = new Map<string, string>();
   const saved = new Map<string, { path: string; text: string }>();
+  /** What each file held when the app last read or wrote it (`hashOf`), and what a save the app died in may have put there since. */
+  const seen = new Map<string, string[]>();
   /** The folder a Document without a file goes in, if not the top one. */
   const dirs = new Map<string, string>();
   /** Where Save As takes a Document's attachments from, until it is saved in the new folder. */
@@ -222,19 +272,48 @@ export function createProject(d: ProjectDeps): HostProject {
     }
     return `${d.store.info(doc)?.name}\n${text}`;
   };
-  const fileText = (doc: string) => docFileText(d.store.info(doc)!.kind, d.store.get(doc)!);
+  const isPlain = (doc: string) => !!d.kinds().get(d.store.info(doc)?.kind ?? '')?.plain;
+  const fileText = (doc: string) => {
+    const data = d.store.get(doc)!;
+    if (!isPlain(doc)) return docFileText(d.store.info(doc)!.kind, data);
+    return data && typeof data === 'object' && !Array.isArray(data) && typeof data.text === 'string' ? data.text : '';
+  };
   const savable = () => {
     const kinds = d.kinds();
     return d.store.documents().filter(x => !kinds.get(x.kind)?.transient);
   };
   const extOf = (kind: string) => d.kinds().get(kind)?.extension;
+  /** The endings of Document files. A kind that was renamed still reads its old files: they get the new ending at the next save. */
+  const docEndings = () =>
+    [...d.kinds().values()].filter(k => !k.transient).flatMap(k => [...(k.plain ? [] : [k]), ...(k.was ?? [])].flatMap(x => (x.extension ? [{ id: k.id, extension: x.extension }] : [])));
+  /** What the file of a Document is called: for a plain one, the ending in its name, else the one its file has, else that of the kind. */
+  function fileOf(doc: string): { name: string; ext: string; file?: string } | undefined {
+    const { kind, name } = d.store.info(doc)!;
+    const ext = extOf(kind);
+    if (!ext) return undefined;
+    if (!isPlain(doc)) return { name, ext };
+    const isDoc = (n: string) => !!kindOfFile(n, docEndings());
+    const own = isDoc(name) ? '' : endingOf(name);
+    if (own) return { name: name.slice(0, -own.length), ext: own, file: name };
+    const now = baseOf(paths.get(doc) ?? '');
+    return { name, ext: now && !isDoc(now) ? endingOf(now) : ext, file: name };
+  }
+  /** The ending of a name that a Document's file has now, to put a number before it. */
+  const endingIn = (doc: string | undefined, name: string) => (doc && d.store.info(doc) && !isPlain(doc) ? (extOf(d.store.info(doc)!.kind) ?? '') : endingOf(name));
+  /** A file exactly as it is, where it is text. */
+  async function readPlain(folder: string, path: string): Promise<string> {
+    const r = readText(new Uint8Array(await (await d.files.readBlob(folder, path)).arrayBuffer()));
+    if ('error' in r) throw new Error(r.error);
+    return r.text;
+  }
+  /** The text in a Document's file, as the app compares it. */
+  const readOwn = (doc: string, folder: string, path: string) => (isPlain(doc) ? readPlain(folder, path) : d.files.read(folder, path));
   const unsaved = (doc: string) => saved.get(doc)?.text !== textOf(doc);
   const info = (): FolderInfo | undefined => (folderId ? d.files.folders().find(f => f.id === folderId) : undefined);
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   async function walk(folder: string) {
-    // A kind that was renamed still reads its old files. They get the new extension at the next save.
-    const kinds = [...d.kinds().values()].filter(k => !k.transient).flatMap(k => [k, ...(k.was ?? [])].flatMap(x => (x.extension ? [{ id: k.id, extension: x.extension }] : [])));
+    const kinds = docEndings();
     const found: { path: string; kind: string; docName: string }[] = [];
     let seen = 0;
     const go = async (dir: string, depth: number): Promise<void> => {
@@ -254,6 +333,20 @@ export function createProject(d: ProjectDeps): HostProject {
     return found.sort((a, b) => a.path.localeCompare(b.path));
   }
 
+  async function readDoc(folder: string, path: string, kind: string): Promise<{ data: Json; seen: string } | { error: string }> {
+    const text = await d.files.read(folder, path);
+    const r = readDocFile(text, kind, d.kinds().get(kind)?.was?.map(w => w.id));
+    return 'error' in r ? r : { ...r, seen: hashOf(text) };
+  }
+  /** Add a Document that was read from `path`. Not an Undo step: nothing was changed. */
+  function add(l: { path: string; kind: string; name: string; data: Json; seen: string }): string {
+    const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
+    paths.set(id, l.path);
+    saved.set(id, { path: l.path, text: textOf(id) });
+    seen.set(id, [l.seen]);
+    return id;
+  }
+
   async function open(folder?: string): Promise<boolean> {
     d.store.flush();
     const changed = savable().filter(x => unsaved(x.id));
@@ -271,13 +364,13 @@ export function createProject(d: ProjectDeps): HostProject {
     }
     if (!f) return false;
     const problems: string[] = [];
-    const loaded: { path: string; kind: string; name: string; data: Json }[] = [];
+    const loaded: { path: string; kind: string; name: string; data: Json; seen: string }[] = [];
     try {
       const { id } = f;
       const read = async (file: { path: string; kind: string; docName: string }) => {
         try {
-          const r = readDocFile(await d.files.read(id, file.path), file.kind, d.kinds().get(file.kind)?.was?.map(w => w.id));
-          return 'error' in r ? `${file.path} was not opened: ${r.error}.` : { path: file.path, kind: file.kind, name: file.docName, data: r.data };
+          const r = await readDoc(id, file.path, file.kind);
+          return 'error' in r ? `${file.path} was not opened: ${r.error}.` : { path: file.path, kind: file.kind, name: file.docName, ...r };
         } catch (e) {
           return `${file.path} could not be read: ${message(e)}`;
         }
@@ -292,6 +385,7 @@ export function createProject(d: ProjectDeps): HostProject {
     d.undo.clear();
     paths.clear();
     saved.clear();
+    seen.clear();
     moving.clear();
     dirs.clear();
     from.clear();
@@ -302,11 +396,7 @@ export function createProject(d: ProjectDeps): HostProject {
     step();
     folderId = f.id;
     d.store.together(() => {
-      for (const l of loaded) {
-        const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
-        paths.set(id, l.path);
-        saved.set(id, { path: l.path, text: textOf(id) });
-      }
+      loaded.forEach(add);
     });
     if (loaded[0]) d.store.setActive(d.store.documents().find(x => paths.get(x.id) === loaded[0]!.path)?.id);
     d.replaced();
@@ -317,11 +407,12 @@ export function createProject(d: ProjectDeps): HostProject {
   }
 
   /** A Document is saved in `path` now. The file it had before is to be removed. */
-  function took(id: string, path: string, text: string) {
+  function took(id: string, path: string, text: string, file: string) {
     const own = saved.get(id)?.path;
     if (own && own !== path) leftover.push(own);
     paths.set(id, path);
     saved.set(id, { path, text });
+    seen.set(id, [hashOf(file)]);
     from.delete(id);
     step();
   }
@@ -341,9 +432,9 @@ export function createProject(d: ProjectDeps): HostProject {
       moving.delete(id);
       const doc = d.store.info(id);
       if (m.text === undefined || !doc) continue;
-      const there = await d.files.read(f.id, m.path).catch(() => undefined);
+      const there = await readOwn(id, f.id, m.path).catch(() => undefined);
       // Only if it holds what the app was writing: anything else is the user's.
-      if (there === m.text) took(id, m.path, there === fileText(id) ? textOf(id) : '');
+      if (there === m.text) took(id, m.path, there === fileText(id) ? textOf(id) : '', there);
     }
   }
 
@@ -351,7 +442,7 @@ export function createProject(d: ProjectDeps): HostProject {
   async function plan(f: FolderInfo) {
     const items: SaveItem[] = savable()
       .filter(x => extOf(x.kind))
-      .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(diskDir(x.id), 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }))
+      .map(x => ({ id: x.id, ...fileOf(x.id)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(diskDir(x.id), 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }))
       // Its folder is not on the disk yet, because something before that went wrong: it waits for the next save.
       .filter(x => paths.has(x.id) || !dirs.get(x.id) || back(changes, dirs.get(x.id)!) !== undefined);
     // What each folder holds now, so a new file never takes the name of one the app did not open.
@@ -386,8 +477,16 @@ export function createProject(d: ProjectDeps): HostProject {
     const rearranged = await carryOut(f, failed);
     const trouble = failed.length;
     const missing = new Set<string>();
+    /** Left as they are, because the user said so: another program changed their files. */
+    const left = new Map<string, string>();
     for (let round = 0; round < 3 && failed.length === trouble; round++) {
-      const writes = await plan(f);
+      let writes = await plan(f);
+      if (!round) {
+        const changed = (await eachOf(writes, async w => ((await changedSince(f, w.id)) ? w.id : undefined))).filter(x => x !== undefined);
+        const names = changed.map(id => `“${baseOf(saved.get(id)!.path)}”`).join(', ');
+        if (changed.length && !(await d.confirm(`Another program changed ${names} since ${changed.length === 1 ? 'it was' : 'they were'} read here. Saving writes over what it did. Save what you have here?`))) for (const id of changed) left.set(id, baseOf(saved.get(id)!.path));
+      }
+      writes = writes.filter(w => !left.has(w.id));
       if (round && !writes.length) break;
       for (const w of writes) if (w.path !== saved.get(w.id)?.path) moving.set(w.id, { path: w.path });
       await d.keepSession?.();
@@ -400,7 +499,7 @@ export function createProject(d: ProjectDeps): HostProject {
           // Its attachments first, so no file ever refers to one that is not there.
           for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (diskDir(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
           await d.files.write(f.id, w.path, file);
-          took(w.id, w.path, text);
+          took(w.id, w.path, text, file);
           written.add(w.id);
         } catch (e) {
           failed.push(`“${doc.name}” was not saved: ${message(e)}`);
@@ -424,6 +523,7 @@ export function createProject(d: ProjectDeps): HostProject {
       }
     }
     emit();
+    if (left.size) failed.push(`${[...left.values()].map(x => `“${x}”`).join(', ')} stayed as another program left ${left.size === 1 ? 'it' : 'them'}. To keep yours too, duplicate it here and save.`);
     for (const x of without) d.notify(`“${x.name}” was not saved: its kind of Document has no file type.`, { kind: 'error' });
     if (missing.size) d.notify(`Not found, so not copied: ${[...missing].join(', ')}.`, { kind: 'error' });
     if (failed.length) d.notify(`The save did not finish. ${failed.join(' ')}`, { kind: 'error' });
@@ -434,6 +534,78 @@ export function createProject(d: ProjectDeps): HostProject {
       d.notify(`${parts[0]!.toUpperCase()}${parts.slice(1)} in <b>${f.name}</b>.`);
     }
     return !failed.length;
+  }
+
+  /** Whether a Document's file holds something else than the app read or wrote there, and than it would write now. */
+  async function changedSince(f: FolderInfo, doc: string): Promise<boolean> {
+    const own = saved.get(doc)?.path, was = seen.get(doc);
+    if (own === undefined || !was || !d.store.info(doc)) return false;
+    const there = await readOwn(doc, f.id, own).catch(() => undefined);
+    return there !== undefined && !was.includes(hashOf(there)) && there !== fileText(doc);
+  }
+
+  async function readAgain(): Promise<void> {
+    const f = info();
+    if (!f?.ready) return;
+    const now = last.then(async () => {
+      const names: string[] = [];
+      for (const { id, name } of savable()) {
+        if (!isPlain(id) || unsaved(id) || folderId !== f.id || !(await changedSince(f, id).catch(() => false))) continue;
+        const path = saved.get(id)?.path;
+        const text = path === undefined ? undefined : await readPlain(f.id, path).catch(() => undefined);
+        if (text === undefined || !d.store.info(id) || unsaved(id)) continue;
+        d.store.reload(id, { text });
+        saved.set(id, { path: path!, text: textOf(id) });
+        seen.set(id, [hashOf(text)]);
+        names.push(name);
+      }
+      if (!names.length) return;
+      emit();
+      d.notify(`Read again, since another program changed ${names.length === 1 ? 'it' : 'them'}: ${names.map(n => `“${n}”`).join(', ')}.`);
+    });
+    last = now.catch(() => {});
+    return now;
+  }
+
+  const opening = new Map<string, Promise<string | undefined>>();
+  function openFile(path: string): Promise<string | undefined> {
+    const doc = docsByPlace().get(path);
+    if (doc) return Promise.resolve(doc);
+    // A second double-click while it is still being read means the same Document.
+    const going = opening.get(path) ?? readIn(path).finally(() => opening.delete(path));
+    opening.set(path, going);
+    return going;
+  }
+  async function readIn(path: string): Promise<string | undefined> {
+    const no = (m: string) => (d.notify(m, { kind: 'error' }), undefined);
+    if (!isOpen()) return undefined;
+    const at = back(changes, path), name = baseOf(path), folder = folderId!;
+    if (kindAt(path) !== 'file' || at === undefined) return no(unseen(path));
+    const ofDoc = kindOfFile(name, docEndings());
+    const plain = [...d.kinds().values()].filter(k => k.plain);
+    const kind = kindOfFile(name, plain.map(k => ({ id: k.id, extension: k.extension! })))?.kind ?? plain[0]?.id;
+    if (!ofDoc && !kind) return no(`No editor here opens “${name}”.`);
+    let made: Parameters<typeof add>[0];
+    try {
+      if (ofDoc) {
+        const r = await readDoc(folder, at, ofDoc.kind);
+        if ('error' in r) return no(`“${name}” cannot be opened: ${r.error}.`);
+        made = { path: at, kind: ofDoc.kind, name: ofDoc.docName, ...r };
+      } else {
+        const { size } = await d.files.stat(folder, at);
+        if (size > MOST_TEXT) return no(`“${name}” is too big to edit here: it is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MOST_TEXT / 1024 / 1024} MB is the most.`);
+        const text = await readPlain(folder, at);
+        made = { path: at, kind: kind!, name, data: { text }, seen: hashOf(text) };
+      }
+    } catch (e) {
+      return no(`“${name}” cannot be opened: ${message(e)}.`);
+    }
+    // Moved, deleted or saved while it was being read.
+    if (folder !== folderId || back(changes, path) !== at) return no(`“${name}” is not where it was. Try again.`);
+    const id = d.store.together(() => add(made));
+    revision++;
+    emit();
+    return id;
   }
 
   /** One save at a time: a second one waits, and then finds what the first one wrote. */
@@ -479,6 +651,7 @@ export function createProject(d: ProjectDeps): HostProject {
       known.clear();
       step();
       saved.clear();
+      seen.clear();
       moving.clear();
       leftover = [];
       if (old && arranged) d.notify(`“${old.name}” stays as it was: what you moved, renamed or deleted there was not saved.`);
@@ -498,6 +671,7 @@ export function createProject(d: ProjectDeps): HostProject {
     if (p !== undefined) dirs.set(id, forward(changes, parentPath(p) || '') ?? '');
     paths.delete(id);
     saved.delete(id);
+    seen.delete(id);
   }
 
   /** Do the changes to the folder on the disk, one by one. Says whether there were any; what went wrong goes in `failed`. */
@@ -617,7 +791,7 @@ export function createProject(d: ProjectDeps): HostProject {
     const send = (doc: string, dir: string) => {
       const p = placeOf(doc);
       if (p === undefined) dirs.set(doc, dir);
-      else if (parentPath(p) !== dir) go([{ op: 'move', from: p, to: freeIn(dir, baseOf(p), p, extOf(d.store.info(doc)?.kind ?? '')), kind: 'file' }]);
+      else if (parentPath(p) !== dir) go([{ op: 'move', from: p, to: freeIn(dir, baseOf(p), p, endingIn(doc, baseOf(p))), kind: 'file' }]);
     };
     /** The Documents whose own files move: a save may give such a file another name. */
     const moved = new Map(list.flatMap(c => (c.op === 'move' ? [[c, docsByPlace().get(c.from)] as const] : [])));
@@ -627,16 +801,36 @@ export function createProject(d: ProjectDeps): HostProject {
       if (doc && d.store.info(doc)) return send(doc, parentPath(to));
       go([{ ...c, from, to: freeIn(parentPath(to), baseOf(to), from) }]);
     };
+    /** Do something that moves files: a plain one that goes by its file's name then goes by the new one. */
+    const named = (f: () => void) => {
+      const own = savable().filter(x => isPlain(x.id) && baseOf(placeOf(x.id) ?? '') === x.name);
+      f();
+      for (const x of own) {
+        const now = baseOf(placeOf(x.id) ?? x.name);
+        if (now === x.name) continue;
+        const was = unsaved(x.id);
+        d.store.retitle(x.id, now);
+        if (!was) saved.set(x.id, { ...saved.get(x.id)!, text: textOf(x.id) });
+      }
+    };
     const redo = () => {
       if (elsewhere()) return;
-      if (epoch === was.epoch) go(list);
-      else for (const c of list) c.op === 'move' ? shift(c, c.from, c.to) : go([c]);
-      for (const id of put.docs) send(id, put.to);
+      named(() => forth());
       revision++;
       emit();
     };
     const undo = () => {
       if (elsewhere()) return;
+      named(() => backward());
+      revision++;
+      emit();
+    };
+    const forth = () => {
+      if (epoch === was.epoch) go(list);
+      else for (const c of list) c.op === 'move' ? shift(c, c.from, c.to) : go([c]);
+      for (const id of put.docs) send(id, put.to);
+    };
+    const backward = () => {
       if (epoch === was.epoch) {
         // Nothing was saved since: the list is as it was, and so are the places of the Documents there were.
         for (const c of [...list].reverse()) if (c.op === 'move') for (const [id, dir] of dirs) dirs.set(id, after({ ...c, from: c.to, to: c.from }, dir) ?? dir);
@@ -647,8 +841,6 @@ export function createProject(d: ProjectDeps): HostProject {
         for (const id of put.docs) send(id, was.dirs.get(id) ?? '');
         for (const c of [...list].reverse()) takeBack(c);
       }
-      revision++;
-      emit();
     };
     /** Undo a change that a save may have carried out. */
     function takeBack(c: FolderChange) {
@@ -681,10 +873,12 @@ export function createProject(d: ProjectDeps): HostProject {
     rearrange(`New folder “${baseOf(at)}”`, [{ op: 'make', path: at }]);
     return at;
   }
+  /** A plain file that goes by its whole name keeps its ending when only the rest is typed. */
+  const nameFor = (doc: string, name: string) => (isPlain(doc) && name && !endingOf(name) ? name + endingOf(d.store.info(doc)!.name) : name);
   function renameEntry(path: string, name: string): boolean {
     const to = name.trim();
     const doc = docsByPlace().get(path);
-    if (doc) return d.store.rename(doc, to), true;
+    if (doc) return d.store.rename(doc, nameFor(doc, to)), true;
     if (!isOpen()) return false;
     const kind = kindAt(path);
     if (!kind || !path) return refuse(unseen(path));
@@ -712,7 +906,7 @@ export function createProject(d: ProjectDeps): HostProject {
       if (taken.has(foldName(baseOf(p)))) {
         // A Document is known by its own name, so its file can have a number. The name of anything else is the user's.
         if (!doc) return refuse(`There is already a “${baseOf(p)}” in ${to ? `“${to}”` : 'the top folder'}.`);
-        const ext = extOf(d.store.info(doc)!.kind) ?? '';
+        const ext = endingIn(doc, baseOf(p));
         at = joinPath(to, fileNameFor(baseOf(p).slice(0, baseOf(p).length - ext.length), ext, taken));
       }
       taken.add(foldName(baseOf(at)));
@@ -820,6 +1014,13 @@ export function createProject(d: ProjectDeps): HostProject {
     open,
     save,
     saveAs,
+    openFile,
+    readAgain,
+    nameFor,
+    fileName: doc => {
+      const f = d.store.info(doc) && fileOf(doc);
+      return f && safeFileName(f.name) + f.ext;
+    },
     onChange(f) {
       subs.add(f);
       return () => subs.delete(f);
@@ -831,7 +1032,7 @@ export function createProject(d: ProjectDeps): HostProject {
       ...(folderId ? { folder: folderId } : {}),
       ...(removed().length ? { removed: removed() } : {}),
       ...(changes.length ? { changes: [...changes] } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
@@ -846,6 +1047,8 @@ export function createProject(d: ProjectDeps): HostProject {
         if (x.path) paths.set(id, x.path);
         if (x.from) from.set(id, { folder: x.from, dir: x.fromDir ?? diskDir(id) });
         if (!x.path) continue;
+        // The app may have died just after it wrote what it holds now.
+        if (Array.isArray(x.seen)) seen.set(id, [...new Set([...x.seen, hashOf(fileText(id))])].slice(-5));
         // An unsaved one still owns its file; its text is unknown, so it never matches.
         saved.set(id, { path: x.path, text: x.unsaved ? '' : textOf(id) });
       }

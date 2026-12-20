@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. I9, I11 and I13–I17 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. I9, I13–I17 and I26–I30 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -58,7 +58,7 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I8 | Terms from the code in tooltips | Applied |
 | I9 | No copy, paste or duplicate, except for text and whole Documents | **Open**, next |
 | I10 | Names that do not say what a thing is for | Applied |
-| I11 | A double-click on a Document renames it, or opens it | **Open**, needs a decision |
+| I11 | A double-click on a Document renames it, or opens it | Applied |
 | I12 | A Text cannot become a Flow | Applied |
 | I13 | No recent Projects, and no way to close one | **Open** |
 | I14 | Links in text cannot be opened | **Open** |
@@ -194,6 +194,30 @@ Every control the script found has a name, but nobody has used the whole app wit
 
 **Proposed:** with search in every Document (item 112 of the generality review), since both answer "where is it".
 
+# Fourth review: text files (2026-12-20)
+
+Tried in a browser and in the desktop window, on a folder with Windows line endings, files with no ending, a picture, Markdown and code: open, type, save, rename, duplicate, delete, undo, restart, and change a file from outside while it is open.
+
+## I29. Files that are open cannot be closed (open)
+**Found:** a text file that was opened to look at stays open, and in the Document selector, until another folder is opened. The only button beside its name deletes it.
+
+**Proposed:** **Close** in the Outliner and the selector, for any Document whose file is saved. It stays in the tree as a file. The same for the whole Project is I13.
+
+## I30. Formatting a Markdown file changes what file it is (open)
+**Found:** **Make Rich Text** on `notes.md` makes the next save replace it by `notes.richtext.json`. Someone with a folder of Markdown expects to write in it formatted, and to keep the `.md`.
+
+**Applied:** the app says what the next save will do, and how to go back. **Proposed:** Formatted as a view of the Markdown file itself, as Markdown is a view of Rich Text now. What Markdown cannot say, such as the width of a picture, needs a decision.
+
+## I31. A name lost its ending (applied)
+**Found:** typing `notes` as a new name for `todo.md` would have made it a file of no known type. A copy was called `todo.md.001`.
+
+**Applied:** the ending stays unless another is typed, F2 selects the name without it, and a number goes before it.
+
+## I32. Two programs in one file (applied)
+**Found:** Save wrote over whatever another program had done to a file in the meantime. With text files this will happen often.
+
+**Applied:** the file is read again when you come back to the window, with a message. If it was changed in both places, Save asks, and a no keeps the other version and says how to keep both.
+
 ## Checked and kept
 
 | What | Why it stays |
@@ -202,5 +226,6 @@ Every control the script found has a name, but nobody has used the whole app wit
 | Preferences in an Area, not in a window of its own | It is an editor like the others, as in Blender, so the result of a change can be seen beside it. |
 | Undo in one history for all Documents | Surprising at first, but every step says what it was and where, and the Undo History shows them all. |
 | Clicking a folder opens or closes it | As in VS Code. A file manager needs a double-click, but has a second pane to show what is inside. |
-| Other files are listed but do not open yet | Plain files are the next step ([PLAN.md §8.3](PLAN.md)). A double-click says so. |
+| Pictures and other files that are not text are listed but do not open | No editor is for them yet. A double-click says why. |
+| A text file opens when asked, not with the folder | A folder can hold thousands that have nothing to do with the work. The tree shows them all, and looks the same before and after. |
 | Deleting a Document without a question | Ctrl+Z brings it back, with its file. A question each time would be clicked away. |

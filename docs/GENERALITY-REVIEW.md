@@ -1328,3 +1328,39 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 | `ctx.files` vs `ctx.project` | One is any folder the user picked, as it is. The other is the open one, as it will be. |
 | `project.delete` vs `data.delete` | Deleting one Document is the same Command from every editor, with or without a Project. |
 | Cut and Paste for files | Part of I9, one clipboard for everything. Dragging and Move to Folder… do it until then. |
+
+# Forty-first review: text files (2026-12-20)
+
+## 147. One flag, not a Text Editor that reads files (applied)
+**Found:** opening a `.csv` could have been the Text Editor reading and writing the disk by itself, with its own idea of unsaved, Undo, crashes and Save As.
+
+**Applied:** a file opened as text is a Document like any other, so all of that holds for it with no code of its own. A kind only says that its files are plain (`plain` in the manifest). The old `.text.json` files are read through `was`, which was there already.
+
+## 148. One way to open a file of the folder (applied)
+**Found:** a Document file that came into the folder later, or could not be read before and was repaired, also could not be opened without opening the folder again.
+
+**Applied:** `project.openFile` opens both. Which kind it is comes from the same table of endings.
+
+## 149. Names with an ending (applied)
+**Found:** New, Duplicate, adding several and moving each number a name that is taken.
+
+**Applied:** `uniqueName` takes the ending that has to stay last. Everything that asks what a name's ending is uses one function, `endingOf`.
+
+## 150. Changed by another program (applied)
+**Found:** asking before a save writes over it was needed for text files, but the same could happen to every Document.
+
+**Applied:** for every kind, with one hash for each file.
+
+## 151. Reading again only plain files (waits)
+**Found:** when the window gets the focus, only plain files are looked at again. A Data Document changed by Git is not, though Save does ask before it writes over it.
+
+**Why it waits:** all Documents of a Project are open, so this would read all their files each time. The service that gives a file's date would have to be asked first, and the desktop app could watch the folder instead. Data as code (PLAN.md §8.3) will need it.
+
+## Checked and kept (forty-first review)
+
+| Pair | Why they stay |
+|---|---|
+| Opening a text file vs importing it | One edits that file. The other makes a Document from any file, also from outside the Project and in other character sets. |
+| `readText` vs `decodeText` | The first refuses what could not be written back the same. The second is for copies, and makes the best of any file. |
+| `plain` vs a Document format (`text.plain`) | A format writes a copy somewhere else. This is where the Document itself lives. |
+| A flag vs code that reads and writes a kind's files | Only text needs it now, and it works before the Plugin's code is loaded. Data as code may need more, and should then take this over. |

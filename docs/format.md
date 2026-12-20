@@ -14,11 +14,17 @@ description; the files themselves say `"version": 1`. The decision behind it is
   |---|---|---|
   | `.data.json` | `dataviz.data` | Data Visualizer |
   | `.scene.json` | `scene` | Demo editors |
-  | `.text.json` | `text` | Text Editor |
   | `.richtext.json` | `richtext` | Text Editor |
+  | `.txt`, or any other | `text` | Text Editor (see "Plain files" below) |
 
-  A kind that was renamed still reads its old files (`was` in `plugin.json`), and gives them the new extension at the
-  next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`.
+  A kind whose files had another extension still reads them (`was` in `plugin.json`), and gives them the new one at the
+  next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`, and a `text` was JSON, with `.text.json`.
+
+- **Plain files.** A Text's file is its text and nothing else (`plain` in `plugin.json`). Files like that, such as `.txt`,
+  `.md`, `.csv` and source code, are not opened with the folder, but one at a time when the user asks. They have to be UTF-8
+  and at most 2 MB. Every character is kept: line endings, also where they are mixed, and a byte order mark. A new line gets
+  the ending most others have. The Document goes by the file's whole name (`data.csv`); a name without an ending gets `.txt`
+  when it is first saved.
 
 - Folders inside are the user's own, up to 8 deep. Names that start with a dot and `node_modules` are skipped.
 - Every other file is left alone, and so is one with a Document's extension that cannot be read: the app says why, and
@@ -29,14 +35,16 @@ description; the files themselves say `"version": 1`. The decision behind it is
 
 ## 2. A Document file
 
+Every kind but the plain one (§1) is saved like this:
+
 UTF-8 JSON without a byte order mark, indented by two spaces, with a newline at the end:
 
 ```json
 {
   "format": "chimerikal.document",
   "version": 1,
-  "kind": "text",
-  "data": { "text": "Notes" }
+  "kind": "dataviz.data",
+  "data": { "vars": [], "pins": [], "schemas": {} }
 }
 ```
 
@@ -55,7 +63,7 @@ kind has to go on reading what it wrote before (an open point, §6).
 
 ## 3. What each kind holds
 
-- **`text`**: `{ "text": string }`.
+- **`text`**: `{ "text": string }` in the app and in the session; its file is that string.
 - **`richtext`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
   `{ "type", "attrs"?, "content"? }`:
   - `paragraph`, `heading` (`attrs.level`, 1 to 6) and `codeblock` hold text; `rule` holds nothing.
@@ -92,7 +100,9 @@ save of that file replaces it. In a browser, a crash while a *new* file is writt
 **The files and the session agree.** A save goes in this order:
 
 1. Make, move and delete what the user arranged in the Outliner, one at a time and in the order that was done (see below).
-2. Decide where each changed Document goes. A new name is always one that no file has, not even a file that another
+2. Decide where each changed Document goes. If the file it has no longer holds what the app last read or wrote there, another
+   program changed it: the user is asked first, and a no leaves that file as it is.
+   The session keeps a short number for what each file held (`seen`), so this works after a restart too. A new name is always one that no file has, not even a file that another
    Document is leaving in this save.
 3. Write the session, with every open Document in it, and for each one the new file it is about to get (`to`).
 4. Write the new and changed files. The attachments of a Document (§5) go before the Document itself.
