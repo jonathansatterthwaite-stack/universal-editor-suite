@@ -5,6 +5,7 @@
  * `data.rename`), so it is an Undo step that says how it was made.
  */
 import type { DataStore } from '@chimerikal/core';
+import type { DataEvent } from '@chimerikal/plugin-api';
 import type { MenuItem } from './menu';
 
 export interface SelectorDeps {
@@ -79,32 +80,58 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   };
   function fillBlank() {
     const templates = templatesOf();
-    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${all} Document is open.` }), ...kinds.map(k => button(`New ${d.title(k)}`, `A new, empty ${d.title(k)}`, () => create(k))));
+    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${all} is open here.` }), ...kinds.map(k => button(`New ${d.title(k)}`, `A new, empty ${d.title(k)}`, () => create(k))));
     if (canImport()) blank.append(button('Import…', `A ${all} from a file of another app`, importFile));
-    if (!templates.length) return;
-    const row = make('div', 'ck-docempty-templates');
-    row.append(Object.assign(doc.createElement('span'), { textContent: 'Or start from' }), ...templates.map(t => button(t.title, `A new Document from the template “${t.title}”`, () => fromTemplate(t.id))));
-    blank.append(row);
+    const row = (says: string, buttons: HTMLElement[]) => {
+      if (!buttons.length) return;
+      const r = make('div', 'ck-docempty-templates');
+      r.append(Object.assign(doc.createElement('span'), { textContent: says }), ...buttons);
+      blank.append(r);
+    };
+    const there = ofKind();
+    // With many, the menu in the header is the place to look.
+    row('Or go to', there.slice(0, 8).map(x => button(x.name, `Show “${x.name}” here`, () => o.pick(x.id))));
+    if (there.length > 8) blank.lastElementChild!.append(button('More…', 'Every Document this editor can show', () => browse.click()));
+    row('Or start from', templates.map(t => button(t.title, `A new Document from the template “${t.title}”`, () => fromTemplate(t.id))));
   }
 
   let shown: string | undefined;
-  /** The kind of the Document shown last: when it is deleted, another of its kind comes before the others. */
-  let last = kinds[0]!;
+  /** What it showed before that: where undoing New goes back to. */
+  let before: string | undefined;
+  /** Documents that were deleted while it showed them. */
+  let lost: string[] = [];
+  let none = !ofKind().length;
+  const there = (id: string | undefined) => !!id && kinds.includes(d.store.info(id)?.kind ?? '');
+  /** Documents came, went or changed: whether what is shown still holds. */
+  function changed(cause?: 'undo') {
+    const had = !none;
+    none = !ofKind().length;
+    const back = lost.filter(there).pop();
+    lost = lost.filter(x => !there(x));
+    const cur = d.current();
+    if (shown && !there(shown) && (!cur || cur === shown)) {
+      // It is gone. Never show another one for it: the next press of a key or a button would be meant for this one.
+      lost.push(shown);
+      const to = cause === 'undo' && there(before) ? before : undefined;
+      shown = before = undefined;
+      o.pick(to);
+    } else if (!cur && back) o.pick(back);
+    // There was none to show, and now there is.
+    else if (!cur && !had && !none) o.pick(ofKind()[0]!.id);
+    draw();
+  }
   function draw() {
     const cur = d.current();
     const info = cur ? d.store.info(cur) : undefined;
-    // The Document it showed is gone (deleted here or elsewhere): show the next one of its kind.
-    if (shown && cur === shown && !info) {
-      shown = undefined;
-      return o.pick((of(last)[0] ?? ofKind()[0])?.id);
+    // The editor noticed first that it was deleted.
+    if (!cur && shown && !there(shown)) lost.push(shown);
+    if (cur !== shown && (!cur || info)) {
+      before = shown;
+      shown = cur;
     }
-    // It shows none, and one of its kind is there now (made elsewhere, or brought back by Undo): show that.
-    if (!cur && ofKind()[0]) return o.pick(ofKind()[0]!.id);
-    shown = cur;
     if (info) {
-      last = info.kind;
-      add.title = `New ${d.title(last)}`;
-      del.title = `Delete this ${d.title(last)} (Undo brings it back)`;
+      add.title = `New ${d.title(info.kind)}`;
+      del.title = `Delete this ${d.title(info.kind)} (Undo brings it back)`;
     }
     if (o.empty && !info) {
       fillBlank();
@@ -153,7 +180,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
     e.stopPropagation();
   });
 
-  const offs = [d.store.onChange(e => (e.type === 'documents' || e.type === 'active') && draw()), d.onShown(draw)];
+  const offs = [d.store.onChange((e: DataEvent) => e.type === 'documents' && changed(e.cause)), d.onShown(draw)];
   draw();
   return () => {
     offs.forEach(f => f());

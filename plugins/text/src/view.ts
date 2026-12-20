@@ -71,7 +71,7 @@ const plugins = [
   dropCursor({ color: 'var(--accent)', width: 2, class: 'fl-drop' }),
 ];
 
-export interface FlowView {
+export interface RichView {
   readonly view: EditorView;
   /** Take in the steps of a Command, so the caret stays where it was in the text. */
   take(steps: readonly Step[]): void;
@@ -96,7 +96,7 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   /** Files pasted or dropped; the selection is where they go. */
   files(files: File[]): void;
   images: ImageHost;
-}): FlowView {
+}): RichView {
   const HOST = 'host';
   // ProseMirror takes every drag over the text for its own. Not doing so leaves it to the app, which shows what it will do.
   const overText = (_v: EditorView, e: DragEvent) => {

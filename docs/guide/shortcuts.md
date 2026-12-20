@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-On a Mac, press **Cmd** for Ctrl, except for Ctrl+Space. You can change the shortcuts under Everywhere and Find, and the Flow
+On a Mac, press **Cmd** for Ctrl, except for Ctrl+Space. You can change the shortcuts under Everywhere and Find, and the Text
 formatting ones, in **Edit › Preferences…** under **Keymap**.
 
 ## Everywhere
@@ -28,14 +28,14 @@ formatting ones, in **Edit › Preferences…** under **Keymap**.
 
 Enter and Shift+Enter work while you are in the Find bar.
 
-## Flow editor
+## Text Editor
 
 | Keys | What they do |
 |---|---|
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+X | Strikethrough |
 | Ctrl+K | Link |
-| Ctrl+/ | Rich Text or Markdown |
+| Ctrl+/ | Formatted or Markdown |
 | Tab, Shift+Tab | Move a list item in or out |
 | Shift+Enter | New line in the same paragraph |
 
@@ -63,7 +63,7 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | → | One step on |
 | Esc | Stop a step-through and put the data back |
 
-## Shapes
+## Drawing Editor
 
 | Keys | What they do |
 |---|---|

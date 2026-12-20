@@ -1,7 +1,7 @@
 {
   "format": "chimerikal.document",
   "version": 1,
-  "kind": "flow",
+  "kind": "richtext",
   "data": {
     "content": [
       {

@@ -49,7 +49,8 @@ const live: { viz: Viz; doc: string }[] = [];
 let acting: { viz: Viz; result?: unknown } | undefined;
 
 export interface DataVizState {
-  doc?: string;
+  /** `null`: none, because the one shown was deleted. */
+  doc?: string | null;
   lang?: 'py' | 'js';
   speed?: number;
   rep?: string;
@@ -68,8 +69,7 @@ const toNotification = (html: string) =>
 export const dataVisualizer: EditorType<DataVizState> = {
   id: 'data-visualizer',
   create(ctx, initial) {
-    const docs = () => ctx.data.documents().filter(d => d.kind === DATA_KIND);
-    let doc = docs().find(d => d.id === initial?.doc)?.id ?? docs()[0]?.id;
+    let doc = ctx.data.initial(DATA_KIND, initial?.doc);
     let viz: Viz | undefined;
     let options: Pick<DataVizState, 'lang' | 'speed' | 'rep'> = { lang: initial?.lang, speed: initial?.speed, rep: initial?.rep };
     let focused = false;
@@ -179,7 +179,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
       deactivate() {
         focused = false;
       },
-      getState: () => ({ doc, ...(viz ? { lang: viz.options.lang, speed: viz.options.speed, rep: viz.options.rep } : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
+      getState: () => ({ doc: doc ?? null, ...(viz ? { lang: viz.options.lang, speed: viz.options.speed, rep: viz.options.rep } : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
       dispose() {
         stopDoc();
         stopSelector();

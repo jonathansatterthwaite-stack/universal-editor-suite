@@ -1,0 +1,63 @@
+{
+  "id": "core.text",
+  "name": "Text",
+  "version": "0.1.0",
+  "apiVersion": "^0.10.14",
+  "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [
+      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"] }
+    ],
+    "documentKinds": [
+      { "id": "text", "title": "Text", "extension": ".text.json" },
+      { "id": "richtext", "title": "Rich Text", "extension": ".richtext.json", "was": [{ "id": "flow", "extension": ".flow.json" }] }
+    ],
+    "formats": [
+      { "id": "text.plain", "kind": "text", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true, "print": true },
+      { "id": "richtext.markdown", "kind": "richtext", "title": "Markdown", "extensions": [".md", ".markdown"], "import": true, "export": true },
+      { "id": "richtext.html", "kind": "richtext", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true, "print": true },
+      { "id": "richtext.text", "kind": "richtext", "title": "Plain Text", "extensions": [".txt"], "export": true }
+    ],
+    "commands": [
+      { "id": "text.mark", "title": "Text: Format Text" },
+      { "id": "text.style", "title": "Text: Set Style" },
+      { "id": "text.wrap", "title": "Text: List or Quote" },
+      { "id": "text.view", "title": "Text: Formatted or Markdown", "when": "open.text" },
+      { "id": "text.rich", "title": "Text: Make Rich Text", "when": "open.text" },
+      { "id": "text.plain", "title": "Text: Make Plain Text", "when": "open.text" },
+      { "id": "text.link", "title": "Text: Link…", "when": "open.text" },
+      { "id": "text.image", "title": "Text: Image…", "when": "open.text" },
+      { "id": "text.replace", "title": "Text: Replace Text" },
+      { "id": "text.blocks", "title": "Text: Replace Blocks" }
+    ],
+    "keymap": [
+      { "key": "Mod+B", "command": "text.mark", "args": { "mark": "bold" }, "when": "editor == text" },
+      { "key": "Mod+I", "command": "text.mark", "args": { "mark": "italic" }, "when": "editor == text" },
+      { "key": "Mod+U", "command": "text.mark", "args": { "mark": "underline" }, "when": "editor == text" },
+      { "key": "Mod+Shift+X", "command": "text.mark", "args": { "mark": "strike" }, "when": "editor == text" },
+      { "key": "Mod+K", "command": "text.link", "when": "editor == text" },
+      { "key": "Mod+/", "command": "text.view", "when": "editor == text" }
+    ],
+    "menus": [
+      { "menu": "search", "command": "text.mark", "args": { "mark": "bold" }, "label": "Text: Bold" },
+      { "menu": "search", "command": "text.mark", "args": { "mark": "italic" }, "label": "Text: Italic" },
+      { "menu": "search", "command": "text.mark", "args": { "mark": "underline" }, "label": "Text: Underline" },
+      { "menu": "search", "command": "text.mark", "args": { "mark": "strike" }, "label": "Text: Strikethrough" },
+      { "menu": "search", "command": "text.mark", "args": { "mark": "code" }, "label": "Text: Code" },
+      { "menu": "search", "command": "text.rich" },
+      { "menu": "search", "command": "text.plain" },
+      { "menu": "search", "command": "text.view" },
+      { "menu": "search", "command": "text.link" },
+      { "menu": "search", "command": "text.image" },
+      { "menu": "search", "command": "text.style", "args": { "style": "paragraph" }, "label": "Text: Paragraph" },
+      { "menu": "search", "command": "text.style", "args": { "style": "heading1" }, "label": "Text: Heading 1" },
+      { "menu": "search", "command": "text.style", "args": { "style": "heading2" }, "label": "Text: Heading 2" },
+      { "menu": "search", "command": "text.style", "args": { "style": "heading3" }, "label": "Text: Heading 3" },
+      { "menu": "search", "command": "text.style", "args": { "style": "codeblock" }, "label": "Text: Code Block" },
+      { "menu": "search", "command": "text.wrap", "args": { "in": "bullets" }, "label": "Text: Bulleted List" },
+      { "menu": "search", "command": "text.wrap", "args": { "in": "numbers" }, "label": "Text: Numbered List" },
+      { "menu": "search", "command": "text.wrap", "args": { "in": "quote" }, "label": "Text: Quote" }
+    ]
+  }
+}

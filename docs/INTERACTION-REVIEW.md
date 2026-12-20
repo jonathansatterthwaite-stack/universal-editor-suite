@@ -6,7 +6,22 @@ It is kept apart from the [generality review](GENERALITY-REVIEW.md). That one is
 
 **When:** before a feature that people see or use is called done, for what it touches; and over the whole app after each phase of [SUITE.md](SUITE.md).
 
+## Standards
+
+Three rules for every module, set on 2026-12-20. A module deviates from one only for a good reason, which is written in the table below.
+
+1. **Names in the user's words.** An editor, a kind of Document or a button is called what people already call it: Text, Drawing. Not what it is in the design or the code.
+2. **Deleting what is shown leaves the empty page, never a neighbour.** Otherwise the next key or click, meant for what is gone, lands on something else. The empty page says what is missing and offers New, the others there are, and Undo brings the deleted one back to where it was. The Document selector does this for every editor. In a list, nothing is selected after a Delete.
+3. **The most basic, universal form is the default.** What is special builds on it, is made from it with one action, and goes back to it. New makes the basic form. Something new is added as one more layer, not as a separate thing beside it.
+
+| Where it is different | Why |
+|---|---|
+| Deleting a Workspace shows another one | The window always has a Workspace. There is no empty page to show. |
+| **+** beside a Rich Text makes another Rich Text | It says "one more of these". On the empty page, New Text comes first. |
+| The Drawing Editor keeps `scene` and `shapes` in its files and Commands | It is an example, to be replaced by the Page editor. Only what people read was renamed. |
+
 ## Checklist
+
 
 Try each of these, and write down what happened, not what the code should do.
 
@@ -18,12 +33,12 @@ Try each of these, and write down what happened, not what the code should do.
 6. **The right target.** Keys act only in the Area being used. Try each key with the pointer, the Selection and the text caret in three different Areas.
 7. **Being told.** Every action shows its result or says why it did nothing, next to where it was done. What is refused says what to do instead, and the app can do that thing.
 8. **No harm.** Everything that changes data can be undone, in one step, and what would lose work asks first.
-9. **Words.** Names say what a thing is for, in the user's words. No terms from the code in the interface.
+9. **The standards** above: names, what is left after a Delete, and the basic form first. No terms from the code in the interface.
 10. **Reach.** It works by keyboard alone, with a narrow Area, with Reduced Motion, and every control has a name and a tooltip.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied, I9–I17 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. I9, I11 and I13–I17 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -42,14 +57,18 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I7 | A cross that deletes | Applied |
 | I8 | Terms from the code in tooltips | Applied |
 | I9 | No copy, paste or duplicate, except for text and whole Documents | **Open**, next |
-| I10 | Names that do not say what a thing is for | **Open**, needs a decision |
+| I10 | Names that do not say what a thing is for | Applied |
 | I11 | A double-click on a Document renames it, or opens it | **Open**, needs a decision |
-| I12 | A Text cannot become a Flow | **Open** |
+| I12 | A Text cannot become a Flow | Applied |
 | I13 | No recent Projects, and no way to close one | **Open** |
 | I14 | Links in text cannot be opened | **Open** |
 | I15 | The Outliner renames and deletes only Documents | **Open** |
 | I16 | Shapes cannot be resized or nudged on the canvas | Waits for the Page editor |
 | I17 | No check by keyboard alone or with a screen reader | **Open** |
+| I18 | Deleting a Document showed the next one | Applied |
+| I19 | Plain text looked like a side function | Applied |
+| I20 | What the empty page did not offer | Applied |
+| I21 | New Folder in the File menu | Applied |
 
 ## I1. Two editors for writing (applied)
 **Found:** Flow and the Text Editor did one job in two places, and what was written as Markdown could only be seen as text by exporting it.
@@ -88,20 +107,20 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 
 **Proposed:** one clipboard in the host, as Find is. An editor says what is selected and takes what is pasted; the host has the keys and the Edit menu. Text keeps the browser's own. A Document kind decides what it can take, so a list could be pasted into a Flow later.
 
-## I10. Names that do not say what a thing is for (open, needs a decision)
+## I10. Names that do not say what a thing is for (applied)
 **Found:** **Flow** comes from the design, not from what people do with it. The editor **Shapes** edits a **Scene**.
 
-**Proposed:** show the editor as **Writer**, keep **Flow** for the Document and the file name, and show the Scene kind as **Drawing**, the editor too.
+**Applied:** the editor is the **Text Editor**, and its kinds are **Text** and **Rich Text**, in the code and the files too. The views of a Rich Text are **Formatted** and **Markdown**. Scene is shown as **Drawing** and Shapes as **Drawing Editor**.
 
 ## I11. A double-click on a Document (open, needs a decision)
 **Found:** in the Outliner it renames in Documents and opens in Files.
 
 **Proposed:** it opens in both, and F2 renames in both, as in a file manager. Blender renames on a double-click, which is why it does now.
 
-## I12. A Text cannot become a Flow (open)
+## I12. A Text cannot become a Flow (applied)
 **Found:** Ctrl+B in a Text says "Make a Flow for that", but there is no way to do it except by copying the text (rule 7).
 
-**Proposed:** **Convert to Flow** in the Document selector's menu and in that message, reading the text as Markdown, and the other way round.
+**Applied:** **Make Rich Text** in the header of a Text, and **Make Plain Text** in the style menu of a Rich Text. Markdown signs in the text become formatting. The Document stays the same one, and each way is one Undo step.
 
 ## I13. Projects (open)
 **Found:** the File menu can open a folder but not one used before, and cannot go back to an empty Project.
@@ -121,6 +140,24 @@ No handles to resize, no arrows to nudge, no zoom. Shapes is an example; the Pag
 
 ## I17. By keyboard alone (open)
 Every control the script found has a name, but nobody has used the whole app without a mouse yet. Splitting and joining Areas may not be possible that way.
+
+## I18. Deleting a Document showed the next one (applied)
+**Found:** by the author. In every editor, deleting the Document shown put another in its place, so a second press of the bin, or going on typing, would have hit that one.
+
+**Applied:** standard 2, in the Document selector, so in the Text Editor, the Data Visualizer and the Drawing Editor at once. It also holds after a restart, and for a Document deleted while its Workspace was not on screen.
+
+## I19. Plain text looked like a side function (applied)
+**Found:** by the author. The editor was named after its formatted kind, offered it first and said of plain text only what it could not do.
+
+**Applied:** standard 3. Text comes first everywhere: in New, on the empty page and for `.txt` files, which now always become a Text.
+
+## I20. The empty page (applied)
+**Found:** once a delete leads there, it has to say how to go on. It only offered New, Import and the templates. It also overflowed a small Area.
+
+**Applied:** **Or go to** lists up to eight other Documents, and the page scrolls.
+
+## I21. New Folder in the File menu (applied)
+**Found:** it made an empty Document for a folder that is not there. Kinds that only mirror something outside the app are no longer offered.
 
 ## Checked and kept
 

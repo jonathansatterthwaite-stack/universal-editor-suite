@@ -111,6 +111,42 @@ describe('DataStore', () => {
     expect(store.info(id)).toBeUndefined();
   });
 
+  it('says why a Document is gone: deleted, undone, or closed', () => {
+    const { undo, store, id } = setup();
+    const heard: unknown[] = [];
+    store.onChange(e => e.type === 'documents' && heard.push(e.cause));
+    const n = store.create({ kind: 'k', name: 'n' }, null);
+    undo.undo();
+    expect(store.wasDeleted(n)).toBe(false);
+    store.delete(id);
+    expect(store.wasDeleted(id)).toBe(true);
+    undo.undo();
+    expect(store.wasDeleted(id)).toBe(false);
+    store.remove(id);
+    expect(heard).toEqual([undefined, 'undo', undefined, undefined, undefined]);
+  });
+
+  it('makes a Document one of another kind as one Undo step, between other steps', () => {
+    const { undo, store } = setup();
+    const id = store.create({ kind: 'text', name: 'Notes' }, { text: 'a' });
+    store.change(id, 'Type', () => ({ text: 'ab' }));
+    store.select(id, ['x']);
+    store.convert(id, 'rich', { content: ['ab'] }, 'Make Rich');
+    expect([store.info(id), store.get(id), store.selection(id).items]).toEqual([{ id, kind: 'rich', name: 'Notes' }, { content: ['ab'] }, []]);
+    store.change(id, 'Type', d => void d.content.push('c'));
+    const seen: unknown[] = [];
+    for (let i = 0; i < 3; i++) undo.undo(), seen.push([store.info(id)?.kind, store.get(id)]);
+    expect(seen).toEqual([['rich', { content: ['ab'] }], ['text', { text: 'ab' }], ['text', { text: 'a' }]]);
+    for (let i = 0; i < 3; i++) undo.redo();
+    expect([store.info(id)?.kind, store.get(id)]).toEqual(['rich', { content: ['ab', 'c'] }]);
+    // Deleted and brought back, it is still what it was made.
+    store.delete(id);
+    undo.undo();
+    undo.undo();
+    undo.undo();
+    expect([store.info(id)?.kind, store.get(id)]).toEqual(['text', { text: 'ab' }]);
+  });
+
   it('adds many Documents as one Undo step', () => {
     const { undo, store, id } = setup();
     const ids = store.createAll(['a', 'b', 'c'].map(name => ({ kind: 'k', name, data: { name } })), 'Add 3 Documents');

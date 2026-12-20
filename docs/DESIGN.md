@@ -34,7 +34,7 @@ The **Built** column says how much of each mockup the app has today. Where a moc
 
 ---
 
-> The mockups show a Text Editor of its own. Since 2026-12-20 the Flow editor shows plain Texts too.
+> The mockups show a Text Editor for plain text. Since 2026-12-20 it shows Rich Text too (called Flow until then), and Shapes is called Drawing Editor.
 
 ## 01 · Window anatomy
 ![Window anatomy: top bar with the project name, workspace tabs, a Canvas with its Document selector and toolbar, the Outliner in Documents mode, Properties, a Text Editor and the Undo History, each numbered](images/01-window-anatomy.png)

@@ -1,6 +1,6 @@
 /**
- * Reference host app: the shell, the Flow editor, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
- * Its factory Workspaces are Data, Writing and Shapes; `?layout=shapes` starts on Shapes. The session is saved in the
+ * Reference host app: the shell, the Text Editor, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
+ * Its factory Workspaces are Data, Writing and Drawing; `?layout=drawing` starts on Drawing. The session is saved in the
  * browser's local storage, or in the app-data folder in the desktop app (`src-tauri/src/lib.rs`), which also holds
  * the Plugins folder there (in the browser it is the site's private storage).
  *
@@ -15,18 +15,18 @@ import dataVisualizer from '@chimerikal/data-visualizer/plugin.json';
 import outliner from '@chimerikal/outliner/plugin.json';
 import properties from '@chimerikal/properties/plugin.json';
 import undoHistory from '@chimerikal/undo-history/plugin.json';
-import flow from '@chimerikal/flow/plugin.json';
+import text from '@chimerikal/text/plugin.json';
 import demoEditors from '@chimerikal/demo-editors/plugin.json';
 import examples from '@chimerikal/example-documents/plugin.json';
 
 // Manifests are data: the registry checks them, so they need no checking here.
 const plugin = (manifest: object, load: Plugin['load']): Plugin => ({ manifest: manifest as PluginManifest, load });
 const PLUGINS = [
+  plugin(text, () => import('@chimerikal/text')),
   plugin(dataVisualizer, () => import('@chimerikal/data-visualizer')),
   plugin(outliner, () => import('@chimerikal/outliner')),
   plugin(properties, () => import('@chimerikal/properties')),
   plugin(undoHistory, () => import('@chimerikal/undo-history')),
-  plugin(flow, () => import('@chimerikal/flow')),
   plugin(demoEditors, () => import('@chimerikal/demo-editors')),
   // Example Documents, for trying the app: development builds only (or VITE_EXAMPLES=1). In a release build the
   // condition is false, so the bundler leaves the Plugin and its data out.
@@ -61,14 +61,14 @@ const LAYOUTS: Record<string, () => Layout> = {
     ]),
   /** Writing: the text, with its headings in the Outliner over Properties. */
   writing: () =>
-    build('flow', [
+    build('text', [
       l => splitArea(l, 'a1', 'vertical', 0.76),
       l => splitArea(l, 'a2', 'horizontal', 0.5),
       l => switchEditor(l, 'a2', 'outliner'),
       l => switchEditor(l, 'a3', 'properties'),
     ]),
   shapes: () =>
-    build('flow', [
+    build('text', [
       l => splitArea(l, 'a1', 'vertical', 0.7),
       l => splitArea(l, 'a1', 'horizontal', 0.72),
       l => splitArea(l, 'a2', 'horizontal', 0.6),
@@ -108,13 +108,14 @@ const appDataPlugins = (t: TauriGlobal): PluginStore => {
 };
 
 const params = new URLSearchParams(location.search);
-const which = params.get('layout');
+// `shapes` is what the Drawing Workspace was called before: old links still work.
+const which = params.get('layout')?.replace(/^shapes$/, 'drawing');
 mountShell(document.getElementById('app')!, {
   plugins: PLUGINS,
   workspaces: [
     { name: 'Data', layout: LAYOUTS.data!() },
     { name: 'Writing', layout: LAYOUTS.writing!() },
-    { name: 'Shapes', layout: LAYOUTS.shapes!() },
+    { name: 'Drawing', layout: LAYOUTS.shapes!() },
   ],
   ...(which ? { start: which[0]!.toUpperCase() + which.slice(1) } : {}),
   // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).

@@ -95,7 +95,7 @@ _Avoid_: Section, group box; never use "panel" to mean an Area or a Region
 ### Editors and tools
 
 **Editor type**:
-A kind of view that a Plugin contributes, such as Flow or Outliner.
+A kind of view that a Plugin contributes, such as Text Editor or Outliner.
 _Avoid_: View type, panel type, tool window
 
 **Editor**:
@@ -204,13 +204,17 @@ _Avoid_: Transaction, history entry
 A unit of the user's data, such as a file, a canvas or a dataset, that Editors show and change. Documents live apart from Editors, so closing an Area never loses data.
 _Avoid_: Data-block, model, asset
 
-**Flow**:
-A Document of running text: headings, paragraphs, lists, quotes and code, without pages. Its Editor type has the same name, and shows it as **Rich Text** or as **Markdown**: two views of one Document.
-_Avoid_: Rich text, word document, article
-
 **Text**:
-A Document of plain characters with no formatting. The Flow editor shows it, always as it is written.
+A Document of plain characters, every one kept as it is. It is the base of the **Text Editor**, which shows it as it is written, and what New makes there.
 _Avoid_: Note, plain-text file
+
+**Rich Text**:
+Text with more to it: headings, formats, lists, quotes, links and pictures, without pages. A Document kind of its own, in the same Text Editor, which shows it **Formatted** or as **Markdown**: two views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
+_Avoid_: Flow (its name until 2026-12-20), word document, article
+
+**Drawing**:
+A Document of shapes on a canvas, shown by the Drawing Editor. Its id in the code and its file extension are still `scene`.
+_Avoid_: Scene, Shapes
 
 **Document selector**:
 The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind (or kinds), the name (type to rename), **+** (New) and a bin (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
@@ -225,7 +229,7 @@ The items of a Document that the user has picked. All Editors showing that Docum
 _Avoid_: Active items, focus
 
 **Format**:
-A kind of file of other apps that Documents of one kind can be imported from, exported to, or both, such as Markdown for a Flow. A Plugin contributes it. The Documents' own files are not a Format: they are opened and saved.
+A kind of file of other apps that Documents of one kind can be imported from, exported to, or both, such as Markdown for a Rich Text. A Plugin contributes it. The Documents' own files are not a Format: they are opened and saved.
 _Avoid_: Converter, filter, file type
 
 **Attachment**:

@@ -354,8 +354,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const printer = opts.printer ?? browserPrinter;
   const jsonFile = (title: string) => ({ title, extensions: ['.json'] });
   if (session) {
+    // Kinds that were renamed, as `was` above.
+    const kindWas = new Map((opts.plugins ?? []).flatMap(p => (p.manifest.contributes?.documentKinds ?? []).flatMap(k => (k.was ?? []).map(w => [w.id, k.id] as const))));
     for (const d of session.documents) {
-      store.add(d, d.data);
+      store.add({ ...d, kind: kindWas.get(d.kind) ?? d.kind }, d.data);
       if (d.selection?.items.length) store.select(d.id, d.selection.items, d.selection.active);
     }
     if (session.activeDocument && store.info(session.activeDocument)) store.setActive(session.activeDocument);
@@ -406,12 +408,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
-  const dataApi: Omit<DataService, 'show' | 'selector'> = {
+  const dataApi: Omit<DataService, 'show' | 'selector' | 'initial'> = {
     documents: () => store.documents(),
     info: d => store.info(d),
     get: d => store.get(d),
     add: (d, v) => store.add(d, v),
     change: (d, label, edit) => store.change(d, label, edit),
+    convert: (d, kind, data, label) => store.convert(d, kind, data, label),
     set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
     reload: (d, v) => store.reload(d, v),
     selection: d => store.selection(d),
@@ -508,7 +511,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     const kind = doc && store.info(doc)?.kind;
     const at = { menu: 'file', group: 'format' } as const;
     return [
-      ...[...registry.kinds().values()].map((k, i): MenuEntry => ({ menu: 'file', group: 'new', command: 'data.new', args: { kind: k.id, show: true }, label: `New ${k.title}`, order: 1 + i / 100 })),
+      // Not what only mirrors something else, such as a folder on disk.
+      ...[...registry.kinds().values()].filter(k => !k.transient).map((k, i): MenuEntry => ({ menu: 'file', group: 'new', command: 'data.new', args: { kind: k.id, show: true }, label: `New ${k.title}`, order: 1 + i / 100 })),
       { ...at, command: 'data.import', order: 17 },
       ...allFormats(kind).filter(f => f.export).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
       { ...at, command: 'data.print', order: 19 },
@@ -1772,6 +1776,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ?? (current.maximized && Object.values(current.maximized.saved.areas).find(a => a.editor.key === key)?.id);
       /** Which Document each editor (by key) shows; focusing its Area makes that Document active. */
       const shownDoc = new Map<string, string | undefined>();
+      /** Editors that start again because the Documents were replaced: what they showed means nothing now. */
+      const restarted = new Set<string>();
       /** Document selectors to tell when their editor shows another Document. */
       const shownSubs = new Map<string, Set<() => void>>();
       const titleOf = (key: string) => {
@@ -1802,6 +1808,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         notify: (m, o) => notify(m, { kind: o?.kind, area: o?.area ? areaOfKey(key) || undefined : undefined }),
         data: {
           ...dataApi,
+          initial: (kind, saved) => {
+            const kinds = [kind].flat();
+            const all = store.documents().filter(x => kinds.includes(x.kind));
+            if (!restarted.delete(key)) {
+              if (saved === null || (saved && store.wasDeleted(saved))) return undefined;
+              if (all.some(x => x.id === saved)) return saved;
+            }
+            return all[0]?.id;
+          },
           show: d => {
             shownDoc.set(key, d);
             if (d && (activeKey() === key || !store.active())) store.setActive(d);
@@ -2242,6 +2257,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         remount: () => {
           if (closed) return;
           const l = capture(current);
+          for (const k of instances.keys()) restarted.add(k);
           instances.disposeAll();
           activeId = hoverId = undefined;
           setActive(undefined);

@@ -1,6 +1,6 @@
 # ADR-0005: Flowing text first, with an existing editor library
 
-Status: accepted (2026-11); library chosen 2026-12-18: **ProseMirror**. Its text is built (`plugins/flow`), as an Editor type in the framework; with images; grids in the text are not.
+Status: accepted (2026-11); library chosen 2026-12-18: **ProseMirror**. Its text is built (`plugins/text`), as an Editor type in the framework; with images; grids in the text are not.
 
 ## Context
 

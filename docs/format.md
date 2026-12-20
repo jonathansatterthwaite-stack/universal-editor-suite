@@ -14,8 +14,11 @@ description; the files themselves say `"version": 1`. The decision behind it is
   |---|---|---|
   | `.data.json` | `dataviz.data` | Data Visualizer |
   | `.scene.json` | `scene` | Demo editors |
-  | `.flow.json` | `flow` | Flow editor |
-  | `.text.json` | `text` | Demo editors |
+  | `.text.json` | `text` | Text Editor |
+  | `.richtext.json` | `richtext` | Text Editor |
+
+  A kind that was renamed still reads its old files (`was` in `plugin.json`), and gives them the new extension at the
+  next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`.
 
 - Folders inside are the user's own, up to 8 deep. Names that start with a dot and `node_modules` are skipped.
 - Every other file is left alone, and so is one with a Document's extension that cannot be read: the app says why, and
@@ -53,7 +56,7 @@ kind has to go on reading what it wrote before (an open point, §6).
 ## 3. What each kind holds
 
 - **`text`**: `{ "text": string }`.
-- **`flow`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
+- **`richtext`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
   `{ "type", "attrs"?, "content"? }`:
   - `paragraph`, `heading` (`attrs.level`, 1 to 6) and `codeblock` hold text; `rule` holds nothing.
   - `quote` holds blocks. `bullets` and `numbers` (`attrs.start`) hold `item`s, and an `item` holds a paragraph, then

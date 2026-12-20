@@ -109,7 +109,7 @@ function setup(start: Record<string, string>, confirm = true) {
   ]);
   const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => confirm, replaced: () => replaced++ });
   void new CommandRegistry();
-  return { undo, store, fs, notes, project, replaced: () => replaced };
+  return { undo, store, fs, kinds, notes, project, replaced: () => replaced };
 }
 
 describe('the Project', () => {
@@ -126,6 +126,16 @@ describe('the Project', () => {
     expect(t.replaced()).toBe(1);
     expect(t.notes.some(n => n.includes('bad.scene.json was not opened: it is not a JSON file'))).toBe(true);
     expect(t.project.docAt('art/Yard.scene.json')).toBe(t.store.documents()[0]!.id);
+  });
+
+  it('opens files from before their kind was renamed, and gives them its new extension at the next save', async () => {
+    const t = setup({ 'Guide.sketch.json': docFileText('sketch', { n: 1 }), 'Hall.scene.json': docFileText('scene', { n: 2 }), 'No.sketch.json': docFileText('other', 3) });
+    t.kinds.set('scene', { ...t.kinds.get('scene')!, was: [{ id: 'sketch', extension: '.sketch.json' }] });
+    expect(await t.project.open()).toBe(true);
+    expect(t.store.documents().map(d => [d.name, d.kind])).toEqual([['Guide', 'scene'], ['Hall', 'scene']]);
+    expect(await t.project.save()).toBe(true);
+    expect([...t.fs.disk.keys()].sort()).toEqual(['Guide.scene.json', 'Hall.scene.json', 'No.sketch.json']);
+    expect(readDocFile(t.fs.disk.get('Guide.scene.json')!, 'scene')).toEqual({ data: { n: 1 } });
   });
 
   it('asks before throwing away unsaved changes', async () => {

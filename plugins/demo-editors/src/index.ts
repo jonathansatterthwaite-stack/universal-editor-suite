@@ -3,7 +3,7 @@
  * when its Editor type's Plugin is missing. Written against @chimerikal/plugin-api only, in plain DOM, to show
  * that the editor contract needs no UI library. Each one exercises a different part of the contract:
  * Canvas (toolbar region, resize, animation), Info (activate/deactivate,
- * notifications), Crash test (the error boundary), Shapes (a Document and its Selection, shared with
+ * notifications), Crash test (the error boundary), Drawing Editor, `shapes` (a Document and its Selection, shared with
  * Properties through `ctx.data`).
  */
 import type { DocumentKind, EditorType, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
@@ -304,16 +304,12 @@ function shapeEl(s: SceneShape, pad = 0): SVGElement {
 /** The open Shapes editors, focused last first: Commands without arguments use the first. */
 const liveShapes: { doc(): string | undefined; newShape(): SceneShape | undefined }[] = [];
 
-export const shapesEditor: EditorType<{ doc?: string }> = {
+export const shapesEditor: EditorType<{ doc?: string | null }> = {
   id: 'shapes',
   create(ctx, initial) {
-    const pickDoc = () => {
-      const docs = ctx.data.documents().filter(d => d.kind === 'scene');
-      return docs.find(d => d.id === initial?.doc)?.id ?? docs[0]?.id;
-    };
-    let doc = pickDoc();
+    let doc = ctx.data.initial('scene', initial?.doc);
     let hasHeader = false;
-    const root = svg('svg', { class: 'ph-svg', preserveAspectRatio: 'xMidYMid meet', tabindex: 0, 'aria-label': 'Shapes' }) as SVGSVGElement;
+    const root = svg('svg', { class: 'ph-svg', preserveAspectRatio: 'xMidYMid meet', tabindex: 0, 'aria-label': 'Drawing' }) as SVGSVGElement;
     const count = h('span', { class: 'ph-chip' });
     const addBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: '+ Add', title: 'Add a shape' });
     const delBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Delete', title: 'Delete the selected shapes' });
@@ -462,11 +458,8 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
         liveShapes.push(self);
         const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {
-            // Its Scene was deleted (or there was none and one was made): show the next one.
-            if (!doc || !ctx.data.info(doc)) {
-              const next = pickDoc();
-              if (next !== doc) return show(next);
-            }
+            // Its Drawing was deleted: show none. The selector offers the others.
+            if (doc && !ctx.data.info(doc)) return show(undefined);
             draw();
           } else if ('doc' in e && e.doc === doc && e.type !== 'active') draw();
         });
@@ -480,7 +473,7 @@ export const shapesEditor: EditorType<{ doc?: string }> = {
       activate() {
         liveShapes.unshift(...liveShapes.splice(liveShapes.indexOf(self), 1));
       },
-      getState: () => ({ doc }),
+      getState: () => ({ doc: doc ?? null }),
       dispose: () => off(),
     };
   },
@@ -503,7 +496,7 @@ export const documentKinds = [sceneKind];
 export function activate(ctx: PluginContext) {
   // Every change is a Command with full arguments, so the Undo History can say which call made it. Without
   // arguments, add and delete work out a shape or the Selection in the Shapes editor focused last, and run again.
-  const noEditor = () => new Error('No Shapes editor is open.');
+  const noEditor = () => new Error('No Drawing Editor is open.');
   ctx.commands.register<{ doc: string; items: string[]; dx: number; dy: number }>({
     id: 'shapes.move',
     run: a =>

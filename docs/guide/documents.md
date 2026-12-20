@@ -4,20 +4,21 @@ A **Document** is one thing you work on. There are four kinds:
 
 | Kind | Editor | File name |
 |---|---|---|
-| **Flow** | Flow: text with headings, lists and pictures | `.flow.json` |
+| **Text** | Text Editor: plain text | `.text.json` |
+| **Rich Text** | Text Editor, too: text with headings, lists and pictures | `.richtext.json` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.data.json` |
-| **Scene** | Shapes: simple drawings | `.scene.json` |
-| **Text** | Flow, too: plain text | `.text.json` |
+| **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
 
 ## Make, switch and delete Documents
 
 Editors that show a Document have a **Document selector** in the header, after the editor's name:
 
-- the **document button** lists the open Documents that editor can show, so you can switch between them or duplicate one. For Flows and Texts it also imports and
-  exports.
+- the **document button** lists the open Documents that editor can show, so you can switch between them or duplicate one. For Text and Rich Text it also
+  imports and exports.
 - the **name** can be changed: click it and type
 - **+** makes a new Document
-- the **bin** deletes it. Ctrl+Z brings it back.
+- the **bin** deletes it. The Area is then empty, and offers a new Document or the others you have. Ctrl+Z brings the
+  deleted one back.
 
 **New** in the File menu makes a Document of any kind.
 
@@ -45,6 +46,7 @@ Good to know:
 - Opening another folder closes the Documents you have open. If any have unsaved changes, the app asks first.
 - Deleting a Document removes its file the next time you save. Until then, Ctrl+Z brings back both.
 - Other files in the folder are left alone.
+- Files saved before December 2026 that end in `.flow.json` still open. They become `.richtext.json` at the next save.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
   in this browser, so save to a folder anything you want to keep.
 
@@ -62,9 +64,9 @@ Use **File › Import Document…**, or drop files or a folder on the window.
 
 | File | Becomes |
 |---|---|
-| Markdown (`.md`) | a Flow |
-| HTML (`.html`) | a Flow |
-| Plain text (`.txt`) | a Flow or a Text. The app asks, or goes by the editor you drop it on. |
+| Plain text (`.txt`) | a Text, which you can [make Rich Text](writing.md#make-it-rich-text-and-back) |
+| Markdown (`.md`) | a Rich Text |
+| HTML (`.html`) | a Rich Text |
 
 Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is
 the easiest way. Importing makes a copy: the original file never changes.
@@ -80,6 +82,6 @@ First click in the Document you want. Then use the File menu:
   to save as PDF.
 - **Print…** (Ctrl+P) prints.
 
-Flows and Texts can be exported and printed. Data and Scenes cannot yet.
+Text and Rich Text can be exported and printed. Data and Drawings cannot yet. A Text exports as plain text only.
 
 The paper size and page numbers are in **Edit › Preferences…**, under **App**.

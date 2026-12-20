@@ -13,7 +13,7 @@ canvas, document tables and spreadsheets are both grids.
 
 Model every file with three content types and one mode:
 
-- **Flow**: rich text.
+- **Flow**: rich text. (Shown as **Text** since 2026-12-20: plain Text is the base, and Rich Text is built on it.)
 - **Grid**: cells holding one value each, with whole-cell styling.
 - **Page**: a fixed-size canvas with vector and pixel layers.
 - **Present**: a mode that shows pages full screen, one at a time.

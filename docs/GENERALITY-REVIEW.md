@@ -1252,3 +1252,36 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | Rich Text and Markdown vs the Data Visualizer's views | Both switch how one Document is drawn. The Data Visualizer's depend on the data and come from a list; a switch for every editor can come with the third one that needs it. |
 | A right-click menu in each editor vs one from the host | The host opens it (`ctx.menu`) and handles what nobody answers. What can be done to an Item, only its editor knows. Finding I9 (one clipboard) may move Copy, Paste and Delete into the host. |
 | Flow vs Text | See 134. |
+
+
+# Thirty-ninth review: Text as the base, and three standards (2026-12-20)
+
+The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now.
+
+## 137. Rich Text built on Text (applied)
+**Found:** the Text Editor had two kinds side by side, the special one first. A third, such as code or tables, would have stood beside them too.
+
+**Applied:** Text is the base: the default for New, and the one kind that reads `.txt`. Rich Text was another reader of the same files, with rules of its own; that reader is gone, since making a Text rich does it. The step between the two is one host call, `ctx.data.convert`, which keeps the Document, its name and its place. It is not about text: any kind can be made another.
+
+## 138. What an editor opens with (applied)
+**Found:** three editors each had the same lines to find the Document to show, and to find the next one when it was deleted.
+
+**Applied:** the second is gone, and the first is `ctx.data.initial`, which also knows what was deleted. The Document selector does the rest, so a Plugin's editor follows the standard without code of its own.
+
+## 139. Renaming what files and sessions are called by (applied)
+**Found:** a manifest's `was` worked for Editor types only.
+
+**Applied:** for Document kinds too, with their file extensions. Not for Commands, keys and Plugins: the app has no release yet, so nobody has settings with the old ones. It can be added the same way.
+
+## 140. The standards (applied)
+**Found:** asked for by the author: names, deleting and defaults are rules for every module, not for this editor.
+
+**Applied:** in [INTERACTION-REVIEW.md](INTERACTION-REVIEW.md#standards), as part of its checklist, with a table of where the app deviates and why. All editors were checked against them.
+
+## Checked and kept (thirty-ninth review)
+
+| Pair | Why they stay |
+|---|---|
+| Text vs Rich Text as one kind | A Text must keep every character. Rich Text that happens to have no formatting still has paragraphs, and is another file. |
+| Make Plain Text vs Export as Plain Text | One changes the Document, the other writes a copy. Both use the same code. |
+| Make Rich Text vs importing Markdown | Both read Markdown. The first keeps every line break, and everything that is not formatting, since the text was not written as Markdown. |

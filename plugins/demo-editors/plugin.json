@@ -3,13 +3,13 @@
   "name": "Demo Editors",
   "version": "0.1.0",
   "apiVersion": "^0.10.10",
-  "description": "Small editors that show what the framework does: Shapes, a canvas, Info and a crash test.",
+  "description": "Small editors that show what the framework does: the Drawing Editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
       {
         "id": "shapes",
-        "title": "Shapes",
+        "title": "Drawing Editor",
         "regions": [
           {
             "id": "header"
@@ -52,7 +52,7 @@
     "documentKinds": [
       {
         "id": "scene",
-        "title": "Scene",
+        "title": "Drawing",
         "extension": ".scene.json"
       }
     ],

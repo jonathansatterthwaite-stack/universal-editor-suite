@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.13';
+export const API_VERSION = '0.10.14';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -150,8 +150,11 @@ export type DataEvent =
   | { type: 'data'; doc: string; cause: 'change' | 'undo' | 'redo' | 'reload'; label: string }
   | { type: 'selection'; doc: string }
   | { type: 'active'; doc: string | undefined }
-  /** Documents were added, removed or renamed, or a kind's code loaded (so `items` and Properties may say more). */
-  | { type: 'documents' };
+  /**
+   * Documents were added, removed, renamed or made another kind, or a kind's code loaded (so `items` and Properties
+   * may say more). `cause: 'undo'`: one is gone because making it was undone, not because it was deleted. Since 0.10.14.
+   */
+  | { type: 'documents'; cause?: 'undo' };
 
 export interface DataService {
   documents(): DocumentInfo[];
@@ -168,6 +171,11 @@ export interface DataService {
    * that value replaces the data instead. The step holds only what differs.
    */
   change(doc: string, label: string, edit: (draft: any) => unknown): void;
+  /**
+   * Make a Document one of another kind, as one Undo step: the same Document, with its id and name, and `data` as that
+   * kind has it. Its file in the Project gets that kind's extension at the next save. Since 0.10.14.
+   */
+  convert(doc: string, kind: string, data: Json, label: string): void;
   /** Set one value by JSON Pointer (RFC 6901), as one Undo step. Quick however big the Document is. */
   set(doc: string, pointer: string, value: Json, label?: string): void;
   /**
@@ -180,6 +188,11 @@ export interface DataService {
   select(doc: string, items: string[], active?: string): void;
   /** The Document the user is working on: the one shown by the most recently focused Area that shows one. */
   active(): string | undefined;
+  /**
+   * The Document this editor starts with (editors only): `saved`, the one in its state, if it is still there; none if
+   * that was deleted or it showed none (`null`); else the first one of `kind`. Since 0.10.14.
+   */
+  initial(kind: string | readonly string[], saved: string | null | undefined): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
   /**
@@ -218,8 +231,10 @@ export interface DataService {
    * Draw the Document selector into `el` (editors only): the Document this editor shows (`show`), a menu of the
    * other Documents of `kind`, its name to rename it, and New, Duplicate and Delete, as Blender's data-block
    * selector. Picking another Document calls `pick`; the editor then shows it. When the Document shown is deleted,
-   * `pick` gets the next one of its kind, or undefined. While it shows none, the selector says so in `empty` (the
-   * editor's main element), with New and the kind's templates. Returns a function that takes it out. Since 0.10.1.
+   * `pick` gets undefined, never another Document: the user chooses what comes next. If Undo brings it back, `pick` gets
+   * it again. While the editor shows none, the selector says so in `empty` (the editor's main element), with New, the
+   * Documents there are and the kind's templates. Keep in the editor's state that it shows none (`doc: null`), so it
+   * opens that way too (`initial`). Returns a function that takes it out. Since 0.10.1.
    *
    * `kind` may be a list, for an editor that shows several kinds; the first is the one to offer first. Since 0.10.13.
    */
@@ -629,7 +644,11 @@ export interface PluginContributions {
    * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the
    * Project as files with this ending, and files with it are opened as its Documents.
    */
-  documentKinds?: { id: string; title: string; transient?: boolean; extension?: string }[];
+  documentKinds?: {
+    id: string; title: string; transient?: boolean; extension?: string;
+    /** Ids and extensions this kind had before: what was saved with one is read as this kind. Since 0.10.14. */
+    was?: { id: string; extension?: string }[];
+  }[];
   /**
    * Documents to start from, of its own kinds or another Plugin's: New offers them beside an empty one, under their
    * `title`, which also names the Document made. `open`: one is made when the app starts with no saved session (a
@@ -685,7 +704,7 @@ export interface PluginContext {
   commands: CommandService;
   /** In the Status bar of the window the user is working in. */
   notify: NotifyService;
-  data: Omit<DataService, 'show' | 'selector'>;
+  data: Omit<DataService, 'show' | 'selector' | 'initial'>;
   settings: SettingsService;
   menus: MenusService;
   files: FilesService;

@@ -1,5 +1,5 @@
 /**
- * Text as it is written: what the Flow editor shows for a Flow's Markdown, and for a Text Document. One field, with
+ * Text as it is written: what the Text Editor shows for a Rich Text's Markdown, and for a Text Document. One field, with
  * Find, and the signs that format Markdown.
  */
 import type { FindMatch } from '@chimerikal/plugin-api';

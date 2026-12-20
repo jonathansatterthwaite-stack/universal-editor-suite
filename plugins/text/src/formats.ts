@@ -1,5 +1,5 @@
 /**
- * A Flow Document from and to Markdown, HTML and plain text. This module is loaded the first time one is needed.
+ * A Rich Text Document from and to Markdown, HTML and plain text. This module is loaded the first time one is needed.
  *
  * Markdown is read by way of HTML, which it may hold, so there is one reader for both. It works on a document that is
  * never shown: nothing in it runs, and nothing it points to is loaded. Pictures inside the file, and those that came with it,
@@ -95,7 +95,7 @@ async function bringPictures(dom: Document, host: FormatHost) {
   if (near) host.warn('Images beside a file come along when they are dropped with it, or in the same folder.');
 }
 
-/** Tables of data become text in columns, until a Flow can hold grids. One that only lays out a page is left to fall apart. */
+/** Tables of data become text in columns, until a Rich Text can hold grids. One that only lays out a page is left to fall apart. */
 function tablesAsText(dom: Document, host?: FormatHost) {
   let kept = 0;
   for (const table of dom.querySelectorAll('table')) {
@@ -115,7 +115,7 @@ function tablesAsText(dom: Document, host?: FormatHost) {
   if (kept) host?.warn(`${many(kept, 'table is', 'tables are')} there as plain text.`);
 }
 
-/** A list item of a Flow starts with a paragraph. Give one that starts with something else an empty one, so that it stays where it is. */
+/** A list item of a Rich Text starts with a paragraph. Give one that starts with something else an empty one, so that it stays where it is. */
 function startItems(dom: Document) {
   for (const li of dom.querySelectorAll('li')) {
     let first: Node | undefined = li;
@@ -154,19 +154,20 @@ export const readMarkdown = async (file: Blob, host: FormatHost): Promise<Json> 
 
 export const readHtml = async (file: Blob, host: FormatHost): Promise<Json> => fromHtml(await host.text(file), host);
 
-/** An empty line starts a new paragraph; a single line break stays one. */
-export async function readText(file: Blob, host: FormatHost): Promise<Json> {
-  const text = (await host.text(file)).replace(/\r\n?/g, '\n').replace(/\u0000/g, '');
-  const content = text.split(/\n(?:[ \t]*\n)+/).map((p): Json => {
-    const lines = p.replace(/^\n+|\n+$/g, '').split('\n');
-    const inline = lines.flatMap((l, i): Json[] => [...(i ? [{ type: 'break' }] : []), ...(l ? [{ type: 'text', text: l }] : [])]);
-    return { type: 'paragraph', ...(inline.length ? { content: inline } : {}) };
-  });
-  // Empty lines at the start and the end of the file are no paragraphs.
-  while (content.length > 1 && !(content.at(-1) as { content?: Json }).content) content.pop();
-  while (content.length > 1 && !(content[0] as { content?: Json }).content) content.shift();
-  return { content };
-}
+/**
+ * Plain text as Rich Text, where the user asks for it: the Markdown signs people type anyway (`#`, `-`, `**`) become
+ * what they mean. Nothing typed may get lost, so every line break stays one, and what looks like HTML stays text.
+ */
+const typed = new MarkdownIt({ html: false, linkify: true, breaks: true });
+typed.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+// These would take out what was typed: pictures from an address, definitions of links, and the signs in \\* and &amp;.
+typed.disable(['image', 'reference', 'escape', 'entity']);
+export const richOf = (text: string): Json => {
+  const dom = new DOMParser().parseFromString(typed.render(text), 'text/html');
+  tablesAsText(dom);
+  startItems(dom);
+  return { content: BlockParser.fromSchema(schema).parse(dom.body).toJSON().content };
+};
 
 // ---- writing ----
 
@@ -288,7 +289,7 @@ export async function writeMarkdown(doc: { data: Json }, host: FormatHost): Prom
   return `${text}\n${w.used.length ? `\n${w.used.map((url, i) => `[image${i + 1}]: <${url}>`).join('\n')}\n` : ''}`;
 }
 
-// ---- editing a Flow as Markdown: the text of the Document itself, with its pictures by reference ----
+// ---- editing a Rich Text as Markdown: the text of the Document itself, with its pictures by reference ----
 
 export const toSource = (doc: PMNode): string => `${new Writer().serialize(doc, { tightLists: true }).trimEnd()}\n`;
 
@@ -305,7 +306,7 @@ function readSource(text: string): PMNode {
 }
 
 /**
- * The Document after its Markdown was edited. Markdown cannot say everything a Flow holds (an empty paragraph), so only
+ * The Document after its Markdown was edited. Markdown cannot say everything a Rich Text holds (an empty paragraph), so only
  * the blocks whose Markdown says something else now are read from it: the others stay as they are in `was`.
  */
 export function fromSource(text: string, was: PMNode): PMNode {
@@ -371,9 +372,21 @@ export async function writeHtml(doc: { name: string; data: Json }, host: FormatH
   return `<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>${escapeHtml(doc.name)}</title>\n<style>${PAGE}</style>\n</head>\n<body>\n${blocks.join('\n')}\n</body>\n</html>\n`;
 }
 
-/** The words, with the signs of lists and quotes, as one would type them. */
-export function plainText(node: PMNode): string {
-  const inline = (n: PMNode) => n.textBetween(0, n.content.size, '', leaf => (leaf.type.name === 'break' ? '\n' : leaf.attrs.alt ? `[${leaf.attrs.alt}]` : ''));
+/** The words, with the signs of lists and quotes, as one would type them. `addresses`: where its links go to, too. */
+export function plainText(node: PMNode, addresses = false): string {
+  const inline = (n: PMNode) => {
+    let out = '', start = 0;
+    n.children.forEach((c, i) => {
+      out += c.isText ? c.text! : c.type.name === 'break' ? '\n' : c.attrs.alt ? `[${c.attrs.alt}]` : '';
+      const link = addresses && c.marks.find(m => m.type.name === 'link'), next = n.maybeChild(i + 1);
+      if (link && !(next && link.isInSet(next.marks))) {
+        const href = String(link.attrs.href);
+        if (!href.endsWith(out.slice(start))) out += ` <${href}>`;
+      }
+      if (!link || !next || !link.isInSet(next.marks)) start = out.length;
+    });
+    return out;
+  };
   const under = (text: string, first: string, rest: string) => text.split('\n').map((l, i) => (i ? rest : first) + l).map(l => l.trimEnd()).join('\n');
   const block = (n: PMNode): string => {
     switch (n.type.name) {

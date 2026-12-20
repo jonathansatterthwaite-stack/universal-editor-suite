@@ -13,8 +13,8 @@
       { "id": "examples.skills", "kind": "dataviz.data", "title": "RPG skill tree" },
       { "id": "examples.courses", "kind": "dataviz.data", "title": "Course prerequisites" },
       { "id": "examples.orders", "kind": "dataviz.data", "title": "Order states" },
-      { "id": "examples.scene", "kind": "scene", "title": "Sample scene", "open": true },
-      { "id": "examples.flow", "kind": "flow", "title": "Field guide", "open": true },
+      { "id": "examples.scene", "kind": "scene", "title": "Sample drawing", "open": true },
+      { "id": "examples.guide", "kind": "richtext", "title": "Field guide", "open": true },
       { "id": "examples.notes", "kind": "text", "title": "Notes", "open": true }
     ]
   }

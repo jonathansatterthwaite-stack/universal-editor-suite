@@ -1,4 +1,5 @@
-/** Text Documents: plain text, every character kept as it is. The Flow editor shows them as they are written. */
+/** Text Documents: plain text, every character kept as it is. The base of the Text Editor: every
+ * other kind it shows is text with something more (Rich Text: index.ts), and can be made into this one. */
 import type { DocumentFormat, DocumentKind, Json, PropertyPanel } from '@chimerikal/plugin-api';
 
 export const TEXT = 'text';

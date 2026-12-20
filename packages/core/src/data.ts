@@ -76,8 +76,9 @@ export class DataStore {
       return f();
     } finally {
       if (!--this.holding && this.held) {
-        this.held = false;
-        this.emit({ type: 'documents' });
+        const { held } = this;
+        this.held = undefined;
+        this.emit(held);
       }
     }
   }
@@ -157,8 +158,14 @@ export class DataStore {
       for (const { info, data, state } of was) this.docs.set(info.id, { info: { ...info }, data, state, selection: { items: [] } });
       this.emit({ type: 'documents' });
     };
-    if (ids.length) this.undo?.push({ label, ...(ids.length === 1 ? { doc: ids[0]! } : {}), undo: () => this.together(() => ids.forEach(id => this.remove(id))), redo: back });
+    if (ids.length) this.undo?.push({ label, ...(ids.length === 1 ? { doc: ids[0]! } : {}), undo: () => this.together(() => ids.forEach(id => this.remove(id, true))), redo: back });
     return ids;
+  }
+
+  private deleted = new Set<string>();
+  /** Whether a Document that is not there was deleted, rather than closed with its Project. */
+  wasDeleted(doc: string) {
+    return this.deleted.has(doc) && !this.docs.has(doc);
   }
 
   /** Delete a Document as one Undo step: undoing it brings it back with its id, data and Selection. */
@@ -172,12 +179,13 @@ export class DataStore {
       this.emit({ type: 'documents' });
       if (active) this.setActive(was.info.id);
     };
+    this.deleted.add(doc);
     this.remove(doc);
     this.undo?.push({ label, doc, undo: back, redo: () => this.remove(doc) });
   }
 
-  /** Close a Document. Not an Undo step: the caller clears Undo steps that would bring it back (opening a Project does). */
-  remove(doc: string) {
+  /** Close a Document. Not an Undo step: the caller clears Undo steps that would bring it back (opening a Project does). `undone`: it is gone because making it was undone. */
+  remove(doc: string, undone = false) {
     const d = this.docs.get(doc);
     if (!d) return;
     d.state.data = d.data;
@@ -186,7 +194,25 @@ export class DataStore {
       this.activeDoc = undefined;
       this.emit({ type: 'active', doc: undefined });
     }
-    this.emit({ type: 'documents' });
+    this.emit({ type: 'documents', ...(undone ? { cause: 'undo' as const } : {}) });
+  }
+
+  /** Make a Document one of another kind, with the data that kind has, as one Undo step. It keeps its id and name. */
+  convert(doc: string, kind: string, data: Json, label: string) {
+    this.flush(doc);
+    const d = this.need(doc);
+    const from = { kind: d.info.kind, state: d.state }, to = { kind, state: {} as State };
+    const patch = diff(d.data, plain(data));
+    const go = (a: typeof from, b: typeof from, p: Patch, cause: 'change' | 'undo' | 'redo') => {
+      const now = this.need(doc);
+      // Items of one kind mean nothing in the other.
+      now.info.kind = b.kind;
+      now.selection = { items: [] };
+      this.put(doc, b.state, frozen(apply(now.state === a.state ? now.data : a.state.data!, p)), cause, label, now.state === a.state);
+      this.emit({ type: 'documents' });
+    };
+    go(from, to, patch, 'change');
+    this.undo?.push({ label, doc, undo: () => go(to, from, invert(patch), 'undo'), redo: () => go(from, to, patch, 'redo') });
   }
 
   selection(doc: string): Selection {
@@ -252,9 +278,9 @@ export class DataStore {
   }
 
   private holding = 0;
-  private held = false;
+  private held?: DataEvent & { type: 'documents' };
   private emit(e: DataEvent) {
-    if (this.holding && e.type === 'documents') return void (this.held = true);
+    if (this.holding && e.type === 'documents') return void (this.held = this.held?.cause ? this.held : e);
     for (const f of this.subs) {
       try {
         f(e);

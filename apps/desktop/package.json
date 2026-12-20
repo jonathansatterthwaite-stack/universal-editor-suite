@@ -13,7 +13,7 @@
     "@chimerikal/data-visualizer": "*",
     "@chimerikal/demo-editors": "*",
     "@chimerikal/example-documents": "*",
-    "@chimerikal/flow": "*",
+    "@chimerikal/text": "*",
     "@chimerikal/layout-core": "*",
     "@chimerikal/outliner": "*",
     "@chimerikal/plugin-api": "*",

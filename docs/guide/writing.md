@@ -1,10 +1,26 @@
 # Writing
 
-## The Flow editor
+Everything you write goes in the **Text Editor**. It has two kinds of Document:
 
-Use the Flow editor for anything with headings, lists or pictures: notes, articles, reports.
+- **Text** is plain text: notes, lists, code. It keeps every character as you type it.
+- **Rich Text** adds headings, bold, lists, links and pictures, for articles and reports.
 
-![The Flow editor with its formatting buttons](images/writing.png)
+## Text
+
+**New Text** makes one. Type away: there is nothing to set up. The header counts lines and characters, and **Wrap** folds
+long lines to fit the Area, or lets them run on.
+
+### Make it Rich Text, and back
+
+Click **Make Rich Text** in the header. If you typed signs such as `# Title` or `**bold**`, they become a heading and bold
+text; everything else stays as it is. To start with Rich Text at once, choose **New Rich Text**.
+
+To go back, choose **Make Plain Text** at the end of the style menu. The words, the signs of lists and the addresses of links
+stay; formatting and pictures go. Ctrl+Z undoes either.
+
+## Rich Text
+
+![Rich Text in the Text Editor, with its formatting buttons](images/writing.png)
 
 ### Format text
 
@@ -50,11 +66,11 @@ In a list, **Tab** moves an item in and **Shift+Tab** moves it out. Press Enter 
 
 Tables. Links are kept in the text, but clicking one does not open it.
 
-## Rich Text or Markdown
+## Formatted or Markdown
 
-![The same text as Markdown on the left and as rich text on the right](images/markdown.png)
+![The same text as Markdown on the left and formatted on the right](images/markdown.png)
 
-**Rich Text** and **Markdown** in the header, or **Ctrl+/**, switch between two ways to see the same text. Markdown shows how
+With a Rich Text, **Formatted** and **Markdown** in the header, or **Ctrl+/**, switch between two ways to see the same text. Markdown shows how
 it is written: `#` for a heading, `**` around bold text, `-` for a list item. The formatting buttons and keys work in both.
 
 To see both at once, [split the Area](window.md) and choose another one in each. Each follows the other shortly after you
@@ -64,13 +80,6 @@ stop typing.
   shows `-`, for example.
 - Pictures show as `<img …>` or `![…](…)`. Add them with the **Image** button. One from a web address comes in as a link.
 - Tables come in as plain text.
-
-## Plain text
-
-For text with no formatting, such as notes or code, choose **New Text** from the document button. It opens in the same
-editor and keeps every character as you type it. The header counts lines and characters.
-
-**Wrap**, there and in Markdown, folds long lines to fit the Area, or lets them run on.
 
 ## Find and Replace
 
@@ -82,4 +91,4 @@ editor and keeps every character as you type it. The header counts lines and cha
 - **Replace All** is one step, so one Ctrl+Z undoes all of it.
 - **Esc** closes the bar.
 
-Find works on one Document at a time, in Rich Text, Markdown and plain text.
+Find works on one Document at a time, in Text, Rich Text and Markdown.

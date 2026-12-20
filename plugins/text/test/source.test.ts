@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import file from '../../example-documents/project/Field guide.flow.json';
+import file from '../../example-documents/project/Field guide.richtext.json';
 import { fromSource, headingsIn, toSource } from '../src/formats';
 import { parse } from '../src/model';
 import { formatted, type Format } from '../src/source';
@@ -18,7 +18,7 @@ const p = (...content: (string | B)[]): B => ({ type: 'paragraph', ...(content.l
 const pic = (width: number | null): B => ({ type: 'image', attrs: { src: 'attachment:images/a "b" (1)-3f2a9c1b0d4e.png', alt: 'The <moon> & "sun"', width } });
 const doc = (...content: B[]) => parse({ content });
 
-describe('a Flow edited as Markdown', () => {
+describe('a Rich Text edited as Markdown', () => {
   it('is the same Document while nothing is changed', () => {
     const d = parse(file.data as unknown as Json);
     expect(fromSource(toSource(d), d)).toBe(d);

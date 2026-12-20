@@ -48,18 +48,18 @@ Built:
 - **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,
   delete, import and export them. The app reopens exactly as you left it, and
   you can save your own Default Workspaces or Load Factory Settings.
-- The **Flow** editor, for writing: headings, lists, quotes, code, formatting,
+- The **Text Editor**, for plain text and for writing: headings, lists, quotes, code, formatting,
   links and images, with every change in the one Undo history. Its headings and
   images are in the Outliner. Switch to **Markdown** to edit the same text as it is
   written. Plain text files open in it too. (Tables are still to come.)
 - **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Drop files or a whole folder on the app to import them, with the pictures beside them. Plugins can add formats.
-- **Print and PDF** (Ctrl+P): Flows and Texts, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
+- **Print and PDF** (Ctrl+P): Text and Rich Text, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
   Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
 - A Tauri 2 desktop window.
 
-Not built yet: tables in a Flow, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+Not built yet: tables in Rich Text, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.
 
 ## Run it
 

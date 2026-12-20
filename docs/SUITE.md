@@ -6,7 +6,7 @@ pixel images. Any of these can live in one file and appear inside one another.
 
 > Status: the application framework is built (**Chimerikal**: a window of Areas like Blender's,
 > Editors as Plugins, Commands, one Undo history, the Properties and Undo History
-> editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Flow editor's text is
+> editors, and the Data Visualizer); see [PLAN.md](PLAN.md). The Text Editor's Rich Text is
 > built, with images but without grids; the Grid and Page editors below are not built yet. Architectural decisions have records in
 > [`adr/`](adr/). Where this plan and the framework disagree, the framework and
 > [PLAN.md](PLAN.md) are right.
@@ -54,7 +54,7 @@ in any Area like every other Editor.
 
 | Block | What it is | Where it shows up |
 |---|---|---|
-| **Flow** | Rich text: headings, lists, bold/italic, links, quotes, code, inline images, inline grids. Scrolls freely; later it can thread through linked text frames on pages. | The word processor; text boxes on pages |
+| **Text** | Plain text, and **Rich Text** built on it (called Flow until 2026-12-20): headings, lists, bold/italic, links, quotes, code, inline images, inline grids. Scrolls freely; later it can thread through linked text frames on pages. | The word processor; text boxes on pages |
 | **Grid** | Cells holding a value (text or number, later a formula), with whole-cell styling. Merged cells, borders, shading. | Tables in documents and on pages; a spreadsheet is a grid in a full window |
 | **Page** | A fixed-size canvas with a stack of layers. Each layer is either **vector** (shapes, paths, text frames, placed objects) or **pixel** (a bitmap). | Slides, drawings, photo editing, printed pages, templates |
 | *Present* (mode) | Show pages one at a time, full screen. Arrow keys or clicker to step, Esc to exit. | Any document that has pages |
@@ -94,7 +94,7 @@ What falls out of this, with no extra subsystems:
 │         Notifications                                                                       │
 │  Editors are Plugins (plugins/), all on the same Plugin API (packages/plugin-api):          │
 │  ┌────────────┐ ┌────────────┐ ┌──────────────┐ ┌────────────┐ ┌────────────┐ ┌───────────┐ │
-│  │ Flow       │ │ Grid       │ │ Canvas       │ │ Present    │ │ Properties │ │ Undo      │ │
+│  │ Text       │ │ Grid       │ │ Canvas       │ │ Present    │ │ Properties │ │ Undo      │ │
 │  │ (planned)  │ │ (planned)  │ │ (planned)    │ │ (planned)  │ │ (built)    │ │ History   │ │
 │  └────────────┘ └────────────┘ └──────────────┘ └────────────┘ └────────────┘ └───────────┘ │
 │                          … and the Data Visualizer (built)                                  │
@@ -115,7 +115,7 @@ What falls out of this, with no extra subsystems:
 | App shell | **Tauri 2** (Rust host + the system webview) | Small installers and low memory, with a Rust side for native or heavy work. Each OS has its own webview, so rendering and text input need testing on each. ([ADR-0002](adr/0002-tauri-and-typescript.md)) |
 | Language | **TypeScript** for the app and Plugins; Rust only in the Tauri host | Rust/WASM for hot paths arrives only where profiling demands it (pixel processing). |
 | Shell UI | **SolidJS** | Plugins can use any UI library: an Editor gets plain DOM elements ([PLAN.md §6.2](PLAN.md)). |
-| Flow editing | **ProseMirror** (MIT), used directly; chosen by a spike | Flowing text, not paginated. ([ADR-0005](adr/0005-flowing-text-first.md)) |
+| Rich text editing | **ProseMirror** (MIT), used directly; chosen by a spike | Flowing text, not paginated. ([ADR-0005](adr/0005-flowing-text-first.md)) |
 | Document model | Documents in a `DataStore` with one Selection each; every change is a Command with arguments and one Undo step | No CRDT: one writer per file. ([ADR-0003](adr/0003-single-writer-operation-log.md)) |
 | Formulas (Phase 2) | **IronCalc** prebuilt WASM package | Excel-compatible formulas without writing Rust. |
 | Native file | A **Project folder**: one JSON file per Document, in the user's own folders | Readable, diffable, arranged in the Outliner. ([ADR-0006](adr/0006-project-folder.md), which replaces ADR-0004's SQLite file) |
@@ -189,8 +189,8 @@ them as ordering, not promises.
 
 ### Phase 1: Word processor (first release)
 
-- **Flow:** headings, paragraphs, lists, bold/italic/underline/strike, links,
-  quotes, code blocks, text styles from the theme. *Built* (`plugins/flow`, 2026-12-18), with a word count and
+- **Text:** headings, paragraphs, lists, bold/italic/underline/strike, links,
+  quotes, code blocks, text styles from the theme. *Built* (`plugins/text`, 2026-12-18), with a word count and
   the browser's own spellcheck.
 - **Images:** inline, stored as image files next to the Document. *Built* (2026-12-18): from a file, pasted or
   dropped, with a width and a description.
@@ -320,11 +320,11 @@ universal-editor-suite/
 
 1. ~~CI on three OSes and a licence check.~~ Done (2026-12-17).
 2. ~~Editor-library spike (grid embed, IME, right-to-left text, screen reader),
-   as a Flow Editor type in this framework.~~ Done (2026-12-18): ProseMirror ([ADR-0005](adr/0005-flowing-text-first.md)).
+   as an Editor type in this framework.~~ Done (2026-12-18): ProseMirror ([ADR-0005](adr/0005-flowing-text-first.md)).
 3. ~~Crash-safety test of Project saves; `docs/format.md` v0 for Document files.~~ Done (2026-12-18).
 4. ~~Undo steps that store a change instead of whole Documents ([ADR-0003](adr/0003-single-writer-operation-log.md)), before the Flow
    editor is built on them.~~ Done (2026-12-18, [PLAN.md §7.2](PLAN.md)).
-5. ~~The Flow editor's text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
+5. ~~The Text Editor's Rich Text: styles, formats, lists, links~~, and ~~images beside the Document.~~ Done (2026-12-18).
    Next for it: grids in the text (after step 6). ~~PDF. Import and export.~~ Done (2026-12-19). ~~Find/replace.~~ Done (2026-12-18).
 6. Decide the name of the Grid block, since **Grid** is already a Data Visualizer
    term ([GLOSSARY.md](../GLOSSARY.md)).

@@ -3,7 +3,7 @@
 Chimerikal is one app for many kinds of document: text with pictures, data structures, simple drawings and plain text.
 Its window works like Blender's. It is divided into tiles called **Areas**, and each Area can show any editor.
 
-![The Writing Workspace: the Flow editor on the left, with the Outliner and Properties on the right](images/writing.png)
+![The Writing Workspace: the Text Editor on the left, with the Outliner and Properties on the right](images/writing.png)
 
 ## Open the app
 
@@ -24,7 +24,7 @@ The browser and the desktop app work the same way, with a few differences:
 ## Your first five minutes
 
 1. **Pick a Workspace.** Click **Writing** in the tabs at the top. A Workspace is a saved arrangement of the window.
-2. **Make a Document.** Click **New Flow** in the large Area. (If a Document is already open there, click **+** beside its name.)
+2. **Make a Document.** Click **New Rich Text** in the large Area. (If a Document is already open there, click **+** beside its name.)
 3. **Write.** Type `# ` (a hash and a space), then a title, then press Enter and type some text.
 4. **Look around.** Your heading appears in the **Outliner** on the right. Click it there, and **Properties** shows its details.
 5. **Change the window.** Drag the line between two Areas to resize them. Press **Ctrl+Z** to undo, which works for the layout too.
@@ -36,9 +36,9 @@ If you get lost, press **F3** and type what you want to do. Command Search finds
 
 1. [The window](window.md): Areas, Workspaces and extra windows
 2. [Documents and saving](documents.md): making, saving, undoing, importing, exporting and printing
-3. [Writing](writing.md): the Flow editor, Markdown, plain text, and Find and Replace
+3. [Writing](writing.md): the Text Editor, plain and rich text, Markdown, and Find and Replace
 4. [The Data Visualizer](data-visualizer.md): see and edit data structures, graphs and algorithms
-5. [The other editors](editors.md): the Outliner, Properties, Undo History and Shapes
+5. [The other editors](editors.md): the Outliner, Properties, Undo History and the Drawing Editor
 6. [Making it yours](customizing.md): Preferences, themes, shortcuts and Plugins
 7. [Keyboard shortcuts](shortcuts.md)
 

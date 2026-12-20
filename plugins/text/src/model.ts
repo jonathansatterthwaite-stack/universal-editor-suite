@@ -1,5 +1,5 @@
 /**
- * What a Flow Document holds and how it can change, without an editor: `{ content: [block, …] }`, where the blocks are
+ * What a Rich Text Document holds and how it can change, without an editor: `{ content: [block, …] }`, where the blocks are
  * ProseMirror's JSON for this schema (docs/format.md §3). The names here are the ones in the files.
  */
 import type { Json, OutlineItem, PropertyPanel } from '@chimerikal/plugin-api';
@@ -83,7 +83,7 @@ export type WrapName = keyof typeof WRAPS;
 export const WRAPS = { bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote' };
 
 export type Blocks = Json[];
-export const emptyFlow = (): Json => ({ content: [{ type: 'paragraph' }] });
+export const emptyRich = (): Json => ({ content: [{ type: 'paragraph' }] });
 
 /** A Document's data as a ProseMirror document. Throws, saying what is wrong, when it does not fit the schema. */
 export function parse(data: Json | undefined): PMNode {

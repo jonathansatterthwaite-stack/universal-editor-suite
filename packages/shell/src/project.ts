@@ -25,7 +25,8 @@ export function docFileText(kind: string, data: Json): string {
 }
 
 /** A Document's data from its file, or why it cannot be read. `kind` is what the file's name says it is. */
-export function readDocFile(text: string, kind: string): { data: Json } | { error: string } {
+/** `was`: other names a file may have for the kind, from before it was renamed. */
+export function readDocFile(text: string, kind: string, was: readonly string[] = []): { data: Json } | { error: string } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -35,7 +36,7 @@ export function readDocFile(text: string, kind: string): { data: Json } | { erro
   const o = raw as Record<string, unknown> | null;
   if (!o || typeof o !== 'object' || Array.isArray(o) || o.format !== DOC_FORMAT || !('data' in o)) return { error: 'it is not a Document file' };
   if (typeof o.version !== 'number' || o.version > DOC_VERSION) return { error: 'it is from a newer version of the app' };
-  if (o.kind !== kind) return { error: `its name says it is a ${kind}, but it holds a ${String(o.kind)}` };
+  if (o.kind !== kind && !was.includes(String(o.kind))) return { error: `its name says it is a ${kind}, but it holds a ${String(o.kind)}` };
   return { data: o.data as Json };
 }
 
@@ -195,7 +196,8 @@ export function createProject(d: ProjectDeps): HostProject {
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   async function walk(folder: string) {
-    const kinds = [...d.kinds().values()].filter((k): k is KindInfo & { extension: string } => !!k.extension && !k.transient);
+    // A kind that was renamed still reads its old files. They get the new extension at the next save.
+    const kinds = [...d.kinds().values()].filter(k => !k.transient).flatMap(k => [k, ...(k.was ?? [])].flatMap(x => (x.extension ? [{ id: k.id, extension: x.extension }] : [])));
     const found: { path: string; kind: string; docName: string }[] = [];
     let seen = 0;
     const go = async (dir: string, depth: number): Promise<void> => {
@@ -236,7 +238,7 @@ export function createProject(d: ProjectDeps): HostProject {
       const { id } = f;
       const read = async (file: { path: string; kind: string; docName: string }) => {
         try {
-          const r = readDocFile(await d.files.read(id, file.path), file.kind);
+          const r = readDocFile(await d.files.read(id, file.path), file.kind, d.kinds().get(file.kind)?.was?.map(w => w.id));
           return 'error' in r ? `${file.path} was not opened: ${r.error}.` : { path: file.path, kind: file.kind, name: file.docName, data: r.data };
         } catch (e) {
           return `${file.path} could not be read: ${message(e)}`;

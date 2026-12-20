@@ -11,7 +11,7 @@ import skills from '../project/RPG skill tree.data.json';
 import courses from '../project/Course prerequisites.data.json';
 import orders from '../project/Order states.data.json';
 import scene from '../project/Sample scene.scene.json';
-import guide from '../project/Field guide.flow.json';
+import guide from '../project/Field guide.richtext.json';
 import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
 import notes from '../project/Notes.text.json';
 
@@ -26,6 +26,6 @@ export const templates: DocumentTemplate[] = [
   from('examples.courses', courses),
   from('examples.orders', orders),
   from('examples.scene', scene),
-  from('examples.flow', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
+  from('examples.guide', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
   from('examples.notes', notes),
 ];

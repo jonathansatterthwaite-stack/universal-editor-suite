@@ -3,9 +3,9 @@ import fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FormatHost, Json } from '@chimerikal/plugin-api';
-import file from '../../example-documents/project/Field guide.flow.json';
+import file from '../../example-documents/project/Field guide.richtext.json';
 import { decodeText } from '../../../packages/shell/src/filedialogs';
-import { fromHtml, pictureIn, readHtml, readMarkdown, readText, writeHtml, writeMarkdown, writeText } from '../src/formats';
+import { fromHtml, pictureIn, plainText, readHtml, readMarkdown, richOf, writeHtml, writeMarkdown, writeText } from '../src/formats';
 import { parse, safeHref } from '../src/model';
 
 beforeAll(() => {
@@ -60,7 +60,7 @@ describe('Markdown', () => {
     expect(await md('')).toEqual([p()]);
   });
 
-  it('keeps what a Flow has no block for as text: tables, and the settings at the start', async () => {
+  it('keeps what a Rich Text has no block for as text: tables, and the settings at the start', async () => {
     const o = host();
     expect(await md('---\ntitle: Moons\ntags:\n  - space\n---\n\n| Name | km |\n|---|---|\n| Deimos | 12 |\n', o)).toEqual([pre('title: Moons\ntags:\n  - space'), pre('| Name   | km  |\n| ------ | --- |\n| Deimos | 12  |')]);
     expect(o.warnings).toEqual(['1 table is there as plain text.']);
@@ -172,7 +172,7 @@ describe('HTML', () => {
       fc.string(), fc.string({ unit: 'binary' }),
     );
     await fc.assert(fc.asyncProperty(fc.array(bit, { maxLength: 14 }), async bits => {
-      for (const read of [readMarkdown, readHtml, readText]) {
+      for (const read of [readMarkdown, readHtml, async (f: Blob) => richOf(await f.text())]) {
         const o = host();
         const data = await read(new Blob([bits.join('')]), o.h);
         const doc = parse(data);
@@ -189,9 +189,19 @@ describe('HTML', () => {
 });
 
 describe('plain text', () => {
-  it('takes an empty line for a new paragraph, and keeps the lines', async () => {
-    expect(await readText(new Blob(['\r\n\r\nOne\r\ntwo\r\n  \r\n\r\nThree\r\n']), host().h)).toEqual({ content: [p('One', br, 'two'), p('Three')] });
-    expect(await readText(new Blob(['']), host().h)).toEqual({ content: [p()] });
+  it('becomes Rich Text: Markdown signs mean what they say, and lines stay lines', () => {
+    expect(richOf('\n\nOne\ntwo\n  \n\nThree\n')).toEqual({ content: [p('One', br, 'two'), p('Three')] });
+    expect(richOf('')).toEqual({ content: [p()] });
+    expect(richOf('# T\n\na **b**\n- x\n- y')).toEqual({ content: [h(1, 'T'), p('a ', t('b', 'bold')), bullets(item(p('x')), item(p('y')))] });
+  });
+
+  it('loses no word when it becomes Rich Text and plain again', () => {
+    for (const s of ['<b>a</b> <script>x</script>', '[x]: http://a.b "c"', '![alt](http://a.b/c.png)', 'C:\\*dir &amp; a\\_b', '[a](javascript:b)', '| a | b |\n|---|---|\n| 1 | 2 |']) {
+      const back = plainText(parse(richOf(s)), true);
+      for (const w of s.match(/\w+/g)!) expect(back, s).toContain(w);
+    }
+    expect(plainText(parse(richOf('see **[the [b] site](http://a.b/c)** or http://d.e')), true)).toBe('see the [b] site <http://a.b/c> or http://d.e');
+    expect(plainText(parse(richOf('<b>a</b>\n[x]: y\nC:\\*d &amp;')))).toBe('<b>a</b>\n[x]: y\nC:\\*d &amp;');
   });
 
   it('writes the words, with the signs of lists and quotes', async () => {
