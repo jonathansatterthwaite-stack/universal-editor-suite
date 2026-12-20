@@ -6,7 +6,7 @@ A **Document** is one thing you work on. There are four kinds:
 |---|---|---|
 | **Text** | Text Editor: plain text | `.txt`, or any other text file |
 | **Rich Text** | Text Editor, too: text with headings, lists and pictures | `.richtext.json` |
-| **Data** | Data Visualizer: lists, dictionaries, graphs | `.data.json` |
+| **Data** | Data Visualizer: lists, dictionaries, graphs | `.py`, `.json` or `.js` |
 | **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
 
 ## Make, switch and delete Documents
@@ -52,19 +52,20 @@ Good to know:
   one, because it is then gone for good: it does not go to the recycle bin.
 - **Save As** copies your Documents and their pictures to the other folder, not the other files. The folder you leave stays as it was
   at the last save.
-- Files saved before December 2026 that end in `.flow.json` or `.text.json` still open. They become `.richtext.json` and
-  `.txt` at the next save.
+- Files saved before December 2026 that end in `.flow.json`, `.text.json` or `.data.json` still open. They become
+  `.richtext.json`, `.txt` and `.py` at the next save.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
   in this browser, so save to a folder anything you want to keep.
 
 ### Text files in the folder
 
 Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt`, `.md` or `.csv` file or source code,
-to open it in the Text Editor. Save writes back exactly what you see, and changes nothing else in the file.
+to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it opens in the
+[Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and the Text Editor can show it too. Save writes back exactly what you see, and changes nothing else in the file.
 
-- Files like these open when you ask, not with the folder. That includes a Text you saved here before.
+- Files like these open when you ask, not with the folder. That includes a Text or Data you saved here before.
 - Such a Document goes by its whole file name. Give it a name with another ending and the file gets that too. A new Text
-  is saved as `.txt`, unless its name already has an ending, such as `to do.md`.
+  is saved as `.txt` and new Data as `.py`, unless the name already has an ending, such as `to do.md`.
 - If another program changes a file you have open, the app reads it again when you come back to its window. If you changed
   it here as well, Save asks before it writes over the other version.
 - A file has to be text in UTF-8, as nearly all are, and no bigger than 2 MB. The app says so if it is not. A `.txt`, `.md` or

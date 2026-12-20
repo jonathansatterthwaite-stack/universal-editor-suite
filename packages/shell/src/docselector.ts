@@ -20,6 +20,8 @@ export interface SelectorDeps {
   current(): string | undefined;
   /** Hear when the editor shows another Document. */
   onShown(f: () => void): () => void;
+  /** The kinds whose file is its text. */
+  plain(): string[];
   run(command: string, args: unknown): unknown;
   popup(anchor: HTMLElement, items: MenuItem[]): void;
 }
@@ -27,7 +29,7 @@ export interface SelectorDeps {
 const ICON =
   '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/></svg>';
 
-export function mountSelector(el: HTMLElement, o: { kind: string | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
+export function mountSelector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
   const doc = el.ownerDocument;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, title = '') => {
     const e = doc.createElement(tag);
@@ -60,6 +62,9 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
 
   const of = (k: string) => d.store.documents().filter(x => x.kind === k);
   const ofKind = () => kinds.flatMap(of);
+  /** Its own kinds, and those it can show the text of. */
+  const shows = () => [...kinds, ...(o.plain ? d.plain().filter(k => !kinds.includes(k)) : [])];
+  const every = () => shows().flatMap(of);
   // `data.new` answers later when the kind's code has to load first.
   const picked = (id: unknown) => void Promise.resolve(id).then(x => typeof x === 'string' && o.pick(x));
   const create = (k = kind()) => picked(d.run('data.new', { kind: k }));
@@ -88,7 +93,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
       r.append(Object.assign(doc.createElement('span'), { textContent: says }), ...buttons);
       blank.append(r);
     };
-    const there = ofKind();
+    const there = every();
     // With many, the menu in the header is the place to look.
     row('Or go to', there.slice(0, 8).map(x => button(x.name, `Show “${x.name}” here`, () => o.pick(x.id))));
     if (there.length > 8) blank.lastElementChild!.append(button('More…', 'Every Document this editor can show', () => browse.click()));
@@ -101,7 +106,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   /** Documents that were deleted while it showed them. */
   let lost: string[] = [];
   let none = !ofKind().length;
-  const there = (id: string | undefined) => !!id && kinds.includes(d.store.info(id)?.kind ?? '');
+  const there = (id: string | undefined) => !!id && shows().includes(d.store.info(id)?.kind ?? '');
   /** Documents came, went or changed: whether what is shown still holds. */
   function changed(cause?: 'undo') {
     const had = !none;
@@ -139,7 +144,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
     } else blank.remove();
     for (const e of [name, add, del]) e.hidden = !info;
     newBtn.hidden = !!info;
-    browse.disabled = !ofKind().length;
+    browse.disabled = !every().length;
     if (info && doc.activeElement !== name) name.value = info.name;
   }
 
@@ -147,7 +152,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
     const cur = d.current();
     const templates = templatesOf();
     d.popup(browse, [
-      ...kinds.flatMap((k): MenuItem[] => (of(k).length ? [{ header: `${d.title(k)} Documents` }, ...of(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
+      ...shows().flatMap((k): MenuItem[] => (of(k).length ? [{ header: `${d.title(k)} Documents` }, ...of(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
       'sep',
       ...kinds.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },

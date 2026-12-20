@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.16';
+export const API_VERSION = '0.10.17';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -176,9 +176,10 @@ export interface DataService {
   change(doc: string, label: string, edit: (draft: any) => unknown): void;
   /**
    * Make a Document one of another kind, as one Undo step: the same Document, with its id and name, and `data` as that
-   * kind has it. Its file in the Project gets that kind's extension at the next save. Since 0.10.14.
+   * kind has it. Its file in the Project gets that kind's extension at the next save. Since 0.10.14. `name`: another name
+   * for it, as for a plain file that gets another ending. Since 0.10.17.
    */
-  convert(doc: string, kind: string, data: Json, label: string): void;
+  convert(doc: string, kind: string, data: Json, label: string, name?: string): void;
   /** Set one value by JSON Pointer (RFC 6901), as one Undo step. Quick however big the Document is. */
   set(doc: string, pointer: string, value: Json, label?: string): void;
   /**
@@ -193,9 +194,9 @@ export interface DataService {
   active(): string | undefined;
   /**
    * The Document this editor starts with (editors only): `saved`, the one in its state, if it is still there; none if
-   * that was deleted or it showed none (`null`); else the first one of `kind`. Since 0.10.14.
+   * that was deleted or it showed none (`null`); else the first one of `kind`. Since 0.10.14. `plain` as in `selector`.
    */
-  initial(kind: string | readonly string[], saved: string | null | undefined): string | undefined;
+  initial(kind: string | readonly string[], saved: string | null | undefined, o?: { plain?: boolean }): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
   /**
@@ -221,6 +222,8 @@ export interface DataService {
    */
   kinds(): {
     id: string; title: string; extension?: string; transient?: boolean;
+    /** Its file is its text (the manifest's `plain`). Since 0.10.17. */
+    plain?: boolean;
     templates: { id: string; title: string }[];
     formats: { id: string; title: string; import?: boolean; export?: boolean }[];
   }[];
@@ -230,6 +233,8 @@ export interface DataService {
    * Since 0.10.1.
    */
   items(doc: string): OutlineItem[];
+  /** Where an Item stands in the text of a plain Document, if its kind says so (`place`). Since 0.10.17. */
+  place(doc: string, item: string): { from: number; to: number } | undefined;
   /**
    * Draw the Document selector into `el` (editors only): the Document this editor shows (`show`), a menu of the
    * other Documents of `kind`, its name to rename it, and New, Duplicate and Delete, as Blender's data-block
@@ -240,8 +245,9 @@ export interface DataService {
    * opens that way too (`initial`). Returns a function that takes it out. Since 0.10.1.
    *
    * `kind` may be a list, for an editor that shows several kinds; the first is the one to offer first. Since 0.10.13.
+   * `plain`: it also shows every other Document whose file is its text, as `data.text`. Since 0.10.17.
    */
-  selector(el: HTMLElement, o: { kind: string | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
+  selector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
 }
 
 /** What a template's Document holds. `data` is called for each Document made from it. */
@@ -333,6 +339,15 @@ export interface DocumentKind {
   create?(): Json;
   /** Its Items as a tree, for the Outliner. Since 0.10.1. */
   items?(data: Json): OutlineItem[];
+  /**
+   * For data that says one thing in two ways, such as a file's text and the values read from it. The host calls it with
+   * the data after every change, before anyone sees it, and takes what it returns: part of the same Undo step. Return
+   * `data` itself if nothing has to follow. `was`: the data before the change, if there was any. `name`: the Document's,
+   * for a kind whose file's ending says something. Throw to refuse the change; the message is shown. Since 0.10.17.
+   */
+  settle?(data: Json, o: { was?: Json; name: string }): Json;
+  /** For a plain kind: where an Item stands in the text, so the Text Editor can go there. Since 0.10.17. */
+  place?(data: Json, item: string): { from: number; to: number } | undefined;
 }
 
 /**
@@ -674,13 +689,17 @@ export interface PluginContributions {
   /**
    * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
    * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the
-   * Project as files with this ending, and files with it are opened as its Documents. `plain`: its data is
-   * `{ text: string }`, and its file is that text and nothing else. `extension` is then the ending a new one gets; any
-   * text file in the folder can be opened as one, keeps its own ending, and goes by its whole name (`data.csv`). The
-   * text has every character of the file, line endings included. Since 0.10.16.
+   * Project as files with this ending, and files with it are opened as its Documents. `plain`: its data has a `text`,
+   * and its file is that text and nothing else, every character of it, line endings included. `extension` is then the
+   * ending a new one gets. Such files are opened when the user asks, keep their own ending, and go by their whole name
+   * (`data.csv`). Since 0.10.16. `opens`: the other endings that open as this kind; `*` is any text file that no kind
+   * names. Since 0.10.17.
+   *
+   * What the text of a plain Document has no place for goes in its data as `beside`, an object. It is saved in a file
+   * of its own beside the other one (`Skills.py.view.json`), which comes along wherever that goes. Since 0.10.17.
    */
   documentKinds?: {
-    id: string; title: string; transient?: boolean; extension?: string; plain?: boolean;
+    id: string; title: string; transient?: boolean; extension?: string; plain?: boolean; opens?: string[];
     /** Ids and extensions this kind had before: what was saved with one is read as this kind. Since 0.10.14. */
     was?: { id: string; extension?: string }[];
   }[];

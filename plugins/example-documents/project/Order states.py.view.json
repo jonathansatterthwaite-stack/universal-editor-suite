@@ -1,0 +1,86 @@
+{
+  "format": "chimerikal.view",
+  "version": 1,
+  "data": {
+    "schemas": {
+      "states|transitions": {
+        "bind": {
+          "nodes": "states",
+          "key": "id",
+          "connections": "transitions",
+          "from": "source",
+          "to": "target"
+        },
+        "node": {
+          "noun": "state",
+          "label": "name",
+          "tier": null,
+          "tierLabel": "Step",
+          "group": "phase",
+          "colors": {
+            "purchase": "#6aa5ff",
+            "fulfilment": "#5ccf8a",
+            "after-sale": "#f0b43c",
+            "end": "#8d949e"
+          }
+        },
+        "relations": {
+          "forward": "advances to",
+          "backward": "returns to",
+          "lateral": "switches to"
+        },
+        "progress": null,
+        "qualities": [
+          {
+            "perWay": true,
+            "key": "event",
+            "label": "Event",
+            "type": "text"
+          },
+          {
+            "perWay": true,
+            "key": "guard",
+            "label": "Guard",
+            "type": "text",
+            "prefix": "if "
+          },
+          {
+            "key": "actor",
+            "label": "Triggered by",
+            "type": "choice",
+            "options": [
+              "customer",
+              "system",
+              "staff"
+            ],
+            "default": "customer",
+            "encode": "badge"
+          },
+          {
+            "key": "automatic",
+            "label": "Automatic",
+            "type": "bool",
+            "default": false,
+            "encode": "dash"
+          },
+          {
+            "key": "timeout",
+            "label": "Timeout",
+            "type": "text",
+            "default": "",
+            "encode": "badge",
+            "badge": "⏱ {v}"
+          },
+          {
+            "key": "audited",
+            "label": "Audited",
+            "type": "bool",
+            "default": false,
+            "encode": "badge",
+            "badge": "audit"
+          }
+        ]
+      }
+    }
+  }
+}

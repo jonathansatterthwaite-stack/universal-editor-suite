@@ -17,7 +17,7 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, eachOf, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
+import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
 import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
@@ -284,6 +284,8 @@ interface Win {
   show(doc: string, area?: string): boolean;
   /** Whether an editor on screen shows the Document now. */
   displays(doc: string): boolean;
+  /** Its Area gets another editor: that one goes on with the Document this one shows, if it can. */
+  handOver(area: string): void;
   /** Something dragged from outside the app is over the window, or dropped on it. */
   fileDrag(e: DragEvent): void;
   /** The kind of Document the editor in an Area can be given. */
@@ -339,7 +341,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
 
   const baseMin = opts.minAreaPx ?? { w: 48, h: 30 };
   const undo = new UndoStack(undefined, () => commands.running);
-  const store = new DataStore(undo);
+  /** A kind's code, once there is a registry to ask. */
+  let kindNow: (id: string) => KindInfo | undefined = () => undefined;
+  const store = new DataStore(undo, (kind, data, o) => kindNow(kind)?.settle?.(data, o) ?? data);
   const files = opts.files ?? createFiles(() => activeWin?.view ?? window);
   const fileDialogs = opts.fileDialogs ?? browserFileDialogs;
   /** Only a plain yes is a yes: no window to ask in, or a question that fails, is a no. */
@@ -414,10 +418,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     get: d => store.get(d),
     add: (d, v) => store.add(d, v),
     change: (d, label, edit) => store.change(d, label, edit),
-    convert: (d, kind, data, label) => {
-      const name = store.info(d)?.name ?? '', file = project.pathOf(d);
+    convert: (d, kind, data, label, name) => {
+      const file = project.pathOf(d);
       // Only a plain file goes by its whole name.
-      store.convert(d, kind, data, label, registry.kind(kind)?.plain ? name : bareName(d));
+      store.convert(d, kind, data, label, name ?? (registry.kind(kind)?.plain ? (store.info(d)?.name ?? '') : bareName(d)));
       if (file) activeWin.notify(`At the next Save, <b>${project.fileName(d)}</b> takes the place of <b>${file}</b>. Undo changes it back.`);
     },
     set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
@@ -435,9 +439,19 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         title: k.title,
         ...(k.extension ? { extension: k.extension } : {}),
         ...(k.transient ? { transient: true } : {}),
+        ...(k.plain ? { plain: true } : {}),
         templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
         formats: formatsOf(k.id),
       })),
+    place(d, item) {
+      const info = store.info(d), k = info && registry.kind(info.kind);
+      try {
+        return k?.place?.(store.get(d) ?? null, item);
+      } catch (e) {
+        console.error(`The ${k!.title} Document kind could not say where an Item is`, e);
+        return undefined;
+      }
+    },
     items: d => {
       const info = store.info(d);
       if (!info) return [];
@@ -471,10 +485,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     confirm: ask,
     attachments: { save: (doc, data, to) => attachments.save(doc, data, to), hold: (data, from) => attachments.hold(data, from), clear: () => attachments.clear() },
     keepSession: () => save(),
+    prepare: kind => registry.activateFor('kind', kind),
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
   });
-  if (session?.project) project.restore(session.project);
   const attachments = createAttachments({
     files,
     store: browserAttachments(),
@@ -962,6 +976,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => {
       const w = winOf(a);
       if (!w) return false;
+      if (a.area && named(a)) w.handOver(a.area);
       return a.area && named(a) ? w.commit('Change Editor', l => switchEditor(l, a.area!, a.type)) : run('screen.area.editor', withWin(w, { area: w.targetArea(a.area), type: a.type }));
     },
   });
@@ -1177,6 +1192,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (registry.status(id) === 'active' && registry.manifest(id)?.contributes?.documentKinds?.length) store.kindsChanged();
     },
   });
+  kindNow = id => registry.kind(id);
   /** The folders on disk, for a Plugin that asked for the `files` permission; one that did not is refused. */
   const filesFor = (plugin: string | undefined): FilesService => {
     if (!plugin || registry.permissions(plugin).includes('files')) return files;
@@ -1215,6 +1231,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     watch: opts.watchPlugins ?? 1000,
   });
   problems.push(...(await pluginManager.start()));
+  // Now that it is known which kinds there are: how a Document is saved depends on that.
+  if (session?.project) project.restore(session.project);
   // A fresh start (no saved session): open the templates that ask to be, as Blender's startup file opens a scene.
   // Not Undo steps, like any Document the user did not make.
   if (!session) {
@@ -1808,6 +1826,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const shownDoc = new Map<string, string | undefined>();
       /** Editors that start again because the Documents were replaced: what they showed means nothing now. */
       const restarted = new Set<string>();
+      /** For an Area that gets another editor: the Document it showed. */
+      const handed = new Map<string, string | undefined>();
       /** Document selectors to tell when their editor shows another Document. */
       const shownSubs = new Map<string, Set<() => void>>();
       const titleOf = (key: string) => {
@@ -1827,8 +1847,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })));
       /** The editors with a Document selector, by key: how the host shows one of them a Document. */
-      const pickers = new Map<string, { kind: string | readonly string[]; pick(doc: string | undefined): void }>();
-      const picks = (key: string, kind: string | undefined) => kind !== undefined && [pickers.get(key)?.kind ?? []].flat().includes(kind);
+      const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void }>();
+      /** Whether an editor is made for this kind of Document, and whether it can show one at all. */
+      const madeFor = (key: string, kind: string | undefined) => kind !== undefined && [pickers.get(key)?.kind ?? []].flat().includes(kind);
+      const picks = (key: string, kind: string | undefined) => madeFor(key, kind) || (kind !== undefined && !!pickers.get(key)?.plain && !!registry.kind(kind)?.plain);
       const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
@@ -1839,12 +1861,16 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         notify: (m, o) => notify(m, { kind: o?.kind, area: o?.area ? areaOfKey(key) || undefined : undefined }),
         data: {
           ...dataApi,
-          initial: (kind, saved) => {
+          initial: (kind, saved, o) => {
             const kinds = [kind].flat();
             const all = store.documents().filter(x => kinds.includes(x.kind));
+            const shows = (id: string) => (k => kinds.includes(k) || (!!o?.plain && !!registry.kind(k)?.plain))(store.info(id)?.kind ?? '');
+            const area = areaOfKey(key) || '', before = handed.get(area);
+            handed.delete(area);
             if (!restarted.delete(key)) {
+              if (before && shows(before)) return before;
               if (saved === null || (saved && store.wasDeleted(saved))) return undefined;
-              if (all.some(x => x.id === saved)) return saved;
+              if (saved && shows(saved)) return saved;
             }
             return all[0]?.id;
           },
@@ -1868,6 +1894,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               templates: k => registry.templates().filter(t => t.kind === k).map(t => ({ id: t.id, title: t.title })),
               formats: formatsOf,
               current: () => shownDoc.get(key),
+              plain: () => [...registry.kinds().values()].filter(k => k.plain).map(k => k.id),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               run: (id, a) => commands.run(id, a).result,
               popup: (anchor, items) => popup(anchor, items),
@@ -2343,11 +2370,17 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         },
         show(doc, area) {
           const kind = store.info(doc)?.kind;
-          const at = Object.values(current.areas).filter(a => picks(a.editor.key, kind));
+          const can = Object.values(current.areas).filter(a => picks(a.editor.key, kind));
+          // One made for it before one that shows its text, unless text is all there is to see.
+          const data = store.get(doc) as { text?: unknown } | null | undefined;
+          const onlyText = !!registry.kind(kind ?? '')?.items && typeof data?.text === 'string' && data.text.trim() !== '' && !dataApi.items(doc).length;
+          const first = can.filter(a => madeFor(a.editor.key, kind) !== onlyText);
+          const at = can.some(a => a.id === area) || !first.length ? can : first;
           const a = [area, ...lastUsed].map(id => at.find(x => x.id === id)).find(x => x) ?? at[0];
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
         },
+        handOver: area => void handed.set(area, shownDoc.get(current.areas[area]?.editor.key ?? '')),
         displays: doc => Object.values(current.areas).some(a => pickers.has(a.editor.key) && shownDoc.get(a.editor.key) === doc),
         pickSplit,
         notify,

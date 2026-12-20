@@ -58,7 +58,9 @@ Built:
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Drop files or a whole folder on the app to import them, with the pictures beside them. Plugins can add formats.
 - **Print and PDF** (Ctrl+P): Text and Rich Text, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
-  Table, Graph, Matrix, Tree or Code, with Step-through algorithms.
+  Table, Graph, Matrix or Tree, with Step-through algorithms. The data is an ordinary
+  Python, JSON or JavaScript file, read but never run. A change rewrites only the value it
+  changed, and the Text Editor can show the same file beside it.
 - A Tauri 2 desktop window.
 
 Not built yet: tables in Rich Text, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.

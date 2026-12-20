@@ -11,6 +11,7 @@ import { Motion } from './motion.js';
 import { Steps } from './steps.js';
 import { GraphView } from './graph.js';
 import { track } from './drag.js';
+import { isCode, readValue } from './code';
 
 
   let UID = 0, INST = 0;
@@ -22,59 +23,48 @@ import { track } from './drag.js';
   // Easing, effects, reduced motion and Notify come from the shared motion kit (shared/motion.js).
   const { EASE, EASE_OUT } = Motion;
   const isColl = v => !!v && typeof v === 'object' && Array.isArray(v.items);
-  const keyOf = v => isColl(v) ? 'c:' + v.id : typeof v + ':' + v;
+  const keyOf = v => isCode(v) ? 'x:' + v.$code : isColl(v) ? 'c:' + v.id : typeof v + ':' + v;
 
   // ---------- Notation ----------
+  const quoted = (s, q) => q + s.replace(/\\/g, '\\\\').split(q).join(`\\${q}`).replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + q;
   const LANG = {
     py: {
       label: 'Python', nul: 'None',
       type: { list: 'list', tuple: 'tuple', set: 'set', dict: 'dict', linked: 'LinkedList', record: 'dataclass' },
       open: { list: '[', tuple: '(', set: '{' }, close: { list: ']', tuple: ')', set: '}' },
-      str: s => `'${s}'`, elType: v => typeof v === 'string' ? 'str' : typeof v === 'boolean' ? 'bool' : Number.isInteger(v) ? 'int' : 'float',
+      str: s => quoted(s, s.includes("'") && !s.includes('"') ? '"' : "'"), elType: v => isCode(v) ? 'code' : v === null ? 'None' : typeof v === 'string' ? 'str' : typeof v === 'boolean' ? 'bool' : Number.isInteger(v) ? 'int' : 'float',
     },
     js: {
       label: 'JavaScript', nul: 'null',
-      type: { list: 'Array', tuple: 'readonly tuple', set: 'Set', dict: 'Map', linked: 'LinkedList', record: 'object' },
+      type: { list: 'Array', tuple: 'frozen Array', set: 'Set', dict: 'Map', linked: 'LinkedList', record: 'object' },
       open: { list: '[', tuple: '[', set: '{' }, close: { list: ']', tuple: ']', set: '}' },
-      str: s => `"${s}"`, elType: v => typeof v === 'string' ? 'string' : typeof v === 'boolean' ? 'boolean' : 'number',
+      str: s => quoted(s, '"'), elType: v => isCode(v) ? 'code' : v === null ? 'null' : typeof v === 'string' ? 'string' : typeof v === 'boolean' ? 'boolean' : 'number',
     },
   };
+  // JSON in its own words. It has lists and dicts only, and no code of its own: a Code echo is Python.
+  LANG.json = { ...LANG.js, label: 'JSON', type: { ...LANG.py.type, list: 'array', dict: 'object' }, elType: v => isColl(v) ? 'object' : v === null ? 'null' : typeof v };
+  const codeLang = l => l === 'js' ? 'js' : 'py';
   const typeName = (c, l) => c.kind === 'record' ? (c.type || LANG[l].type.record) : LANG[l].type[c.kind];
 
   // A Value written as code in a Notation; nested Collections are written as literals, up to `cap` levels deep.
   function lit(v, l, depth = 0, cap = 2) {
     if (v === null || v === undefined) return LANG[l].nul;
+    if (isCode(v)) return v.$code;
     if (!isColl(v)) return typeof v === 'string' ? LANG[l].str(v) : typeof v === 'boolean' ? (l === 'py' ? (v ? 'True' : 'False') : String(v)) : String(v);
     if (depth > cap) return l === 'py' ? '...' : '/* … */';
     const sub = x => lit(x, l, depth + 1, cap);
+    if (l === 'json') return v.kind === 'dict' || v.kind === 'record' ? `{${v.items.map(it => `${sub(String(it.k))}: ${sub(it.v)}`).join(', ')}}` : `[${v.items.map(it => sub(it.v)).join(', ')}]`;
     const xs = v.items.map(it => sub(it.v)).join(', ');
     const kv = sep => v.items.map(it => `${sub(it.k)}${sep}${sub(it.v)}`).join(', ');
     switch (v.kind) {
       case 'list': return `[${xs}]`;
-      case 'tuple': return l === 'py' ? `(${xs}${v.items.length === 1 ? ',' : ''})` : `[${xs}] as const`;
+      case 'tuple': return l === 'py' ? `(${xs}${v.items.length === 1 ? ',' : ''})` : `Object.freeze([${xs}])`;
       case 'set': return l === 'py' ? (v.items.length ? `{${xs}}` : 'set()') : `new Set([${xs}])`;
       case 'dict': return l === 'py' ? `{${kv(': ')}}` : `new Map([${v.items.map(it => `[${lit(it.k, l)}, ${sub(it.v)}]`).join(', ')}])`;
       case 'record': return l === 'py' ? `${v.type || 'Record'}(${v.items.map(it => `${it.k}=${sub(it.v)}`).join(', ')})` : `{ ${v.items.map(it => `${it.k}: ${sub(it.v)}`).join(', ')} }`;
       case 'linked': return `${l === 'py' ? '' : 'new '}LinkedList(${xs})`;
     }
   }
-  // The same, broken over lines when it is long: what the Code Representation shows.
-  function pretty(v, l, ind = '') {
-    const one = lit(v, l, 0, 99);
-    if (!isColl(v) || !v.items.length || one.length + ind.length <= 78) return one;
-    const inn = ind + '    ', P = x => pretty(x, l, inn), py = l === 'py';
-    let open, close, parts = v.items.map(it => P(it.v));
-    switch (v.kind) {
-      case 'list': open = '['; close = ']'; break;
-      case 'tuple': open = py ? '(' : '['; close = py ? ')' : '] as const'; break;
-      case 'set': open = py ? '{' : 'new Set(['; close = py ? '}' : '])'; break;
-      case 'linked': open = `${py ? '' : 'new '}LinkedList(`; close = ')'; break;
-      case 'dict': open = py ? '{' : 'new Map(['; close = py ? '}' : '])'; parts = v.items.map(it => py ? `${lit(it.k, l)}: ${P(it.v)}` : `[${lit(it.k, l)}, ${P(it.v)}]`); break;
-      case 'record': open = py ? `${v.type || 'Record'}(` : '{'; close = py ? ')' : '}'; parts = v.items.map(it => py ? `${it.k}=${P(it.v)}` : `${it.k}: ${P(it.v)}`); break;
-    }
-    return `${open}\n${parts.map(p => inn + p).join(',\n')}\n${ind}${close}`;
-  }
-
   // ---------- What each Collection kind is ----------
   const KIND = {
     list: {
@@ -150,7 +140,7 @@ import { track } from './drag.js';
   //   { $tuple: [...] }, { $set: [...] }, { $linked: [...] }, { $record: 'Type', ...fields }.
   function fromJS(x, kindHint) {
     if (x === null || typeof x !== 'object') return x;
-    if (isColl(x)) return x;
+    if (isColl(x) || isCode(x)) return x;
     if (Array.isArray(x)) return { id: uid(), kind: kindHint || 'list', items: x.map(v => ({ id: uid(), v: fromJS(v) })) };
     if ('$tuple' in x) return fromJS(x.$tuple, 'tuple');
     if ('$set' in x) return fromJS(x.$set, 'set');
@@ -168,7 +158,7 @@ import { track } from './drag.js';
     const vals = () => v.items.map(it => toArg(it.v)), fields = () => Object.fromEntries(v.items.map(it => [it.k, toArg(it.v)]));
     switch (v.kind) {
       case 'list': return vals();
-      case 'record': return { $record: v.type || 'Record', ...fields() };
+      case 'record': return { $record: v.type || '', ...fields() };
       case 'dict': return v.items.every(it => typeof it.k === 'string' && it.k[0] !== '$') && !v.items.some(it => it.k === 'items')
         ? fields() : { $dict: v.items.map(it => [toArg(it.k), toArg(it.v)]) };
       default: return { [`$${v.kind}`]: vals() };   // $tuple, $set, $linked
@@ -212,12 +202,12 @@ import { track } from './drag.js';
     const gone = c.progressRemoved || [], more = (c.progress || []).filter(k => !was.progress.includes(k));
     return { schema: c.schema || was.schema, nodes: part('nodes', was.nodes), conns: Object.entries(conns).map(([id, rec]) => ({ id, rec })), progress: was.progress.filter(k => !gone.includes(k)).concat(more) };
   }
-  function mk(name, kind, area, vals) {
+  function mk(name, kind, vals) {
     let c;
     if (kind === 'dict') c = { id: uid(), kind, items: vals.map(([k, v]) => ({ id: uid(), k, v: fromJS(v) })) };
     else if (kind === 'record') c = fromJS(vals);
     else c = fromJS(vals, kind);
-    return Object.assign(c, { name, area: area || null });
+    return Object.assign(c, { name });
   }
 
   const pairKey = s => s.bind.nodes + '|' + s.bind.connections;
@@ -242,7 +232,8 @@ import { track } from './drag.js';
     const reduced = () => pinnedReduced === undefined ? Motion.reduced() : pinnedReduced;
     // State is the data: Bindings, opened cards, and any Graph schemas (they travel with the data, so Undo covers them).
     // Example data lives in plugins/examples as Document files; a page may still pass its own `vars`.
-    const initial = () => ({ vars: (opts.vars || []).map(s => mk(s.name, s.kind, s.area, s.values)), pins: [], schemas: {} });
+    const json = () => !!host && host.language() === 'json';   // which has only lists and dicts
+    const initial = () => ({ vars: (opts.vars || []).map(s => mk(s.name, s.kind, s.values)), pins: [], schemas: {} });
     // In the app, `opts.host` connects this editor to the framework: the data is a Document (opts.state),
     // every Operation is a change to it (one Undo step), the Selection is shared, and messages use ctx.notify.
     const host = opts.host || null;
@@ -297,14 +288,14 @@ import { track } from './drag.js';
     // ---------- DOM scaffold ----------
     const main = R.main;
     main.classList.add('dv-main');
-    main.innerHTML = `<div class="dv-canvas${o.compact ? ' compact' : ''}">
+    main.innerHTML = `<div class="dv-problem" role="status" hidden></div><div class="dv-canvas${o.compact ? ' compact' : ''}">
         ${o.compact ? '' : '<div class="dv-help">Click to select · double-click to edit · drag list items to reorder · ▸ expands nested values · ⤢ opens one as its own card · <kbd>Del</kbd> removes · <kbd>Ctrl Z</kbd> undo</div>'}
         <div class="dv-detect" hidden></div><div class="dv-grid"></div><div class="dv-overlay"></div><div class="ui-toasts"></div></div>
       <div class="dv-altview" style="display:none"><div class="dv-altbody"></div><div class="ui-toasts"></div></div>`;
-    const canvas = main.firstElementChild, altView = main.querySelector('.dv-altview'), altEl = altView.querySelector('.dv-altbody');
+    const canvas = main.querySelector('.dv-canvas'), problemEl = main.firstElementChild, altView = main.querySelector('.dv-altview'), altEl = altView.querySelector('.dv-altbody');
     const grid = canvas.querySelector('.dv-grid'), overlay = canvas.querySelector('.dv-overlay');
     // Notify's standard place: the bottom of whichever Representation is showing. Hosted views (the Graph) use it too.
-    const toastBox = () => GRAPHISH.has(o.rep) && gvHost ? gvHost.querySelector('.ui-toasts') : (o.rep === 'table' || o.rep === 'code' ? altView : canvas).querySelector(':scope > .ui-toasts');
+    const toastBox = () => GRAPHISH.has(o.rep) && gvHost ? gvHost.querySelector('.ui-toasts') : (o.rep === 'table' ? altView : canvas).querySelector(':scope > .ui-toasts');
     const elOf = itemId => grid.querySelector(`[data-item="${itemId}"]`);
     const cardOf = vid => grid.querySelector(`[data-var="${vid}"]`);
 
@@ -353,7 +344,7 @@ import { track } from './drag.js';
         ? `<button class="dv-x" data-act="unpin" title="Back into its parent">${ICON.up}</button><span class="dv-name dv-crumb">${esc(pathOf(v))}</span>`
         : `<span class="dv-name">${esc(v.name)}</span>`;
       const acts = o.compact ? '' : `${pinned ? '' : `<button class="dv-x" data-act="quick" title="Add a value">${ICON.plus}</button>`}<button class="dv-x" data-act="${pinned ? 'unpin' : 'drop'}" title="${pinned ? 'Close this card' : 'Delete this collection'}">${pinned ? ICON.close : ICON.bin}</button>`;
-      return `<div class="dv-card k-${v.kind}${pinned ? ' pinned' : ''}${sel && sel.varId === v.id && !sel.itemId ? ' sel' : ''}" data-key="card-${v.id}" data-var="${v.id}"${!o.compact && v.area && !pinned ? ` style="grid-area:${v.area}"` : ''}>
+      return `<div class="dv-card k-${v.kind}${pinned ? ' pinned' : ''}${sel && sel.varId === v.id && !sel.itemId ? ' sel' : ''}" data-key="card-${v.id}" data-var="${v.id}">
         <div class="dv-card-h">${title}<span class="dv-type">${esc(typeName(v, o.lang))}</span>${v.kind === 'tuple' ? `<span class="dv-lock" title="Immutable">${ICON.lock}</span>` : ''}<span class="dv-len">${len}</span><span class="dv-sp"></span>${acts}</div>
         <div class="dv-body">${body(v, pinned ? depthOf(v) : 0)}</div><div class="dv-note">${esc(KIND[v.kind].caption)}</div></div>`;
     }
@@ -366,13 +357,16 @@ import { track } from './drag.js';
         grid.innerHTML = S.vars.map(v => card(v, false)).join('') + S.pins.map(p => card(IDX.get(p).c, true)).join('');
         syncArrows(animateNewArrows);
       } else if (o.rep === 'table') renderTable();
-      else if (o.rep === 'code') renderCode();
       else if (gv && !fromGraph) {
         const s = curSchema();
         if (s && graphOk(s)) gv.setData(graphData(s));
       }
       canvas.classList.toggle('busy', busy);
       updateDetect();
+      // What of the file is not here, and why.
+      const p = host && host.problem();
+      problemEl.hidden = !p;
+      problemEl.textContent = p || '';
     }
 
     // ---------- Linked-list Reference arrows ----------
@@ -495,10 +489,24 @@ import { track } from './drag.js';
 
     // ---------- Running Operations ----------
     function record(label, code) {
+      const was = hist, at = cur;
       hist = hist.slice(0, cur + 1);
       hist.push({ label, code, state: clone(S) });
       cur = hist.length - 1;
-      if (host) { writing = true; try { host.commit(label, clone(S)); } finally { writing = false; } }
+      if (!host) return;
+      writing = true;
+      let r;
+      try { r = host.commit(label, clone(S)); } finally { writing = false; }
+      if (r.no) {
+        // The file cannot hold it: as it was.
+        hist = was; cur = at;
+        S = clone(hist[cur].state); sel = null;
+        render(); toast(r.no, 'err');
+        return;
+      }
+      hist[cur].state = clone(r.state);
+      // It has other names or kinds there, as a set is a list in JSON.
+      if (!r.same) { S = clone(r.state); render(); }
     }
     // ---------- The Document changed outside this editor: Undo/Redo (here or anywhere), Properties, another Area ----------
     // `hist` is this Document's part of the one Undo history, kept for Replay: Undo and Redo move along it, and a
@@ -614,7 +622,7 @@ import { track } from './drag.js';
           return reject(C(`${P}[${k}] = ${q(a.value, 'py')}\n# TypeError: 'tuple' object does not support item assignment`, `${J}[${k}] = ${q(a.value, 'js')};\n// TS2540: Cannot assign to '${k}' because it is a read-only property.`),
             'Tuples can’t be changed. Use <b>New tuple + value</b> to make a new one.', (at(k) && elOf(at(k).id)) || cardOf(v.id));
         }
-        case 'tupleNew': return run(`new tuple + ${fmt(a.value)}`, C(`${P} = (*${P}, ${q(a.value, 'py')})`, `${J} = [...${J}, ${q(a.value, 'js')}] as const;`),
+        case 'tupleNew': return run(`new tuple + ${fmt(a.value)}`, C(`${P} = (*${P}, ${q(a.value, 'py')})`, `${J} = Object.freeze([...${J}, ${q(a.value, 'js')}]);`),
           () => { v.items = items.map(it => ({ id: uid(), v: it.v })).concat(newItem(a.value)); },
           () => toast('A <b>new</b> tuple replaced the old one. The old one was never changed.'));
 
@@ -662,7 +670,7 @@ import { track } from './drag.js';
         case 'del': {
           const k = items.findIndex(it => it.k === a.key);
           if (k < 0) return reject(C(`del ${P}[${q(a.key, 'py')}]\n# KeyError: ${q(a.key, 'py')}`, `${J}.delete(${q(a.key, 'js')});  // → false`), `No key <b>${esc(fmt(a.key))}</b>`, cardOf(v.id));
-          return run(`del ${P}[${fmt(a.key)}]`, C(`del ${P}[${q(a.key, 'py')}]`, `${J}.delete(${q(a.key, 'js')});`), () => { items.splice(k, 1); });
+          return run(`del ${P}[${fmt(a.key)}]`, C(`del ${P}[${q(a.key, 'py')}]`, v.kind === 'record' ? `delete ${J}.${a.key};` : `${J}.delete(${q(a.key, 'js')});`), () => { items.splice(k, 1); });
         }
         case 'get': {
           const ex = items.find(it => it.k === a.key);
@@ -678,7 +686,10 @@ import { track } from './drag.js';
           if (!ex) return doOp(v, 'addField', a);
           return run(`${P}.${ex.k} = ${fmt(a.value)}`, C(`${P}.${ex.k} = ${q(a.value, 'py')}`, `${J}.${ex.k} = ${q(a.value, 'js')};`), () => { ex.v = fromJS(a.value); sel = { varId: v.id, itemId: ex.id }; });
         }
-        case 'addField': return reject(C(`${P}.${a.key} = ${q(a.value, 'py')}\n# AttributeError: '${v.type || 'Record'}' object has no attribute '${a.key}'  (slots)`, `${J}.${a.key} = ${q(a.value, 'js')};\n// TS2339: Property '${a.key}' does not exist on type '${v.type || 'Record'}'.`),
+        case 'addField': if (items.some(it => it.k === String(a.key))) return doOp(v, 'setField', a);
+          // A plain object takes any field. One with a type has those of its type.
+          if (!v.type) return run(`${P}.${a.key} = ${fmt(a.value)}`, C(`${P}.${a.key} = ${q(a.value, 'py')}`, `${J}.${a.key} = ${q(a.value, 'js')};`), () => { const it = { id: uid(), k: String(a.key), v: fromJS(a.value) }; items.push(it); sel = { varId: v.id, itemId: it.id }; });
+          return reject(C(`${P}.${a.key} = ${q(a.value, 'py')}\n# AttributeError: '${v.type || 'Record'}' object has no attribute '${a.key}'  (slots)`, `${J}.${a.key} = ${q(a.value, 'js')};\n// TS2339: Property '${a.key}' does not exist on type '${v.type || 'Record'}'.`),
           `<b>${esc(v.type || 'Record')}</b> has a fixed set of fields. Change the type to add one.`, cardOf(v.id));
 
         // ----- Linked list -----
@@ -794,6 +805,7 @@ import { track } from './drag.js';
     }
 
     function toSet(v) {
+      if (json()) { toast('JSON has no sets. Make the file <b>Python</b> or <b>JavaScript</b> in the header to have one.', 'err'); return false; }
       const map = new Map(), uniq = [];
       v.items.forEach(it => {
         if (map.has(keyOf(it.v))) return;
@@ -803,7 +815,7 @@ import { track } from './drag.js';
       const P = pathOf(v, 'py'), J = pathOf(v, 'js');
       return run(`set(${P}) → ${uniq.length} unique`, C(`unique = set(${P})`, `const unique = new Set(${J});`), () => {
         if (target) target.items = uniq;
-        else { target = { id: uid(), name: 'unique', kind: 'set', area: null, items: uniq }; S.vars.push(target); }
+        else { target = { id: uid(), name: 'unique', kind: 'set', items: uniq }; S.vars.push(target); }
       }, first => {
         const d = D();
         const merged = v.items.length - uniq.length;
@@ -852,7 +864,7 @@ import { track } from './drag.js';
       const v = sel && getVar(sel.varId); if (!v) return;
       const it = sel.itemId && v.items.find(x => x.id === sel.itemId);
       if (it) {
-        fields.value = isColl(it.v) ? lit(it.v, 'py') : String(it.v);
+        fields.value = isColl(it.v) || isCode(it.v) ? lit(it.v, 'py') : String(it.v);
         if (v.kind === 'list' || v.kind === 'tuple') fields.index = String(v.items.indexOf(it));
         if (v.kind === 'dict' || v.kind === 'record') fields.key = String(it.k);
         if (v.kind === 'linked') fields.after = String(it.v);
@@ -870,6 +882,11 @@ import { track } from './drag.js';
       s = String(s).trim();
       if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
       if (/^(true|false|True|False)$/.test(s)) return /^t/i.test(s);
+      if (/^(null|None)$/.test(s)) return null;
+      if (/^[[{(]|^(new )?[A-Z]\w*\(|^set\(/.test(s)) {
+        const v = readValue(s, o.lang);
+        if (v !== undefined) return v;
+      }
       if (/^[[{(]/.test(s)) {
         try {
           let j = s.replace(/'/g, '"').replace(/\(/g, '{"$tuple":[').replace(/\)/g, ']}');
@@ -898,7 +915,8 @@ import { track } from './drag.js';
         switch (v.kind) {
           case 'list': return doOp(v, 'removeAt', { index: k });
           case 'tuple': return reject(C(`del ${pathOf(v, 'py')}[${k}]\n# TypeError: 'tuple' object doesn't support item deletion`, `${pathOf(v, 'js')}.splice(${k}, 1);\n// TS2339: Property 'splice' does not exist on type 'readonly [...]'.`), 'Tuples can’t shrink. Make a new tuple instead.', elOf(it.id));
-          case 'record': return reject(C(`del ${pathOf(v, 'py')}.${it.k}\n# a dataclass field can't be removed`, `delete ${pathOf(v, 'js')}.${it.k};\n// TS2790: The operand of a 'delete' operator must be optional.`), `<b>${esc(v.type || 'Record')}</b> fields can’t be removed`, elOf(it.id));
+          case 'record': if (!v.type) return doOp(v, 'del', { key: it.k });
+            return reject(C(`del ${pathOf(v, 'py')}.${it.k}\n# a dataclass field can't be removed`, `delete ${pathOf(v, 'js')}.${it.k};\n// TS2790: The operand of a 'delete' operator must be optional.`), `<b>${esc(v.type || 'Record')}</b> fields can’t be removed`, elOf(it.id));
           case 'set': return doOp(v, 'discard', { value: it.v });
           case 'dict': return doOp(v, 'del', { key: it.k });
           case 'linked': return doOp(v, 'llRemove', { value: it.v });
@@ -923,6 +941,7 @@ import { track } from './drag.js';
       }
     }
     function startEdit(el, v, it, apply) {
+      if (isCode(it.v)) { toast('This is code, not a value. Change it in a <b>Text Editor</b>.', 'err'); return; }
       el.contentEditable = 'true'; el.classList.add('editing');
       el.textContent = String(it.v); el.focus();
       document.getSelection().selectAllChildren(el);
@@ -1123,7 +1142,7 @@ import { track } from './drag.js';
     // One menu for every way of drawing the data. Each Representation has a fit test (so the editor can
     // suggest it), a renderer, and turns its own gestures into ordinary Operations: one Undo, one timeline,
     // one Code echo, one Selection, whichever Representation is on screen.
-    const REPS = [['cards', 'Cards'], ['table', 'Table'], ['graph', 'Graph'], ['matrix', 'Matrix'], ['tree', 'Tree'], ['code', 'Code']];
+    const REPS = [['cards', 'Cards'], ['table', 'Table'], ['graph', 'Graph'], ['matrix', 'Matrix'], ['tree', 'Tree']];
     const GRAPHISH = new Set(['graph', 'matrix', 'tree']);
     const target = { table: null, graph: null };   // which Binding (Table) or pair of Bindings (graph family) is shown
     const dismissed = new Set();
@@ -1181,7 +1200,7 @@ import { track } from './drag.js';
         why: `<b>${esc(c.v.name)}</b> holds ${c.v.items.length} records with the same fields (${c.shared.slice(0, 3).map(f => `<code>${esc(f)}</code>`).join(', ')}${c.shared.length > 3 ? '…' : ''}): a Table shows one row each.` }));
       return out.sort((a, b) => b.score - a.score);
     }
-    const available = () => new Set(['cards', 'code', ...(tableCands().length ? ['table'] : []), ...(detectGraphs().length ? ['graph', 'matrix', 'tree'] : [])]);
+    const available = () => new Set(['cards', ...(tableCands().length ? ['table'] : []), ...(detectGraphs().length ? ['graph', 'matrix', 'tree'] : [])]);
     function updateDetect() {
       const el = canvas.querySelector('.dv-detect'); if (!el) return;
       const f = o.rep === 'cards' && !o.compact ? fits().find(x => !dismissed.has(x.rep + '|' + x.target)) : null;
@@ -1329,7 +1348,7 @@ import { track } from './drag.js';
       if (makeSet) { code.py += `\n${pb} = set()`; code.js += `\nconst ${pb} = new Set();`; }
       run(`${was ? 'remap' : 'show'} ${schema.bind.connections} as a graph`, code, () => {
         S.schemas[pk] = schema;
-        if (makeSet) S.vars.push({ id: uid(), name: pb, kind: 'set', area: 'c', items: [] });
+        if (makeSet) S.vars.push({ id: uid(), name: pb, kind: json() ? 'list' : 'set', items: [] });
       });
     }
 
@@ -1356,7 +1375,7 @@ import { track } from './drag.js';
     function showRep(was) {
       const g = GRAPHISH.has(o.rep);
       canvas.style.display = o.rep === 'cards' ? '' : 'none';
-      altView.style.display = o.rep === 'table' || o.rep === 'code' ? '' : 'none';
+      altView.style.display = o.rep === 'table' ? '' : 'none';
       if (!TOOL_TIPS[o.rep][tool]) setTool('select');   // a Tool this Representation has no meaning for
       toolbar();
       if (g) mountGraph(); else unmountGraph();
@@ -1409,8 +1428,8 @@ import { track } from './drag.js';
     const nodeItem = (s, key) => { const nv = varNamed(s.bind.nodes); return nv && nv.items.find(it => (s.bind.key ? String(toJS(it.v)[s.bind.key]) : String(it.k)) === String(key)); };
     // Values the Graph writes (Step-through code) are in the current Notation, like every Code echo.
     const graphNotation = {
-      get label() { return L().label; },
-      lit: v => lit(fromJS(v), o.lang, 0, 3),
+      get label() { return LANG[codeLang(o.lang)].label; },
+      lit: v => lit(fromJS(v), codeLang(o.lang), 0, 3),
     };
     // One Selection: a graph node is an Item of the nodes Binding, a connection an Item of the connections Binding.
     function selFromGraph(g) {
@@ -1451,8 +1470,9 @@ import { track } from './drag.js';
       const py = [], js = [];
       const out = (p, j) => { py.push(p); js.push(j); };
       const L1 = (v, l) => lit(v, l, 0, 3);
-      const typeOf = c => c.items.find(it => isColl(it.v) && it.v.kind === 'record')?.v.type;
-      const wrap = (rec, type) => fromJS(type ? Object.assign({ $record: type }, rec) : rec);
+      // The type of the Records in there: '' for plain objects, undefined if they are dicts.
+      const typeOf = c => (v => v && (v.type || ''))(c.items.find(it => isColl(it.v) && it.v.kind === 'record')?.v);
+      const wrap = (rec, type) => fromJS(type !== undefined ? Object.assign({ $record: type }, rec) : rec);
       reindex();
       const P = c => pathOf(c, 'py'), J = c => pathOf(c, 'js');
       const kl = (k, l) => lit(k, l);
@@ -1466,14 +1486,14 @@ import { track } from './drag.js';
         if (same(old, rec)) return;
         const added = Object.keys(rec).filter(k => !(k in old)), removed = Object.keys(old).filter(k => !(k in rec));
         const changed = Object.keys(rec).filter(k => k in old && !same(old[k], rec[k]));
-        if (!isColl(coll) || (coll.kind === 'record' && (added.length || removed.length))) { const nvv = wrap(rec, type); replaceLine(parent, it, nvv); it.v = nvv; return; }
+        if (!isColl(coll) || (coll.kind === 'record' && coll.type && (added.length || removed.length))) { const nvv = wrap(rec, type); replaceLine(parent, it, nvv); it.v = nvv; return; }
         const ip = P(parent) + accessor(parent, it, 'py'), ij = J(parent) + accessor(parent, it, 'js'), isR = coll.kind === 'record';
         changed.concat(added).forEach(f => {
           const val = fromJS(rec[f]), fi = coll.items.find(x => String(x.k) === f);
           if (fi) fi.v = val; else coll.items.push({ id: uid(), k: f, v: val });
           out(isR ? `${ip}.${f} = ${L1(val, 'py')}` : `${ip}[${kl(f, 'py')}] = ${L1(val, 'py')}`, isR ? `${ij}.${f} = ${L1(val, 'js')};` : `${ij}.set(${kl(f, 'js')}, ${L1(val, 'js')});`);
         });
-        removed.forEach(f => { coll.items = coll.items.filter(x => String(x.k) !== f); out(`del ${ip}[${kl(f, 'py')}]`, `${ij}.delete(${kl(f, 'js')});`); });
+        removed.forEach(f => { coll.items = coll.items.filter(x => String(x.k) !== f); out(`del ${ip}[${kl(f, 'py')}]`, isR ? `delete ${ij}.${f};` : `${ij}.delete(${kl(f, 'js')});`); });
       }
       const delLine = (parent, it) => parent.kind === 'dict'
         ? out(`del ${P(parent)}[${kl(it.k, 'py')}]`, `${J(parent)}.delete(${kl(it.k, 'js')});`)
@@ -1584,13 +1604,6 @@ import { track } from './drag.js';
     });
 
     // --- Code ---
-    function renderCode() {
-      const l = o.lang, py = l === 'py', decl = (n, val) => py ? `${n} = ${val}` : `const ${n} = ${val};`;
-      let s = S.vars.map(v => decl(v.name, pretty(v, l))).join('\n\n');
-      const sch = Object.values(S.schemas);
-      if (sch.length) s += '\n\n' + sch.map(x => `${py ? '#' : '//'} Graph schema: how ${x.bind.nodes} + ${x.bind.connections} are drawn. It is saved with the data.\n` + decl('schema', py ? pretty(fromJS(x), 'py') : JSON.stringify(x, null, 2))).join('\n\n');
-      altEl.innerHTML = `<div class="dv-alt-intro"><b>Code</b>: every Binding written in ${esc(L().label)}, exactly what the Cards show.${sch.length ? ' Graph schemas are data, so they are here too.' : ''}</div><pre class="dv-code dv-codeview">${hl(s)}</pre>`;
-    }
 
     // ---------- Side regions ----------
     function hl(code) {
@@ -1609,7 +1622,7 @@ import { track } from './drag.js';
     }
     const panel = (title, inner, cls = '') => `<div class="panel${cls ? ' ' + cls : ''}"><div class="panel-h">${ICON.chev}${title}</div>${inner}</div>`;
     const kv = rows => `<dl class="dv-kv">${rows.map(([a, b, cls]) => `<dt>${a}</dt><dd class="${cls || ''}">${b}</dd>`).join('')}</dl>`;
-    const codePanel = () => panel(`Code <span class="dv-dim">· ${L().label}</span>`, `<pre class="dv-code">${lastCode ? hl(lastCode[o.lang]) : '<span class="dv-dim">Run an operation to see its code.</span>'}</pre>`, 'dv-codepanel');
+    const codePanel = () => panel(`Code <span class="dv-dim">· ${LANG[codeLang(o.lang)].label}</span>`, `<pre class="dv-code">${lastCode ? hl(lastCode[codeLang(o.lang)]) : '<span class="dv-dim">Run an operation to see its code.</span>'}</pre>`, 'dv-codepanel');
     // What is stored at an Item, written as code: an assignment where the Notation has one.
     function storedAs(v, it) {
       const l = o.lang, val = lit(it.v, l, 0, 3);
@@ -1685,7 +1698,8 @@ import { track } from './drag.js';
       if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which Bindings">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
       R.header.innerHTML = `<div class="dv-hdr">
         ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Edit the Graph schema: which fields are the nodes, connections, label, tier and colour">Schema…</button><span class="dv-ghdr-slot"></span>' : ''}
-        <div class="dv-seg" title="Notation">${Object.keys(LANG).map(l => `<button data-lang="${l}" class="${o.lang === l ? 'on' : ''}">${LANG[l].label}</button>`).join('')}</div>
+        ${host ? `<select class="dv-speed" data-file title="What the file is written in: the same values in another language, and another ending">${Object.entries(host.languages).map(([l, t]) => `<option value="${l}"${l === host.language() ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+          : `<div class="dv-seg" title="Notation">${['py', 'js'].map(l => `<button data-lang="${l}" class="${o.lang === l ? 'on' : ''}">${LANG[l].label}</button>`).join('')}</div>`}
         <select class="dv-speed" title="Speed: animations and Step-through in this Area">${Motion.SPEEDS.map(s => `<option value="${s}"${s === o.speed ? ' selected' : ''}>${Motion.speedLabel(s)}</option>`).join('')}</select>
         <button class="dv-motion${reduced() ? ' off' : ''}" data-motion title="Reduced motion: a Preference, so every Area follows">${reduced() ? 'Motion off' : 'Motion on'}</button></div>`;
       const slot = R.header.querySelector('.dv-ghdr-slot'); if (slot) slot.replaceWith(ghdr);
@@ -1701,6 +1715,7 @@ import { track } from './drag.js';
         if (e.target.closest('[data-motion]')) { const on = !reduced(); pinnedReduced = undefined; Motion.setReduced(on); header(); }
       });
       R.header.addEventListener('change', e => {
+        if ('file' in e.target.dataset) { const to = e.target.value; header(); host.setLanguage(to); return; }
         if (e.target.classList.contains('dv-speed')) setSpeed(Number(e.target.value));
         if (e.target.dataset.tgt) setRep(o.rep, e.target.value);
       });
@@ -1714,9 +1729,8 @@ import { track } from './drag.js';
       graph: { select: 'Select: click a node or a connection; drag a node to another tier; drag from a connector onto a node to connect', insert: 'Insert: click empty space to add a node, click a node to add one after it; drag a node to another tier; drag from a connector onto a node to connect', delete: 'Delete: click a node or a connection to remove it' },
       matrix: { select: 'Select: click a filled cell to select its connection', insert: 'Insert: click an empty cell to connect its row to its column', delete: 'Delete: click a filled cell to remove its connection' },
       tree: { select: 'Select: the Tree is a read-only outline' },
-      code: { select: 'Select: Code is read-only' },
     };
-    const NEWCOL = new Set(['cards', 'code']);   // where a new Binding can be seen
+    const NEWCOL = new Set(['cards']);   // where a new Binding can be seen
     function setTool(t) {
       tool = t;
       canvas.dataset.tool = t; altEl.dataset.tool = t;
@@ -1726,7 +1740,7 @@ import { track } from './drag.js';
       if (!R.toolbar) return;
       const tips = TOOL_TIPS[o.rep], repName = (REPS.find(([k]) => k === o.rep) || [, o.rep])[1];
       R.toolbar.innerHTML = TOOLS.map(([t, icn]) => `<button class="tool${tool === t ? ' active' : ''}" data-tool="${t}" title="${esc(tips[t] || `${t[0].toUpperCase() + t.slice(1)}: not available in ${repName}`)}"${tips[t] ? '' : ' disabled'}>${icn}</button>`).join('') +
-        `<div class="tool-sep"></div><button class="tool" data-newcol title="${NEWCOL.has(o.rep) ? 'New collection' : `New collection: switch to Cards or Code to see it`}"${NEWCOL.has(o.rep) ? '' : ' disabled'}>${ICON.newcol}</button>`;
+        `<div class="tool-sep"></div><button class="tool" data-newcol title="${NEWCOL.has(o.rep) ? 'New collection' : `New collection: switch to Cards to see it`}"${NEWCOL.has(o.rep) ? '' : ' disabled'}>${ICON.newcol}</button>`;
     }
     const LITERAL = {
       list: { name: 'items', vals: [5, 3, 8] },
@@ -1751,7 +1765,7 @@ import { track } from './drag.js';
     }
     function newVar(kind) {
       const L0 = LITERAL[kind], [name] = freeNames([L0.name]);
-      addVars([{ name, value: mk(name, kind, null, L0.vals) }]);
+      addVars([{ name, value: mk(name, kind, L0.vals) }]);
     }
     function newGraph() {
       const [nodes, edges] = freeNames([GRAPH_LITERAL.nodes.name, GRAPH_LITERAL.edges.name]);
@@ -1768,7 +1782,7 @@ import { track } from './drag.js';
       if (!direct) return host.run('dataviz.new', list.length === 1 ? { name: list[0].name, value: toArg(list[0].value) } : { vars: list.map(x => ({ name: x.name, value: toArg(x.value) })) });
       const names = list.map(x => x.name), taken = names.find((n, i) => S.vars.some(x => x.name === n) || names.indexOf(n) !== i);
       if (taken !== undefined) { toast(`There is already a collection called <b>${esc(taken)}</b>.`, 'err'); return false; }
-      const vs = list.map(x => Object.assign(fromJS(x.value), { name: x.name, area: null }));
+      const vs = list.map(x => Object.assign(fromJS(x.value), { name: x.name }));
       if (!vs.length || !vs.every(isColl)) return false;
       return run(`new ${names.join(', ')}`, C(vs.map(v => `${v.name} = ${lit(v, 'py')}`).join('\n'), vs.map(v => `const ${v.name} = ${lit(v, 'js')};`).join('\n')),
         () => { S.vars.push(...vs); sel = { varId: vs[0].id }; });
@@ -1777,8 +1791,8 @@ import { track } from './drag.js';
       const t = e.target.closest('[data-tool]');
       if (t) { if (!t.disabled) { setTool(t.dataset.tool); toolbar(); } return; }
       if (e.target.closest('[data-newcol]') && host) {
-        host.menu(e.target.closest('[data-newcol]'), [{ header: 'New collection' }, ...Object.keys(LITERAL).map(k => {
-          const sample = mk('x', k, null, LITERAL[k].vals);
+        host.menu(e.target.closest('[data-newcol]'), [{ header: 'New collection' }, ...Object.keys(LITERAL).filter(k => !json() || k === 'list' || k === 'dict').map(k => {
+          const sample = mk('x', k, LITERAL[k].vals);
           return { label: typeName(sample, o.lang), detail: lit(sample, o.lang), run: () => newVar(k) };
         }), 'separator', graphMenuItem()]);
         return;
@@ -1788,7 +1802,7 @@ import { track } from './drag.js';
         const pop = document.createElement('div');
         pop.className = 'menu dv-pop';
         pop.style.left = r.right + 6 + 'px'; pop.style.top = r.top + 'px';
-        pop.innerHTML = `<div class="mh">New collection</div>` + Object.keys(LITERAL).map(k => { const sample = mk('x', k, null, LITERAL[k].vals); return `<div class="mi" data-kind="${k}">${esc(typeName(sample, o.lang))}<span class="r"><span class="sub">${esc(lit(sample, o.lang))}</span></span></div>`; }).join('') +
+        pop.innerHTML = `<div class="mh">New collection</div>` + Object.keys(LITERAL).map(k => { const sample = mk('x', k, LITERAL[k].vals); return `<div class="mi" data-kind="${k}">${esc(typeName(sample, o.lang))}<span class="r"><span class="sub">${esc(lit(sample, o.lang))}</span></span></div>`; }).join('') +
           (graphReady() ? `<div class="mi" data-kind="graph">Graph<span class="r"><span class="sub">nodes + edges</span></span></div>` : '');
         document.body.appendChild(pop);
         const close = ev => { const m = ev.target.closest && ev.target.closest('[data-kind]'); if (m && pop.contains(m)) (m.dataset.kind === 'graph' ? newGraph() : newVar(m.dataset.kind)); pop.remove(); document.removeEventListener('pointerdown', close, true); };
@@ -1803,7 +1817,7 @@ import { track } from './drag.js';
     o.rep = 'cards';
     setTool('select');
     render(); header(); toolbar(); refresh();
-    if (opts.rep && opts.rep !== 'cards') setRep(opts.rep, opts.target);
+    if (REPS.some(([k]) => k === opts.rep) && opts.rep !== 'cards') setRep(opts.rep, opts.target);
     // The Reduced motion Preference changed (here or in another Area): show its state in this header.
     const offReduced = R.header ? Motion.onReduced(() => { if (main.isConnected) header(); }) : () => {};
     // Areas are resized by the user at any time; keep Reference arrows attached.

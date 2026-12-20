@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. I9, I13–I17 and I26–I30 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. I9, I13–I17, I26–I30 and I37–I39 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -229,3 +229,53 @@ Tried in a browser and in the desktop window, on a folder with Windows line endi
 | Pictures and other files that are not text are listed but do not open | No editor is for them yet. A double-click says why. |
 | A text file opens when asked, not with the folder | A folder can hold thousands that have nothing to do with the work. The tree shows them all, and looks the same before and after. |
 | Deleting a Document without a question | Ctrl+Z brings it back, with its file. A question each time would be clicked away. |
+
+
+# Fifth review: data as code (2026-12-20)
+
+Tried in a browser and in the desktop window, on Python, JSON and JavaScript files with comments, functions, mistakes, nothing in them and Windows line endings:
+open, edit the cards and the text side by side, drag, change the language, move, rename, undo, restart, turn the Data Visualizer off, and open a session from before.
+
+## I33. Changing an Area's editor lost the file (applied)
+**Found:** changing Data Visualizer to Text Editor, the first thing anyone will try, showed the empty page.
+
+**Applied:** the new editor goes on with the same Document if it can show it. That holds for every editor.
+
+## I34. After a restart, Save no longer asked (applied)
+**Found:** the app did not remember over a restart what it last saw in each file. If another program had changed one in the meantime, Save wrote over it
+without asking (since I32).
+
+**Applied:** it is kept in the session, with a test for every field that belongs there.
+
+## I35. A mistake in the text looked like no data (applied)
+**Found:** a file with a bracket missing, or with nothing to show, was an empty Area.
+
+**Applied:** a line above the cards says what and where, and what can be read stays shown.
+
+## I36. The code echo was not the language of the file (applied)
+**Found:** for JavaScript it wrote a tuple as TypeScript does (`as const`), which a `.js` file cannot hold.
+
+**Applied:** `Object.freeze([...])`, the same as in the file.
+
+## I37. From the text to the card (open)
+**Found:** selecting a card marks its place in the text. Clicking in the text does not select the card.
+
+**Proposed:** do it when the caret rests, if it does not get in the way of typing.
+
+## I38. From the mistake to its line (open)
+**Found:** the line above the cards says "Line 4", and getting there takes a Text Editor and counting.
+
+**Proposed:** a button there that shows the line in a Text Editor. Go to Line and line numbers in the Text Editor would serve every file.
+
+## I39. Dropped data files are not imported (open)
+**Found:** dropping a `.py`, `.json` or `.js` file on the window says that it cannot be imported. It opens only from the Project's folder.
+
+**Proposed:** make Data of it, as a dropped `.txt` becomes a Text. The file's name and its settings file have to come along.
+
+## Checked and kept
+
+| What | Why it stays |
+|---|---|
+| A refused change puts the old value back, with a message | Leaving the typed value on screen would show something that is not in the file. |
+| The language in the header drops comments | They cannot be translated. The app says so at once, and Ctrl+Z brings them back. |
+| A value that is code cannot be edited in a card | Typing over `len(scores)` by mistake would lose it. The message says where to change it. |

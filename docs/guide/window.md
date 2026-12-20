@@ -8,7 +8,7 @@ editor, and you can have as many Areas as fit.
 ## Choose what an Area shows
 
 Click the first button in the Area's header, which has the editor's name, and pick another editor. The Area remembers
-how the old editor was set up, so you can switch back.
+how the old editor was set up, so you can switch back. If the new editor can show the same Document, it does.
 
 If an Area is too narrow for its header, **»** appears at the end. Click it to see the buttons that did not fit.
 

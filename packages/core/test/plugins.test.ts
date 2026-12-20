@@ -328,4 +328,12 @@ describe('plugin registry', () => {
     for (const [f, why] of [[{ ...md, extensions: [] }, /needs extensions/], [{ ...md, extensions: ['md'] }, /needs extensions/], [{ ...md, import: false }, /needs import or export/], [{ ...md, kind: '' }, /has no kind/], [{ ...md, print: true }, /needs export to be true to print/]] as const)
       expect(validateManifest(ex([f]), '0.8.0')[0]).toMatch(why);
   });
+  it('knows which files open as a kind', () => {
+    const { reg } = setup();
+    const ex = (kind: object) => ({ id: 'ex', name: 'Ex', version: '1.0.0', apiVersion: '^0.8.0', contributes: { documentKinds: [{ id: 'ex.code', title: 'Code', ...kind }] } }) as unknown as PluginManifest;
+    const code = { extension: '.py', plain: true, opens: ['.js', '*'] };
+    expect(reg.add({ manifest: ex(code), load: () => ({}) })).toEqual([]);
+    expect(reg.kind('ex.code')).toMatchObject(code);
+    for (const bad of [{ ...code, opens: ['js'] }, { ...code, opens: '.js' }, { extension: '.py', opens: ['.js'] }]) expect(validateManifest(ex(bad), '0.8.0')[0]).toMatch(/opens/);
+  });
 });

@@ -1,0 +1,118 @@
+{
+  "format": "chimerikal.view",
+  "version": 1,
+  "data": {
+    "schemas": {
+      "creatures|evolutions": {
+        "bind": {
+          "nodes": "creatures",
+          "connections": "evolutions",
+          "from": "from",
+          "to": "to"
+        },
+        "node": {
+          "noun": "creature",
+          "label": "name",
+          "tier": "stage",
+          "tierLabel": "Stage",
+          "tierNames": {
+            "1": "Stage 1 · Base",
+            "4": "Stage 4 · Final"
+          },
+          "group": "elements",
+          "colors": {
+            "leaf": "#5ccf8a",
+            "fire": "#ff8a65",
+            "water": "#6aa5ff",
+            "light": "#f0d060"
+          }
+        },
+        "relations": {
+          "forward": "evolve",
+          "backward": "revert",
+          "lateral": "shift"
+        },
+        "progress": {
+          "bind": "owned",
+          "label": "Owned",
+          "view": "Player view"
+        },
+        "qualities": [
+          {
+            "perWay": true,
+            "key": "level",
+            "label": "Level",
+            "type": "number",
+            "prefix": "Lv "
+          },
+          {
+            "perWay": true,
+            "key": "item",
+            "label": "Item",
+            "type": "text"
+          },
+          {
+            "perWay": true,
+            "key": "time",
+            "label": "Time",
+            "type": "choice",
+            "options": [
+              "day",
+              "night"
+            ]
+          },
+          {
+            "key": "chance",
+            "label": "Chance",
+            "type": "percent",
+            "default": 1,
+            "encode": "opacity"
+          },
+          {
+            "key": "lasts",
+            "label": "Lasts",
+            "type": "choice",
+            "options": [
+              "permanent",
+              "battle",
+              "day"
+            ],
+            "default": "permanent",
+            "encode": "dash"
+          },
+          {
+            "key": "consumes",
+            "label": "Uses up item",
+            "type": "bool",
+            "default": false,
+            "encode": "badge",
+            "badge": "✦"
+          },
+          {
+            "key": "secret",
+            "label": "Secret",
+            "type": "bool",
+            "default": false,
+            "encode": "dots",
+            "hideInProgressView": true
+          },
+          {
+            "key": "once",
+            "label": "Once per game",
+            "type": "bool",
+            "default": false,
+            "encode": "badge",
+            "badge": "1×"
+          },
+          {
+            "key": "xp_cost",
+            "label": "XP cost",
+            "type": "number",
+            "default": 0,
+            "encode": "none"
+          }
+        ]
+      }
+    }
+  }
+}

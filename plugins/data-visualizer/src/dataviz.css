@@ -8,9 +8,9 @@
 
 .dv-grid {
   display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  grid-template-areas: "a a" "b c" "b d" "e e"; gap: 12px; align-items: start;
+  gap: 12px; align-items: start;
 }
-.dv-canvas.compact .dv-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; gap: 8px; }
+.dv-canvas.compact .dv-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .dv-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .dv-canvas.compact .ui-toasts { bottom: auto; top: 8px; left: auto; right: 10px; translate: none; align-items: flex-end; }
 
@@ -163,6 +163,12 @@ button.tool.active:hover { background: var(--accent); }
 .dv-tiny { font-size: 10.5px; padding-top: 0; }
 .dv-tiny code { font-family: var(--mono); color: var(--text); }
 
+/* What of the file is not shown, and why. */
+.dv-problem { position: sticky; left: 0; top: 0; z-index: 30; padding: 7px 16px; font-size: 12px; line-height: 1.45; color: var(--text); background: color-mix(in srgb, #f0b43c 16%, var(--area-bg)); border-bottom: 1px solid color-mix(in srgb, #f0b43c 45%, var(--border)); }
+.dv-problem[hidden] { display: none; }
+.dv-main:has(> .dv-problem:not([hidden])) { display: flex; flex-direction: column; }
+.dv-main:has(> .dv-problem:not([hidden])) > :is(.dv-canvas, .dv-altview) { flex: 1 0 auto; min-height: 0; }
+
 /* ---------- Graph detection & Graph mode ---------- */
 .dv-detect { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px 8px 12px; border-radius: 8px; background: rgba(74, 140, 255, .1); border: 1px solid rgba(74, 140, 255, .35); color: var(--text); font-size: 12px; }
 .dv-detect[hidden] { display: none; }
@@ -187,7 +193,7 @@ button.tool.active:hover { background: var(--accent); }
 .dv-hidden { display: none !important; }
 .dv-ghdr { display: contents; }
 
-/* ---------- Representations: Table and Code ---------- */
+/* ---------- Representations: Table ---------- */
 .dv-altview { position: relative; min-height: 100%; padding: 12px 16px 64px; box-sizing: border-box; }
 .dv-alt-intro { max-width: 760px; color: var(--text-dim); line-height: 1.5; margin-bottom: 12px; font-size: 12px; }
 .dv-alt-intro b { color: var(--text); }
@@ -203,7 +209,6 @@ button.tool.active:hover { background: var(--accent); }
 .dv-tbl td.editing { outline: 2px solid #f0b43c; outline-offset: -2px; background: var(--field-bg); text-overflow: clip; }
 .dv-tsum { color: var(--text-dim); font-size: 11px; }
 .dv-addrow { margin-top: 10px; width: auto; padding: 0 12px; height: 24px; }
-.dv-codeview { margin: 0; max-width: 900px; font-size: 12px; }
 .dv-detect-x { flex: none; }
 .dv-tgt { max-width: 190px; }
 /* Tools: what a click will do shows before the click, in every Representation. */

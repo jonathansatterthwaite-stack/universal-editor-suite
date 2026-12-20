@@ -4,12 +4,15 @@
  * Save. The host app adds this Plugin only to development builds (apps/desktop/src/main.ts), so a release has none.
  */
 import type { DocumentTemplate, Json } from '@chimerikal/plugin-api';
-import basics from '../project/Basics.data.json';
-import nested from '../project/Nested data.data.json';
-import creatures from '../project/Creature evolutions.data.json';
-import skills from '../project/RPG skill tree.data.json';
-import courses from '../project/Course prerequisites.data.json';
-import orders from '../project/Order states.data.json';
+import basics from '../project/Basics.py?raw';
+import nested from '../project/Nested data.py?raw';
+import creatures from '../project/Creature evolutions.py?raw';
+import creaturesView from '../project/Creature evolutions.py.view.json';
+import skills from '../project/RPG skill tree.py?raw';
+import skillsView from '../project/RPG skill tree.py.view.json';
+import courses from '../project/Course prerequisites.py?raw';
+import orders from '../project/Order states.py?raw';
+import ordersView from '../project/Order states.py.view.json';
 import scene from '../project/Sample scene.scene.json';
 import guide from '../project/Field guide.richtext.json';
 import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
@@ -17,15 +20,17 @@ import notes from '../project/Notes.txt?raw';
 
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
 const from = (id: string, file: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json, ...(attachments ? { attachments } : {}) });
+/** A template from a file that is its text, with the settings in the file beside it, if it has some. */
+const plain = (id: string, text: string, beside?: { data: unknown }): DocumentTemplate => ({ id, data: () => ({ text, ...(beside ? { beside: structuredClone(beside.data) as Json } : {}) }) });
 
 export const templates: DocumentTemplate[] = [
-  from('examples.basics', basics),
-  from('examples.nested', nested),
-  from('examples.creatures', creatures),
-  from('examples.skills', skills),
-  from('examples.courses', courses),
-  from('examples.orders', orders),
+  plain('examples.basics', basics),
+  plain('examples.nested', nested),
+  plain('examples.creatures', creatures, creaturesView),
+  plain('examples.skills', skills, skillsView),
+  plain('examples.courses', courses),
+  plain('examples.orders', orders, ordersView),
   from('examples.scene', scene),
   from('examples.guide', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
-  from('examples.notes', { data: { text: notes } }),
+  plain('examples.notes', notes),
 ];

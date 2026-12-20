@@ -1,0 +1,70 @@
+courses = {
+    'cs101': {
+        'title': 'Intro to Programming',
+        'code': 'CS101',
+        'year': 1,
+        'dept': 'CS',
+        'credits': 4,
+    },
+    'math101': {'title': 'Calculus I', 'code': 'MA101', 'year': 1, 'dept': 'MATH', 'credits': 4},
+    'phys101': {'title': 'Mechanics', 'code': 'PH101', 'year': 1, 'dept': 'PHYS', 'credits': 4},
+    'cs201': {'title': 'Data Structures', 'code': 'CS201', 'year': 2, 'dept': 'CS', 'credits': 4},
+    'cs202': {
+        'title': 'Computer Systems',
+        'code': 'CS202',
+        'year': 2,
+        'dept': 'CS',
+        'credits': 4,
+    },
+    'math201': {
+        'title': 'Linear Algebra',
+        'code': 'MA201',
+        'year': 2,
+        'dept': 'MATH',
+        'credits': 3,
+    },
+    'math202': {'title': 'Probability', 'code': 'MA202', 'year': 2, 'dept': 'MATH', 'credits': 3},
+    'cs301': {'title': 'Algorithms', 'code': 'CS301', 'year': 3, 'dept': 'CS', 'credits': 4},
+    'cs302': {
+        'title': 'Machine Learning',
+        'code': 'CS302',
+        'year': 3,
+        'dept': 'CS',
+        'credits': 4,
+    },
+    'phys301': {
+        'title': 'Computational Physics',
+        'code': 'PH301',
+        'year': 3,
+        'dept': 'PHYS',
+        'credits': 3,
+    },
+    'cs401': {
+        'title': 'Capstone Project',
+        'code': 'CS401',
+        'year': 4,
+        'dept': 'CS',
+        'credits': 6,
+    },
+    'cs402': {'title': 'Deep Learning', 'code': 'CS402', 'year': 4, 'dept': 'CS', 'credits': 4},
+}
+
+prerequisites = [
+    {'before': 'cs101', 'after': 'cs201', 'when': {'grade': 'C'}},
+    {'before': 'cs101', 'after': 'cs202', 'when': {'grade': 'C'}},
+    {'before': 'cs201', 'after': 'cs202', 'direction': 'two-way', 'concurrent': True},
+    {'before': 'math101', 'after': 'math201'},
+    {'before': 'math101', 'after': 'math202'},
+    {'before': 'phys101', 'after': 'phys301', 'when': {'grade': 'B'}},
+    {'before': 'math101', 'after': 'phys301', 'recommended': True},
+    {'before': 'cs201', 'after': 'cs301', 'when': {'grade': 'B'}},
+    {'before': 'math202', 'after': 'cs301', 'recommended': True},
+    {'before': 'cs201', 'after': 'cs302', 'requires': ['math201']},
+    {'before': 'math202', 'after': 'cs302', 'when': {'grade': 'B'}},
+    {'before': 'cs301', 'after': 'cs401'},
+    {'before': 'cs302', 'after': 'cs401', 'waivable': True},
+    {'before': 'cs302', 'after': 'cs402', 'when': {'grade': 'B', 'term': 'spring'}},
+    {'before': 'phys301', 'after': 'cs402', 'recommended': True},
+]
+
+completed = {'cs101', 'math101'}

@@ -8,3 +8,4 @@ Example Documents for trying the editors: Data Visualizer data, a Drawing, and a
   and `npm run tauri:build` leave it out. Set `VITE_EXAMPLES=1` to build with it (the GitHub Pages demo does).
 - Each example is a Document file in `project/`. To change one, open that folder in the app (File › Open Folder…),
   edit it and Save. A new file needs a line in `plugin.json` and one in `src/index.ts`.
+- The data examples are Python files. Where one is shown as a graph, its settings are beside it, in a `.py.view.json` file.

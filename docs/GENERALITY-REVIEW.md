@@ -1364,3 +1364,41 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 | `readText` vs `decodeText` | The first refuses what could not be written back the same. The second is for copies, and makes the best of any file. |
 | `plain` vs a Document format (`text.plain`) | A format writes a copy somewhere else. This is where the Document itself lives. |
 | A flag vs code that reads and writes a kind's files | Only text needs it now, and it works before the Plugin's code is loaded. Data as code may need more, and should then take this over. |
+
+
+# Forty-second review: data as code (2026-12-20)
+
+## 152. The Code Representation was a worse Text Editor (applied)
+**Found:** the Data Visualizer printed its data as code, which could not be edited, searched or copied back.
+
+**Applied:** it is gone. The Document's file is the code, and the Text Editor shows it. The Notation switch became the file's language, so there is one answer to "Python or JavaScript" for each Document, not for each Area. This replaces item 33 (settled).
+
+## 153. Two forms of one thing, for any kind (applied)
+**Found:** the Text Editor would have had to know how data is written, or the Data Visualizer to watch for text.
+
+**Applied:** a kind may have `settle`, which the host runs on every change, Undo, rename and reload. Neither editor knows of the other. A Markdown file edited formatted (I30) can use the same.
+
+## 154. The file beside a file (applied)
+**Found:** only a graph's settings need a place outside the code.
+
+**Applied:** as `beside` in any plain Document's data, saved, moved, renamed, deleted and recovered by the Project. The host does not know what is in it.
+
+## 155. Which kind a file is (applied)
+**Found:** "any text file is a Text" was a rule in the Project's code.
+
+**Applied:** `opens` in the manifest, with `*` for the Text Editor. A Plugin for another kind of text file needs only its endings.
+
+## 156. Going on with the same Document (applied)
+**Found:** a button "Show as text" in the Data Visualizer would have done what changing the Area's editor should do.
+
+**Applied:** the change itself keeps the Document, between any two editors that can show it.
+
+## Checked and kept (forty-second review)
+
+| Pair | Why they stay |
+|---|---|
+| A reader for each language vs one library | Each is small, keeps the place of every value and comment, and reads only values. A full parser would be bigger and would still leave the rewriting to do. The parts they share (brackets, commas, comments) are one piece of code. |
+| `settle` vs a Document format | A format makes a copy in another form. This keeps two forms of one Document equal. |
+| The header's language vs renaming the file | The first means "write it in another language", the second "call it something else". They give the same result when there is nothing in the file but values. |
+| Record vs dict in JavaScript | An object and a `Map` are different things there, with different rules, as in Python. |
+| Data that is opened as text when nothing in it can be shown | Which editor opens it follows what is in the file. The kind stays, so that it can become data as it is typed. |

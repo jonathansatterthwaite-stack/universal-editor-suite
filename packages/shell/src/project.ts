@@ -11,7 +11,8 @@
  * Plugins see is where it will be.
  *
  * The file of a plain kind (the manifest's `plain`) is the text itself, so any text file can be one. Those are opened
- * one at a time, when the user asks (`openFile`), and go by their whole name: `data.csv`.
+ * one at a time, when the user asks (`openFile`), and go by their whole name: `data.csv`. What such a Document has that
+ * its text has no place for (`beside`) is in a file of its own next to it, which goes wherever the other one goes.
  *
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
@@ -96,6 +97,22 @@ export function readText(bytes: Uint8Array): { text: string } | { error: string 
 /** More than this in one text field is too slow to write in. */
 const MOST_TEXT = 2 * 1024 * 1024;
 
+/** The file beside a plain one, for what its text has no place for. */
+const VIEW = '.view.json';
+const VIEW_FORMAT = 'chimerikal.view';
+export const viewText = (data: Json) => `${JSON.stringify({ format: VIEW_FORMAT, version: DOC_VERSION, data }, null, 2)}\n`;
+export function readView(text: string): { data: Json } | { error: string } {
+  let o;
+  try {
+    o = JSON.parse(text) as Record<string, unknown> | null;
+  } catch {
+    /* said below */
+  }
+  if (!o || typeof o !== 'object' || o.format !== VIEW_FORMAT || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) return { error: 'it does not hold settings of this app' };
+  if (typeof o.version !== 'number' || o.version > DOC_VERSION) return { error: 'it is from a newer version of the app' };
+  return { data: o.data as Json };
+}
+
 /** A short number for a long text, to see later whether a file still holds it (cyrb53). */
 export function hashOf(text: string): string {
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -162,6 +179,8 @@ export interface ProjectDeps {
   kinds: () => Map<string, KindInfo>;
   notify: (m: string, o?: { kind?: 'error' | 'info' }) => void;
   confirm: (m: string) => Promise<boolean>;
+  /** Load the code of a kind: only that can make a file of data from before its files were plain text. */
+  prepare?: (kind: string) => Promise<void>;
   /** Write the session now. Every save waits for it, so after a crash the session is never older than the files, and it knows which new files the save was writing. */
   keepSession?: () => Promise<void>;
   /** Puts the files a Document refers to in the folder it is saved in (attachments.ts). */
@@ -176,9 +195,9 @@ export interface SavedProject {
    * `to`: the new file a save is about to write for it. If the app dies, the file may be there or not.
    * `dir`: the folder a Document with no file yet goes in. `from`: the folder that still holds its attachments, until
    * Save As has copied them, and `fromDir` where in it, if not where the Document is now. `seen`: what its file may
-   * hold, as far as the app knows (`hashOf`).
+   * hold, as far as the app knows (`hashOf`). `view`: the same for the file beside it.
    */
-  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string; seen?: string[] }>;
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string; seen?: string[]; view?: string[] }>;
   /** What else is to be done in the folder at the next Save. */
   changes?: FolderChange[];
   /** Files no Document has any more, removed at the next Save. */
@@ -224,6 +243,10 @@ export function createProject(d: ProjectDeps): HostProject {
   const saved = new Map<string, { path: string; text: string }>();
   /** What each file held when the app last read or wrote it (`hashOf`), and what a save the app died in may have put there since. */
   const seen = new Map<string, string[]>();
+  /** The same for the file beside a plain one, for those that have one. */
+  const views = new Map<string, string[]>();
+  /** New files this app began to write: what is beside one of them is its own, whether or not that one got there. */
+  const begun = new Set<string>();
   /** The folder a Document without a file goes in, if not the top one. */
   const dirs = new Map<string, string>();
   /** Where Save As takes a Document's attachments from, until it is saved in the new folder. */
@@ -267,16 +290,23 @@ export function createProject(d: ProjectDeps): HostProject {
     const data = d.store.get(doc) ?? null;
     let text = typeof data === 'object' && data ? texts.get(data) : undefined;
     if (text === undefined) {
-      text = JSON.stringify(data);
+      text = isPlain(doc) && typeof plainText(data) === 'string' ? `${plainText(data)}\n${viewOf(doc) ?? ''}` : JSON.stringify(data);
       if (typeof data === 'object' && data) texts.set(data, text);
     }
     return `${d.store.info(doc)?.name}\n${text}`;
   };
   const isPlain = (doc: string) => !!d.kinds().get(d.store.info(doc)?.kind ?? '')?.plain;
+  const plainText = (data: Json | undefined) => (data && typeof data === 'object' && !Array.isArray(data) && typeof data.text === 'string' ? data.text : undefined);
+  /** What is in a Document's file. Undefined for a plain one whose text is not made yet. */
   const fileText = (doc: string) => {
     const data = d.store.get(doc)!;
-    if (!isPlain(doc)) return docFileText(d.store.info(doc)!.kind, data);
-    return data && typeof data === 'object' && !Array.isArray(data) && typeof data.text === 'string' ? data.text : '';
+    return isPlain(doc) ? plainText(data) : docFileText(d.store.info(doc)!.kind, data);
+  };
+  /** What is in the file beside it, if it needs one. */
+  const viewOf = (doc: string): string | undefined => {
+    const data = isPlain(doc) ? d.store.get(doc) : undefined;
+    const b = data && typeof data === 'object' && !Array.isArray(data) ? data.beside : undefined;
+    return b && typeof b === 'object' && Object.keys(b).length ? viewText(b) : undefined;
   };
   const savable = () => {
     const kinds = d.kinds();
@@ -305,6 +335,15 @@ export function createProject(d: ProjectDeps): HostProject {
     const r = readText(new Uint8Array(await (await d.files.readBlob(folder, path)).arrayBuffer()));
     if ('error' in r) throw new Error(r.error);
     return r.text;
+  }
+  /** What is beside a plain file. Nothing there is no error. */
+  async function readBeside(folder: string, path: string): Promise<{ data: Json; text: string } | undefined> {
+    const text = await d.files.read(folder, path + VIEW).catch(() => undefined);
+    if (text === undefined) return undefined;
+    const r = readView(text);
+    if ('data' in r) return { ...r, text };
+    d.notify(`The settings of “${baseOf(path)}” were left out. They are in “${baseOf(path)}${VIEW}”, and ${r.error}.`, { kind: 'error' });
+    return undefined;
   }
   /** The text in a Document's file, as the app compares it. */
   const readOwn = (doc: string, folder: string, path: string) => (isPlain(doc) ? readPlain(folder, path) : d.files.read(folder, path));
@@ -339,11 +378,12 @@ export function createProject(d: ProjectDeps): HostProject {
     return 'error' in r ? r : { ...r, seen: hashOf(text) };
   }
   /** Add a Document that was read from `path`. Not an Undo step: nothing was changed. */
-  function add(l: { path: string; kind: string; name: string; data: Json; seen: string }): string {
+  function add(l: { path: string; kind: string; name: string; data: Json; seen: string; view?: string }): string {
     const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
     paths.set(id, l.path);
     saved.set(id, { path: l.path, text: textOf(id) });
     seen.set(id, [l.seen]);
+    if (l.view !== undefined) views.set(id, [l.view]);
     return id;
   }
 
@@ -375,7 +415,9 @@ export function createProject(d: ProjectDeps): HostProject {
           return `${file.path} could not be read: ${message(e)}`;
         }
       };
-      for (const r of await eachOf(await walk(id), read)) typeof r === 'string' ? problems.push(r) : loaded.push(r);
+      const found = await walk(id);
+      for (const k of new Set(found.map(x => x.kind))) if (d.kinds().get(k)?.plain) await d.prepare?.(k);
+      for (const r of await eachOf(found, read)) typeof r === 'string' ? problems.push(r) : loaded.push(r);
     } catch (e) {
       d.notify(`“${f.name}” could not be read: ${message(e)}`, { kind: 'error' });
       return false;
@@ -386,6 +428,8 @@ export function createProject(d: ProjectDeps): HostProject {
     paths.clear();
     saved.clear();
     seen.clear();
+    views.clear();
+    begun.clear();
     moving.clear();
     dirs.clear();
     from.clear();
@@ -413,6 +457,8 @@ export function createProject(d: ProjectDeps): HostProject {
     paths.set(id, path);
     saved.set(id, { path, text });
     seen.set(id, [hashOf(file)]);
+    const view = viewOf(id);
+    view === undefined ? views.delete(id) : views.set(id, [hashOf(view)]);
     from.delete(id);
     step();
   }
@@ -449,7 +495,10 @@ export function createProject(d: ProjectDeps): HostProject {
     const listing = new Map<string, Set<string>>();
     for (const dir of new Set(items.map(it => parentPath(it.saved?.path ?? it.path ?? '')))) {
       try {
-        listing.set(dir, new Set((await d.files.list(f.id, dir)).map(e => e.name)));
+        const names = (await d.files.list(f.id, dir)).map(e => e.name);
+        // Beside a file that is gone: what takes its name would get those settings.
+        const left = names.filter(n => n.endsWith(VIEW)).map(n => n.slice(0, -VIEW.length)).filter(n => !begun.has(joinPath(dir, n)));
+        listing.set(dir, new Set([...names, ...left]));
       } catch {
         listing.set(dir, new Set());
       }
@@ -471,6 +520,7 @@ export function createProject(d: ProjectDeps): HostProject {
       d.notify('Nothing was saved. Undo brings back what you deleted.');
       return false;
     }
+    for (const k of new Set(savable().filter(x => fileText(x.id) === undefined).map(x => x.kind))) await d.prepare?.(k);
     await finishMoves(f);
     const written = new Set<string>();
     const failed: string[] = [];
@@ -488,17 +538,22 @@ export function createProject(d: ProjectDeps): HostProject {
       }
       writes = writes.filter(w => !left.has(w.id));
       if (round && !writes.length) break;
-      for (const w of writes) if (w.path !== saved.get(w.id)?.path) moving.set(w.id, { path: w.path });
+      for (const w of writes) if (w.path !== saved.get(w.id)?.path) moving.set(w.id, { path: w.path }), begun.add(w.path);
       await d.keepSession?.();
       for (const w of writes) {
         const doc = d.store.info(w.id);
         if (!doc) continue;
         try {
           const text = textOf(w.id);
-          const file = fileText(w.id);
+          const file = fileText(w.id), view = viewOf(w.id), there = w.path === saved.get(w.id)?.path;
+          if (file === undefined) throw new Error('the plugin for it is not loaded.');
           // Its attachments first, so no file ever refers to one that is not there.
           for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (diskDir(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
+          // What is beside it too: settings for what is not in the file yet do no harm.
+          if (view !== undefined && !(there && views.get(w.id)?.at(-1) === hashOf(view))) await d.files.write(f.id, w.path + VIEW, view);
           await d.files.write(f.id, w.path, file);
+          // Not those of what had this name before, either.
+          if (view === undefined && (views.has(w.id) || (!there && isPlain(w.id)))) await d.files.remove(f.id, w.path + VIEW);
           took(w.id, w.path, text, file);
           written.add(w.id);
         } catch (e) {
@@ -514,7 +569,10 @@ export function createProject(d: ProjectDeps): HostProject {
       }
       for (const r of [...leftover]) {
         try {
-          if (!(await inUse(f, r))) await d.files.remove(f.id, r);
+          if (!(await inUse(f, r))) {
+            await d.files.remove(f.id, r);
+            await d.files.remove(f.id, r + VIEW);
+          }
           leftover = leftover.filter(x => x !== r);
           revision++;
         } catch (e) {
@@ -540,8 +598,9 @@ export function createProject(d: ProjectDeps): HostProject {
   async function changedSince(f: FolderInfo, doc: string): Promise<boolean> {
     const own = saved.get(doc)?.path, was = seen.get(doc);
     if (own === undefined || !was || !d.store.info(doc)) return false;
-    const there = await readOwn(doc, f.id, own).catch(() => undefined);
-    return there !== undefined && !was.includes(hashOf(there)) && there !== fileText(doc);
+    const other = (there: string | undefined, was: string[], now: string | undefined) => there !== undefined && !was.includes(hashOf(there)) && there !== now;
+    if (other(await readOwn(doc, f.id, own).catch(() => undefined), was, fileText(doc))) return true;
+    return views.has(doc) && other(await d.files.read(f.id, own + VIEW).catch(() => undefined), views.get(doc)!, viewOf(doc));
   }
 
   async function readAgain(): Promise<void> {
@@ -553,10 +612,13 @@ export function createProject(d: ProjectDeps): HostProject {
         if (!isPlain(id) || unsaved(id) || folderId !== f.id || !(await changedSince(f, id).catch(() => false))) continue;
         const path = saved.get(id)?.path;
         const text = path === undefined ? undefined : await readPlain(f.id, path).catch(() => undefined);
+        const view = text === undefined ? undefined : await readBeside(f.id, path!);
         if (text === undefined || !d.store.info(id) || unsaved(id)) continue;
-        d.store.reload(id, { text });
+        const { beside: _, ...data } = d.store.get(id) as { [k: string]: Json };
+        d.store.reload(id, { ...data, text, ...(view ? { beside: view.data } : {}) });
         saved.set(id, { path: path!, text: textOf(id) });
         seen.set(id, [hashOf(text)]);
+        view ? views.set(id, [hashOf(view.text)]) : views.delete(id);
         names.push(name);
       }
       if (!names.length) return;
@@ -583,10 +645,11 @@ export function createProject(d: ProjectDeps): HostProject {
     if (kindAt(path) !== 'file' || at === undefined) return no(unseen(path));
     const ofDoc = kindOfFile(name, docEndings());
     const plain = [...d.kinds().values()].filter(k => k.plain);
-    const kind = kindOfFile(name, plain.map(k => ({ id: k.id, extension: k.extension! })))?.kind ?? plain[0]?.id;
+    const kind = kindOfFile(name, plain.flatMap(k => [k.extension!, ...(k.opens ?? []).filter(e => e !== '*')].map(extension => ({ id: k.id, extension }))))?.kind ?? plain.find(k => k.opens?.includes('*'))?.id;
     if (!ofDoc && !kind) return no(`No editor here opens “${name}”.`);
     let made: Parameters<typeof add>[0];
     try {
+      if (d.kinds().get(ofDoc?.kind ?? kind!)?.plain) await d.prepare?.(ofDoc?.kind ?? kind!);
       if (ofDoc) {
         const r = await readDoc(folder, at, ofDoc.kind);
         if ('error' in r) return no(`“${name}” cannot be opened: ${r.error}.`);
@@ -594,8 +657,8 @@ export function createProject(d: ProjectDeps): HostProject {
       } else {
         const { size } = await d.files.stat(folder, at);
         if (size > MOST_TEXT) return no(`“${name}” is too big to edit here: it is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MOST_TEXT / 1024 / 1024} MB is the most.`);
-        const text = await readPlain(folder, at);
-        made = { path: at, kind: kind!, name, data: { text }, seen: hashOf(text) };
+        const text = await readPlain(folder, at), view = await readBeside(folder, at);
+        made = { path: at, kind: kind!, name, data: { text, ...(view ? { beside: view.data } : {}) }, seen: hashOf(text), ...(view ? { view: hashOf(view.text) } : {}) };
       }
     } catch (e) {
       return no(`“${name}” cannot be opened: ${message(e)}.`);
@@ -652,6 +715,8 @@ export function createProject(d: ProjectDeps): HostProject {
       step();
       saved.clear();
       seen.clear();
+      views.clear();
+      begun.clear();
       moving.clear();
       leftover = [];
       if (old && arranged) d.notify(`“${old.name}” stays as it was: what you moved, renamed or deleted there was not saved.`);
@@ -672,6 +737,7 @@ export function createProject(d: ProjectDeps): HostProject {
     paths.delete(id);
     saved.delete(id);
     seen.delete(id);
+    views.delete(id);
   }
 
   /** Do the changes to the folder on the disk, one by one. Says whether there were any; what went wrong goes in `failed`. */
@@ -696,6 +762,7 @@ export function createProject(d: ProjectDeps): HostProject {
       try {
         const there = c.op !== 'move' || (await isThere(c.from, c.kind));
         if (c.op === 'move' && there && !c.started && (await taken(c.to))) throw new Error(`there is already a “${baseOf(c.to)}” there`);
+        if (c.op === 'move' && there && !c.started && c.kind === 'file' && (await taken(c.to + VIEW))) throw new Error(`there is already a “${baseOf(c.to)}${VIEW}” there, which would be taken for its settings`);
         if (!c.started) changes = [(c = { ...c, started: true }), ...changes.slice(1)];
         // The session knows what was done before this, and that this has begun.
         await d.keepSession?.();
@@ -711,8 +778,13 @@ export function createProject(d: ProjectDeps): HostProject {
         }
         // The pictures of the Documents in it go with the folder. Undo brings those Documents back, so they are kept in the app.
         if (c.op === 'delete') for (const p of paths.values()) if (inside(p, c.path) !== undefined) await d.attachments?.hold(await onDisk(p), { folder: f.id, dir: parentPath(p) });
+        // What is beside a file goes where that goes, and first: if the app dies in between, the file is still to be moved.
+        if (c.op === 'move' && there && c.kind === 'file' && (await exact(c.from + VIEW))) await d.files.move(f.id, c.from + VIEW, c.to + VIEW, 'file');
         if (c.op === 'make') await d.files.makeFolder(f.id, c.path);
-        else if (c.op === 'delete') await d.files.remove(f.id, c.path, c.kind);
+        else if (c.op === 'delete') {
+          await d.files.remove(f.id, c.path, c.kind);
+          if (c.kind === 'file') await d.files.remove(f.id, c.path + VIEW);
+        }
         // Gone from where it was: moved by a save the app died in, or by something else. Either way there is nothing to do.
         else if (there) await d.files.move(f.id, c.from, c.to, c.kind);
       } catch (e) {
@@ -967,7 +1039,10 @@ export function createProject(d: ProjectDeps): HostProject {
       for (const [p, k] of now) known.set(p, k);
     }
     const out = new Map<string, ProjectEntry>();
+    const names = new Set(found.map(e => e.name));
     for (const e of found) {
+      // It goes wherever the file it is beside goes, so it is not shown as one of its own.
+      if (e.name.endsWith(VIEW) && names.has(e.name.slice(0, -VIEW.length))) continue;
       const p = forward(changes, joinPath(at!, e.name));
       if (p !== undefined && parentPath(p) === dir) out.set(baseOf(p), { name: baseOf(p), kind: e.kind });
     }
@@ -1032,7 +1107,7 @@ export function createProject(d: ProjectDeps): HostProject {
       ...(folderId ? { folder: folderId } : {}),
       ...(removed().length ? { removed: removed() } : {}),
       ...(changes.length ? { changes: [...changes] } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(views.has(x.id) ? { view: views.get(x.id)! } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
@@ -1042,13 +1117,16 @@ export function createProject(d: ProjectDeps): HostProject {
       for (const [id, x] of Object.entries(s.docs)) {
         if (!d.store.info(id)) continue;
         // The session was written just before the save, so it holds what the save was writing.
-        if (x.to) moving.set(id, { path: x.to, text: fileText(id) });
+        if (x.to) moving.set(id, { path: x.to, text: fileText(id) }), begun.add(x.to);
         if (x.dir) dirs.set(id, x.dir);
         if (x.path) paths.set(id, x.path);
         if (x.from) from.set(id, { folder: x.from, dir: x.fromDir ?? diskDir(id) });
         if (!x.path) continue;
         // The app may have died just after it wrote what it holds now.
-        if (Array.isArray(x.seen)) seen.set(id, [...new Set([...x.seen, hashOf(fileText(id))])].slice(-5));
+        // What may have been written just before the app stopped. First: the last one is what is known to be there.
+        const also = (was: string[], now: string | undefined) => [...new Set([...(now === undefined ? [] : [hashOf(now)]), ...was.slice(-5)])];
+        if (Array.isArray(x.seen)) seen.set(id, also(x.seen, fileText(id)));
+        if (Array.isArray(x.view)) views.set(id, also(x.view, viewOf(id)));
         // An unsaved one still owns its file; its text is unknown, so it never matches.
         saved.set(id, { path: x.path, text: x.unsaved ? '' : textOf(id) });
       }

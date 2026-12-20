@@ -7,6 +7,9 @@ import type { DataEvent, DocumentInfo, Json, Selection } from '@chimerikal/plugi
 import { apply, diff, frozen, invert, plain, type Patch } from './patch';
 import type { UndoStack } from './undo';
 
+/** A kind's `settle` (see DocumentKind), or the data as it is for a kind that has none. */
+export type Settle = (kind: string, data: Json, o: { was?: Json; name: string }) => Json;
+
 /**
  * One value a Document had. Undo steps know the two they go between. A Patch only fits its own value, so when a
  * Document leaves one any other way than by such a step (`reload`, closing), the State keeps the value itself, for
@@ -32,7 +35,10 @@ export class DataStore {
   /** Edits still going on, by the function that finishes them. */
   private going = new Map<() => void, { doc: string; timer: ReturnType<typeof setTimeout> }>();
 
-  constructor(private undo?: UndoStack) {
+  constructor(
+    private undo?: UndoStack,
+    private settle: Settle = (_, data) => data,
+  ) {
     undo?.beforeMove(() => this.flush());
   }
 
@@ -87,7 +93,13 @@ export class DataStore {
   add(doc: { id?: string; kind: string; name: string }, data: Json): string {
     let id = doc.id;
     while (!id || this.docs.has(id)) id = `doc${this.nextId++}`;
-    this.docs.set(id, { info: { id, kind: doc.kind, name: doc.name }, data: frozen(plain(data)), state: {}, selection: { items: [] } });
+    let own = plain(data);
+    try {
+      own = this.settled(doc, own);
+    } catch (e) {
+      console.error(`“${doc.name}” is left as it is`, e);
+    }
+    this.docs.set(id, { info: { id, kind: doc.kind, name: doc.name }, data: frozen(own), state: {}, selection: { items: [] } });
     this.emit({ type: 'documents' });
     return id;
   }
@@ -128,7 +140,7 @@ export class DataStore {
   reload(doc: string, data: Json) {
     this.flush(doc);
     const d = this.need(doc);
-    const patch = diff(d.data, plain(data));
+    const patch = diff(d.data, this.settled(d.info, plain(data), d.data));
     if (patch.length) this.put(doc, {}, frozen(apply(d.data, patch)), 'reload', 'Reload');
   }
 
@@ -137,12 +149,25 @@ export class DataStore {
     const d = this.need(doc);
     const before = d.info.name;
     if (!name || name === before) return;
-    const put = (n: string) => {
-      this.need(doc).info.name = n;
+    // The name may say something about the data, as the ending of a file does.
+    this.become(doc, { name }, diff(d.data, this.settled({ kind: d.info.kind, name }, d.data, d.data)), 'Rename Document');
+  }
+  /** Another name or kind, with the data that goes with it, as one Undo step. */
+  private become(doc: string, as: { kind?: string; name: string }, patch: Patch, label: string) {
+    const d = this.need(doc);
+    const from = { kind: d.info.kind, name: d.info.name, state: d.state }, to = { kind: d.info.kind, ...as, state: patch.length ? ({} as State) : d.state };
+    const go = (a: typeof from, b: typeof from, p: Patch, cause: 'change' | 'undo' | 'redo') => {
+      const now = this.need(doc);
+      // Items of one kind mean nothing in another.
+      if (a.kind !== b.kind) now.selection = { items: [] };
+      now.info.kind = b.kind;
+      now.info.name = b.name;
+      if (p.length) this.put(doc, b.state, frozen(apply(now.state === a.state ? now.data : a.state.data!, p)), cause, label, now.state === a.state);
       this.emit({ type: 'documents' });
+      if (cause !== 'change') this.check(doc);
     };
-    put(name);
-    this.undo?.push({ label: 'Rename Document', doc, undo: () => put(before), redo: () => put(name) });
+    go(from, to, patch, 'change');
+    this.undo?.push({ label, doc, undo: () => go(to, from, invert(patch), 'undo'), redo: () => go(from, to, patch, 'redo') });
   }
 
   /** Give a Document the name its file got. Not an Undo step: what moved the file is one. */
@@ -207,19 +232,7 @@ export class DataStore {
   convert(doc: string, kind: string, data: Json, label: string, name = this.need(doc).info.name) {
     this.flush(doc);
     const d = this.need(doc);
-    const from = { kind: d.info.kind, name: d.info.name, state: d.state }, to = { kind, name, state: {} as State };
-    const patch = diff(d.data, plain(data));
-    const go = (a: typeof from, b: typeof from, p: Patch, cause: 'change' | 'undo' | 'redo') => {
-      const now = this.need(doc);
-      // Items of one kind mean nothing in the other.
-      now.info.kind = b.kind;
-      now.info.name = b.name;
-      now.selection = { items: [] };
-      this.put(doc, b.state, frozen(apply(now.state === a.state ? now.data : a.state.data!, p)), cause, label, now.state === a.state);
-      this.emit({ type: 'documents' });
-    };
-    go(from, to, patch, 'change');
-    this.undo?.push({ label, doc, undo: () => go(to, from, invert(patch), 'undo'), redo: () => go(from, to, patch, 'redo') });
+    this.become(doc, { kind, name }, diff(d.data, this.settled({ kind, name }, plain(data))), label);
   }
 
   selection(doc: string): Selection {
@@ -256,13 +269,32 @@ export class DataStore {
     if (!d) throw new Error(`No Document called “${doc}”.`);
     return d;
   }
+  /** The data with everything in it that follows from the rest, as its kind has it. Throws if the kind cannot have it so. */
+  private settled(info: { kind: string; name: string }, data: Json, was?: Json): Json {
+    const out = this.settle(info.kind, data, { name: info.name, ...(was === undefined ? {} : { was }) });
+    return out === data ? data : plain(out);
+  }
+  /** The same for data that is there already: made while the kind's code was not loaded yet. */
+  private check(doc: string) {
+    const d = this.need(doc);
+    try {
+      const data = this.settled(d.info, d.data);
+      if (data !== d.data) this.put(doc, {}, frozen(data), 'reload', 'Reload');
+    } catch (e) {
+      console.error(`“${d.info.name}” is left as it is`, e);
+    }
+  }
   /** Apply a change as one Undo step. An empty one is no step. */
-  private step(doc: string, label: string, patch: Patch) {
+  private step(doc: string, label: string, change: Patch) {
+    if (!change.length) return;
+    const d = this.need(doc), next = apply(d.data, change), data = this.settled(d.info, next, d.data);
+    const patch = data === next ? change : diff(d.data, data);
     if (!patch.length) return;
     const from = this.need(doc).state, to: State = {};
     const go = (a: State, b: State, p: Patch, cause: 'change' | 'undo' | 'redo') => {
       const d = this.need(doc);
       this.put(doc, b, frozen(apply(d.state === a ? d.data : a.data!, p)), cause, label, d.state === a);
+      if (cause !== 'change') this.check(doc);
     };
     go(from, to, patch, 'change');
     this.undo?.push({ label, doc, undo: () => go(to, from, invert(patch), 'undo'), redo: () => go(from, to, patch, 'redo') });
@@ -278,9 +310,10 @@ export class DataStore {
   }
   /**
    * Say that what is known about the Documents changed though they did not: a kind's code loaded, so their Items
-   * can now be named and listed.
+   * can now be named and listed, and their data settled.
    */
   kindsChanged() {
+    for (const id of this.docs.keys()) this.check(id);
     if (this.docs.size) this.emit({ type: 'documents' });
   }
 

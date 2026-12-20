@@ -10,12 +10,18 @@ import { DataStore, UndoStack, type KindInfo } from '@chimerikal/core';
 import type { FilesService, FolderEntry, Json } from '@chimerikal/plugin-api';
 import { attachmentPath, attachmentsIn, createAttachments, type AttachmentStore } from '../src/attachments';
 import { forward, inside, type FolderChange } from '../src/changes';
-import { createProject, docFileText, parentPath, readDocFile, type SavedProject } from '../src/project';
+import { createLayout } from '@chimerikal/layout-core';
+import { readSession } from '../src/session';
+import { createProject, docFileText, parentPath, readDocFile, viewText, type SavedProject } from '../src/project';
 
 const EXT = '.scene.json';
+const VIEW = '.view.json';
+type Plain = { text: string; size?: number; beside?: Json };
 const kinds = new Map<string, KindInfo>([
   ['scene', { id: 'scene', title: 'Scene', plugin: 'p', extension: EXT }],
-  ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, was: [{ id: 'text', extension: '.text.json' }] }],
+  ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, opens: ['*'], was: [{ id: 'text', extension: '.text.json' }] }],
+  // One that keeps something worked out of its text, and may have more than its text holds (`beside`).
+  ['data', { id: 'data', title: 'Data', plugin: 'p', extension: '.py', plain: true, opens: ['.js'], settle: d => (((x: Plain) => (x.size === x.text.length ? d : { ...x, size: x.text.length })) as (x: Json) => Json)(d) }],
 ]);
 
 /** A disk that outlives the app. With `fold`, names that differ only in case are the same file. */
@@ -40,7 +46,7 @@ interface Saved {
 /** The app on a disk. It dies just before its `dieAt`th change to the disk; `fail` makes some changes fail instead. */
 function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, path: string) => boolean } = {}) {
   const undo = new UndoStack();
-  const store = new DataStore(undo);
+  const store = new DataStore(undo, (kind, data, o) => kinds.get(kind)?.settle?.(data, o) ?? data);
   const notes: string[] = [], asked: string[] = [];
   let steps = 0;
   let died = () => {};
@@ -119,7 +125,8 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
   });
   const capture = (): Saved => structuredClone({ docs: store.documents().map(d => ({ id: d.id, kind: d.kind, name: d.name, data: store.get(d.id)! })), project: project.snapshot() });
   for (const d of from?.docs ?? []) store.add({ id: d.id, kind: d.kind, name: d.name }, d.data);
-  if (from) project.restore(from.project);
+  // As the app does it: what the session file does not bring back is not there.
+  if (from) project.restore(readSession(JSON.parse(JSON.stringify({ version: 1, workspaces: [{ id: 'w', name: 'W', layout: createLayout({ type: 'x' }) }], project: from.project })))!.project!);
   const attachments = createAttachments({
     files, store: kept, notify: m => notes.push(m), homes: doc => project.homes(doc),
     used: () => new Set(store.documents().flatMap(d => [...attachmentsIn(store.get(d.id))])),
@@ -140,11 +147,17 @@ function expectPictures(disk: Disk, { changes = [], removed = [] }: { changes?: 
 
 /** Every open Document is complete in its file, and the Project holds nothing else but the user's own files. */
 function expectSaved(a: ReturnType<typeof app>, disk: Disk, own: string[]) {
-  const at = a.store.documents().map(d => {
+  const at = a.store.documents().flatMap(d => {
     const path = disk.key(a.project.pathOf(d.id)!);
-    if (d.kind === 'text') expect({ text: disk.files.get(path) }, `${d.name} in ${path}`).toEqual(a.store.get(d.id));
-    else expect(readDocFile(disk.files.get(path) ?? '', 'scene'), `${d.name} in ${path}`).toEqual({ data: a.store.get(d.id) });
-    return path;
+    if (d.kind !== 'scene') {
+      const { text, beside } = a.store.get(d.id) as Plain;
+      expect(disk.files.get(path), `${d.name} in ${path}`).toBe(text);
+      const view = disk.files.get(disk.key(path + VIEW));
+      expect(view === undefined ? undefined : JSON.parse(view).data, `beside ${d.name} in ${path}`).toEqual(beside);
+      return beside ? [path, disk.key(path + VIEW)] : [path];
+    }
+    expect(readDocFile(disk.files.get(path) ?? '', 'scene'), `${d.name} in ${path}`).toEqual({ data: a.store.get(d.id) });
+    return [path];
   });
   expect(new Set(at).size).toBe(at.length);
   expect([...disk.files.keys()].sort()).toEqual([...at, ...own].sort());
@@ -162,7 +175,7 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
   });
 
   it('keeps every Document, and the user’s own files, however often it dies', async () => {
-    const name = fc.constantFrom('a', 'A', 'b', 'B', 'c', 'a.md', 'data.CSV');
+    const name = fc.constantFrom('a', 'A', 'b', 'B', 'c', 'a.md', 'data.CSV', 'a.py', 'calc.js');
     const edit = fc.oneof(
       fc.record({ op: fc.constant('rename' as const), i: fc.nat(5), name }),
       fc.record({ op: fc.constant('change' as const), i: fc.nat(5) }),
@@ -176,8 +189,11 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
       fc.record({ op: fc.constant('name' as const), i: fc.nat(9), name }),
       fc.record({ op: fc.constant('drop' as const), i: fc.nat(9) }),
       // One of the user's text files becomes a Document.
-      fc.record({ op: fc.constant('open' as const), i: fc.nat(3) }),
-      fc.record({ op: fc.constant('write' as const), name }),
+      fc.record({ op: fc.constant('open' as const), i: fc.nat(4) }),
+      fc.record({ op: fc.constant('write' as const), name, kind: fc.constantFrom('text', 'data', 'data') }),
+      // What its text has no place for, or that no more.
+      fc.record({ op: fc.constant('beside' as const), i: fc.nat(5), n: fc.nat(2) }),
+      fc.record({ op: fc.constant('beside' as const), i: fc.nat(5), n: fc.nat(2) }),
       fc.record({ op: fc.constant('undo' as const) }),
       fc.record({ op: fc.constant('save' as const) }),
     );
@@ -185,10 +201,13 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
       fc.asyncProperty(fc.uniqueArray(fc.constantFrom('a', 'b', 'c', 'art/a', 'art/b'), { maxLength: 5 }), fc.array(edit, { minLength: 1, maxLength: 7 }), fc.array(fc.nat(8), { minLength: 1, maxLength: 3 }), fc.boolean(), fc.boolean(), async (start, edits, deaths, late, editAfter) => {
         const disk = new Disk(fold);
         // A file of the user's that looks like a Document but is not one: never opened, so never written over.
-        const texts = ['data.csv', 'art/README', 'art/a.md', 'old.text.json'];
-        const own = [`A.001${EXT}`, 'notes.txt', 'art/mine.txt', 'art/in/deep.txt', ...texts.slice(0, 3)];
+        const texts = ['data.csv', 'art/README', 'art/a.md', 'calc.js', 'old.text.json'];
+        const own = [`A.001${EXT}`, 'notes.txt', 'art/mine.txt', 'art/in/deep.txt', ...texts.slice(0, 4)];
         for (const p of own) disk.files.set(p, `mine ${p}`);
-        disk.files.set(texts[3]!, docFileText('text', { text: 'old' }));
+        // One with something beside it, which goes where it goes whether or not it is open.
+        const beside = { view: 'mine' };
+        disk.files.set(`calc.js${VIEW}`, viewText(beside));
+        disk.files.set(texts[4]!, docFileText('text', { text: 'old' }));
         // Some have a picture that is only on the disk.
         start.forEach((p, n) => {
           const ref = `attachment:images/old-00000000000${n}.png`;
@@ -216,13 +235,15 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
           else if (e.op === 'name' && both.length) a.project.renameEntry(both[e.i % both.length]!, e.name);
           else if (e.op === 'drop' && both.length) a.project.deleteEntries({ paths: [both[e.i % both.length]!] });
           else if (e.op === 'undo') a.undo.undo();
-          else if (e.op === 'write') a.store.add({ kind: 'text', name: e.name }, { text: `new ${n++}` });
+          else if (e.op === 'write') a.store.add({ kind: e.kind, name: e.name }, { text: `new ${n++}` });
           else if (e.op === 'open') {
             const f = settle().find(x => x.was === texts[e.i]);
             // Not one that was deleted, or is open.
             if (!f?.now || !both.includes(f.now)) continue;
             expect(await a.project.openFile(f.now), a.notes.at(-1)).toBeTypeOf('string');
-            expect(a.store.info(a.project.docAt(f.now)!)?.name).toBe(f.now.slice(f.now.lastIndexOf('/') + 1));
+            const id = a.project.docAt(f.now)!;
+            expect(a.store.info(id)?.name).toBe(f.now.slice(f.now.lastIndexOf('/') + 1));
+            expect((a.store.get(id) as Plain).beside).toEqual(f.was === 'calc.js' ? beside : undefined);
             mine = mine.filter(x => x.was !== f.was);
           }
           else if (e.op === 'save' && deaths[0]! > 6) {
@@ -230,14 +251,15 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
             if ((await a.save()) === 'died') return;
             mine = then;
           }
-          if (!['rename', 'change', 'add', 'delete', 'picture'].includes(e.op)) continue;
+          if (!['rename', 'change', 'add', 'delete', 'picture', 'beside'].includes(e.op)) continue;
           const docs = a.store.documents();
           const d = 'i' in e ? docs[e.i % docs.length] : undefined;
           if (e.op === 'add') a.store.add({ kind: 'scene', name: e.name }, n++);
           else if (!d) continue;
           else if (e.op === 'rename') a.store.rename(d.id, e.name);
-          else if (e.op === 'change') a.store.change(d.id, 'Edit', () => (d.kind === 'text' ? { text: `typed ${n++}` } : n++));
-          else if ((e.op !== 'picture' && e.op !== 'delete') || (e.op === 'picture' && d.kind === 'text')) continue;
+          else if (e.op === 'change') a.store.change(d.id, 'Edit', x => (d.kind === 'scene' ? n++ : void (x.text = `typed ${n++}`)));
+          else if (e.op === 'beside') d.kind === 'data' && a.store.change(d.id, 'Set', (x: Plain) => void (e.n ? (x.beside = { n: e.n }) : delete x.beside));
+          else if ((e.op !== 'picture' && e.op !== 'delete') || (e.op === 'picture' && d.kind !== 'scene')) continue;
           else if (e.op === 'picture') {
             const ref = await a.attachments.add(new Blob([`picture ${e.n}`], { type: 'image/png' }), 'p.png');
             a.store.change(d.id, 'Insert', was => ({ v: was, ref, n: n++ }));
@@ -259,13 +281,14 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
           // The user goes on working before saving again.
           const first = a.store.documents()[0];
           if (editAfter && k === 1 && first) {
-            a.store.change(first.id, 'Edit', () => (first.kind === 'text' ? { text: 'later' } : -1));
+            a.store.change(first.id, 'Edit', x => (first.kind === 'scene' ? -1 : void (x.text = 'later')));
             want = a.capture().docs;
           }
           result = await a.save();
         }
         expect(result, a.notes.join('\n')).toBe(true);
-        expectSaved(a, disk, mine.flatMap(m => m.now ?? []));
+        expectSaved(a, disk, mine.flatMap(m => (m.now === undefined ? [] : m.was === 'calc.js' ? [m.now, m.now + VIEW] : m.now)));
+        for (const m of mine) if (m.now !== undefined && m.was === 'calc.js') expect(disk.files.get(m.now + VIEW)).toBe(viewText(beside));
         expectPictures(disk);
         for (const m of mine) if (m.now !== undefined) expect(disk.files.get(m.now)).toBe(`mine ${m.was}`);
         for (const d of a.store.documents()) expect(a.project.dirOf(d.id)).toBe(dirs.get(d.id));

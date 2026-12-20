@@ -430,12 +430,16 @@ _Avoid_: Detection (that is how a suggestion is found, not what the user sees), 
 A Representation of a Sequence or Mapping of similar Records: one row per Record, one column per field. It works on any data of that shape, not only graphs.
 _Avoid_: Grid (a Grid is a Sequence of equal-length Sequences), spreadsheet
 
-**Code** (Representation):
-A Representation that prints every Binding as a literal in the current Notation, with any saved schemas. It shows exactly what would be saved. Not to be confused with the Code echo, which shows one Operation.
-_Avoid_: Source (clashes with Data source), raw, stored data
+**Data as code**:
+A Data Document's file is ordinary Python, JSON or JavaScript. The app reads the values in it and never runs it, and a change rewrites only the value it changed. The Data Visualizer and the Text Editor show the same file. Not to be confused with the Code echo, which shows one Operation.
+_Avoid_: Code view, source (clashes with Data source), script
+
+**View file**:
+The small file beside a plain one, `party.py.view.json`, for what its text has no place for, such as how a graph is drawn. It goes wherever its file goes.
+_Avoid_: Sidecar (that is a process here), metadata, settings file
 
 **Notation**:
-The programming language whose type names and syntax the Data Visualizer uses, such as Python or JavaScript.
+The language whose type names and syntax the Data Visualizer uses: that of the Document's file, so Python, JSON or JavaScript.
 _Avoid_: Language mode, syntax
 
 **Operation**:
@@ -463,7 +467,7 @@ The control strip a Step-through shows at the bottom of the Area's Main region: 
 _Avoid_: Player, transport
 
 **Data source**:
-Where the Data Visualizer's Bindings come from: a Document of its own kind (`dataviz.data`, saved as a `.data.json` file in the Project), later a JSON, YAML or CSV file read as one, or a Live session.
+Where the Data Visualizer's Bindings come from: a Document of its own kind (`dataviz.data`, saved as a Python, JSON or JavaScript file in the Project), later a YAML or CSV file read as one, or a Live session.
 _Avoid_: Backend, provider, feed, Scratch (the prototype's name for its in-memory data, before it became a Document)
 
 **Live session**:

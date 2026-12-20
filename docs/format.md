@@ -12,19 +12,25 @@ description; the files themselves say `"version": 1`. The decision behind it is
 
   | Extension | Kind | Plugin |
   |---|---|---|
-  | `.data.json` | `dataviz.data` | Data Visualizer |
+  | `.py`, `.json`, `.js` | `dataviz.data` | Data Visualizer (see "Data as code", §3) |
   | `.scene.json` | `scene` | Demo editors |
   | `.richtext.json` | `richtext` | Text Editor |
   | `.txt`, or any other | `text` | Text Editor (see "Plain files" below) |
 
   A kind whose files had another extension still reads them (`was` in `plugin.json`), and gives them the new one at the
-  next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`, and a `text` was JSON, with `.text.json`.
+  next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`, a `text` was JSON, with `.text.json`,
+  and a `dataviz.data` was JSON in the form of §2, with `.data.json`.
 
-- **Plain files.** A Text's file is its text and nothing else (`plain` in `plugin.json`). Files like that, such as `.txt`,
+- **Plain files.** A Text's file is its text and nothing else (`plain` in `plugin.json`), and so is a Data Document's. Files like that, such as `.txt`,
   `.md`, `.csv` and source code, are not opened with the folder, but one at a time when the user asks. They have to be UTF-8
   and at most 2 MB. Every character is kept: line endings, also where they are mixed, and a byte order mark. A new line gets
   the ending most others have. The Document goes by the file's whole name (`data.csv`); a name without an ending gets `.txt`
-  when it is first saved.
+  when it is first saved, and Data gets `.py`. A kind can take other endings too (`opens`), and `*` is any that no kind names.
+
+- **Beside a plain file.** What the text of a plain file has no place for is in a second file, named after it with
+  `.view.json` at the end: `party.py.view.json`. It is `{ "format": "chimerikal.view", "version": 1, "data": {...} }`, and is there only if there is
+  something to keep. The app moves, renames and deletes it with its file, and does not list it. If it cannot be read, the app
+  says so and opens the file without it. If one that belongs to nothing here is in the way, a move or a rename is refused.
 
 - Folders inside are the user's own, up to 8 deep. Names that start with a dot and `node_modules` are skipped.
 - Every other file is left alone, and so is one with a Document's extension that cannot be read: the app says why, and
@@ -35,7 +41,7 @@ description; the files themselves say `"version": 1`. The decision behind it is
 
 ## 2. A Document file
 
-Every kind but the plain one (§1) is saved like this:
+Every kind but the plain ones (§1) is saved like this:
 
 UTF-8 JSON without a byte order mark, indented by two spaces, with a newline at the end:
 
@@ -43,8 +49,8 @@ UTF-8 JSON without a byte order mark, indented by two spaces, with a newline at 
 {
   "format": "chimerikal.document",
   "version": 1,
-  "kind": "dataviz.data",
-  "data": { "vars": [], "pins": [], "schemas": {} }
+  "kind": "scene",
+  "data": { "width": 800, "height": 600, "background": "#ffffff", "shapes": [] }
 }
 ```
 
@@ -79,12 +85,26 @@ kind has to go on reading what it wrote before (an open point, §6).
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
   `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible" }`. Places and sizes
   are in the scene's own pixels, and colours are CSS colours.
-- **`dataviz.data`**: `{ "vars": [...], "pins": [...], "schemas": {...} }`.
+- **`dataviz.data`**, data as code: the file is Python, JSON or JavaScript, and its ending says which. The app reads it and **never runs it**.
+  - Read are the collections given to a name at the top level: `scores = [12, 7, 31]`, `const scores = [12, 7, 31]`, or the
+    keys of a JSON object. A JSON file that is a list, or an object with plain values among its keys, is one collection, `data`. Functions, imports and names
+    given anything else are left alone.
+  - In Python: `[]`, `()`, `{}`, `{k: v}`, `set()`, `LinkedList(...)`, and a record, `Creature(name='Sprig')`: a call of a name with a capital,
+    with only named fields. In JavaScript: `[]`, `new Map([...])`, `new Set([...])`, `Object.freeze([...])` for a tuple, `new LinkedList(...)`, and
+    `{}` for a record.
+  - Any other value, such as `os.getcwd()`, is kept as the code it is.
+  - A change writes again only what it changed. Comments, spacing, line endings and the rest of the program stay. The app
+    reads the new text before it uses it, and refuses the change if it does not say what was asked for.
+  - New files are written so that they run: the classes they use are defined at the top.
+  - What cannot be read, such as a bracket without its end, is said with its line, and what can be read is shown. Until it is put right, that part
+    (in JSON, the whole file) can be changed only in the text. At most 256 KB is read for showing; a longer file is text only.
+  - Beside it (`.view.json`): `{ "schemas": {...} }`, how to draw two variables as a graph ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)).
+
+  In the app and the session it is `{ "text", "lang", "vars", "pins", "beside"? }`, with what the text holds in `vars`:
   - A variable is a Collection with a `name`: `{ "id", "kind", "items": [...] }`, where `kind` is `list`, `tuple`,
     `set`, `dict`, `record` (with a `type`) or `linked`.
   - An item is `{ "id", "v" }`, with its key in `k` where the Collection has keys. `v` is a plain value or another
     Collection.
-  - `schemas` says how to draw two variables as a graph ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)).
 
 Every `id` is unique in its Document.
 

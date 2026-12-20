@@ -90,14 +90,16 @@ function linkRange(doc: PMNode, from: number, to: number): { from: number; to: n
 const textEditor: EditorType<TextState> = {
   id: 'text',
   create(ctx: EditorContext, initial) {
-    let doc = ctx.data.initial([TEXT, RICH], initial?.doc);
+    let doc = ctx.data.initial([TEXT, RICH], initial?.doc, { plain: true });
     let rich: RichView | undefined;
     /** The text as it is in the Document: what differs from it on screen is still being typed. */
     let saved: PMNode | undefined;
     let hasHeader = false;
     let as: View = initial?.view === 'markdown' ? 'markdown' : 'formatted';
     let wrapOn = initial?.wrap ?? true;
-    const plain = () => !!doc && ctx.data.info(doc)?.kind === TEXT;
+    const kindNow = () => (doc ? ctx.data.info(doc)?.kind : undefined);
+    /** What is shown is the text of a file. Some of those have an editor of their own too, such as Data. */
+    const plain = () => (k => k === TEXT || (!!k && k !== RICH && !!ctx.data.kinds().find(x => x.id === k)?.plain))(kindNow());
     /** The text is shown as it is written, not as rich text. */
     const raw = () => plain() || as === 'markdown';
     /** The Rich Text whose Markdown is in the field. */
@@ -111,7 +113,7 @@ const textEditor: EditorType<TextState> = {
       const text = source.value();
       if (plain()) {
         const was = textOf(ctx.data.get(doc));
-        return void (text !== shown(was) && ctx.data.change(doc, 'Type Text', () => ({ text: typed(was, text) })));
+        return void (text !== shown(was) && ctx.data.change(doc, 'Type Text', d => void (d.text = typed(was, text))));
       }
       if (!base || !convert) return;
       const now = convert.fromSource(text, base), diff = changedBlocks(base, now);
@@ -197,7 +199,7 @@ const textEditor: EditorType<TextState> = {
       words.hidden = !ready;
       views.hidden = !doc || plain();
       wrapBtn.hidden = !ready || !!rich;
-      richBtn.hidden = !plain();
+      richBtn.hidden = kindNow() !== TEXT;
       wrapBtn.setAttribute('aria-pressed', String(wrapOn));
       for (const [v, el] of viewButtons) el.setAttribute('aria-pressed', String(v === as));
       if (!rich) {
@@ -247,6 +249,12 @@ const textEditor: EditorType<TextState> = {
       ctx.data.select(doc, n ? [`/content/${list[n - 1]}`] : []);
     };
     const goToSource = (item: string) => {
+      const place = doc && plain() && ctx.data.place(doc, item);
+      if (place) {
+        // The field has one character for each line ending, and no mark in front.
+        const t = textOf(ctx.data.get(doc!)), at = (n: number) => shown(t.slice(0, n)).length;
+        return source.select(at(place.from), at(place.to));
+      }
       if (!base || !convert || plain()) return;
       const pos = positionOf(base, item), node = pos === undefined ? null : base.nodeAt(pos);
       if (node?.type.name === 'image') {
@@ -392,7 +400,7 @@ const textEditor: EditorType<TextState> = {
           end = m.to;
         }
         t += old.slice(end);
-        if (plain()) return ctx.data.change(doc!, label, () => ({ text: typed(textOf(ctx.data.get(doc!)), t) }));
+        if (plain()) return ctx.data.change(doc!, label, d => void (d.text = typed(textOf(ctx.data.get(doc!)), t)));
         const now = convert!.fromSource(t, base!), diff = changedBlocks(base!, now);
         if (diff) ctx.commands.run('text.blocks', { doc, ...diff, label });
       },
@@ -494,7 +502,7 @@ const textEditor: EditorType<TextState> = {
     /** Go to what is selected in the Document. */
     const goToSelected = () => {
       const item = doc && ctx.data.selection(doc).active;
-      if (raw() && !base) goTo = item;
+      if (as === 'markdown' && !plain() && !base) goTo = item;
       else goToItem(item);
     };
     /** Show a Document where it was left, or at what was picked in it elsewhere. */
@@ -515,11 +523,11 @@ const textEditor: EditorType<TextState> = {
       askImage,
       source: () => (doc && raw() ? source : undefined),
       format(f) {
-        if (plain()) return ctx.notify('This is plain text. To format it, click “Make Rich Text” in the header.', { area: true });
+        if (plain()) return ctx.notify(kindNow() === TEXT ? 'This is plain text. To format it, click “Make Rich Text” in the header.' : 'This is the text of a file, which has no formats.', { area: true });
         if (base) source.edit(formatted(source.place(), f));
       },
       view(v) {
-        if (plain()) return ctx.notify('This is plain text, which has no Markdown to show. “Make Rich Text” in the header changes that.', { area: true });
+        if (plain()) return ctx.notify(kindNow() === TEXT ? 'This is plain text, which has no Markdown to show. “Make Rich Text” in the header changes that.' : 'This is the text of a file, which has no Markdown to show.', { area: true });
         if (v === as) return;
         flush();
         closeLink();
@@ -546,7 +554,7 @@ const textEditor: EditorType<TextState> = {
         hasHeader = !!r.header;
         r.header?.append(picker, views, ...tools, richBtn, wrapBtn, words);
         show(doc);
-        const offSelector = r.header ? ctx.data.selector(picker, { kind: [TEXT, RICH], pick: open, empty: r.main }) : () => {};
+        const offSelector = r.header ? ctx.data.selector(picker, { kind: [TEXT, RICH], plain: true, pick: open, empty: r.main }) : () => {};
         live.push(self);
         const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {
@@ -633,6 +641,7 @@ export function activate(ctx: PluginContext) {
         const doc = a?.doc ?? live.find(x => x.rich() || x.source())?.doc();
         const info = doc && ctx.data.info(doc);
         if (!info) throw new Error('No Document is open in a Text Editor.');
+        if (info.kind !== TEXT && info.kind !== RICH) return ctx.notify(`“${info.name}” stays as it is: its file is for another editor too.`);
         if (info.kind === kind) return ctx.notify(`“${info.name}” is ${kind === TEXT ? 'plain text' : 'Rich Text'} already.`);
         // The code for it comes when it is first needed. Then run again, so the Undo step is this call.
         if (!convert) return code().then(() => void ctx.commands.run(id, { doc }), e => ctx.notify(`“${info.name}” was not changed: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' }));

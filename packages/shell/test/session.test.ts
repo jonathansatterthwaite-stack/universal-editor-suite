@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
+import type { SavedProject } from '../src/project';
 import { editorTypes, readDefaults, readSession, readWorkspaceFile, renameEditors, uniqueName, workspaceFile } from '../src/session';
 
 const two = (): Layout => {
@@ -41,6 +42,15 @@ describe('session file', () => {
     const s = readSession(raw, problems)!;
     expect(s.workspaces.map(w => w.name)).toEqual(['Shapes']);
     expect(problems[0]).toMatch(/“Data” could not be restored/);
+  });
+
+  it('keeps everything the Project needs to go on, and nothing that is not it', () => {
+    // Every field, so that a new one cannot be left out on the way.
+    const doc: Required<SavedProject['docs'][string]> = { path: 'a.py', unsaved: true, to: 'b.py', dir: 'art', from: 'f0', fromDir: 'old', seen: ['h1', 'h2'], view: ['h3'] };
+    const project: Required<SavedProject> = { folder: 'f1', docs: { doc1: doc }, changes: [{ op: 'make', path: 'new' }], removed: ['c.py'] };
+    expect(readSession(JSON.parse(JSON.stringify({ ...good(), project })))!.project).toEqual(project);
+    const bad = { docs: { doc1: { path: 1, seen: 'x', view: [1, 'h'] } } };
+    expect(readSession({ ...good(), project: bad })!.project).toEqual({ docs: { doc1: { view: ['h'] } } });
   });
 
   it('keeps an Editor type no Plugin has, with its state', () => {

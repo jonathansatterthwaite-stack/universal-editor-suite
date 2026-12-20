@@ -128,9 +128,8 @@ Cycles are allowed everywhere. Traversal keeps a visited set.
 | **Matrix** | Auditing completeness and symmetry (⇄ in mirrored cells) |
 | **Tree** (from a node) | Explaining one path; repeats are marked ↺ |
 | **Table** *(generic)* | Bulk editing the connection Records (or the nodes): one row per Record, one column per field |
-| **Code** *(generic)* | Every Binding as a literal in the current Notation, schemas included: exactly what is saved |
 
-Graph, Matrix and Tree come from this spec. Table and Code are the Data Visualizer's generic Representations: they work on any data, so they are not graph features. All of them are in the one **Representation menu** in the Data Visualizer header, which lists only those that fit the data. When `progress` is set, the header also shows **Designer view** or the schema's progress view (Player, Student…).
+Graph, Matrix and Tree come from this spec. Table is the Data Visualizer's generic Representation: it works on any data, so it is not a graph feature. The data as code is the Document's file, shown by the Text Editor ([DATA-VISUALIZER.md §4.1](DATA-VISUALIZER.md#41-data-as-code)). All of them are in the one **Representation menu** in the Data Visualizer header, which lists only those that fit the data. When `progress` is set, the header also shows **Designer view** or the schema's progress view (Player, Student…).
 
 ### Graph encoding
 | Channel | Encodes |
@@ -183,7 +182,7 @@ The pair of fields becomes `from`/`to`. Common pairs are recognised first (`from
 | `qualities` | Every other field on the connection records: yes/no → `bool` badge; numbers all in 0–1 with fractions → `percent` with opacity; other numbers → `number` badge; strings present on every record with a few repeated values → `choice` badge; other strings → `text` badge; lists and objects → kept, not drawn |
 | `progress.bind` | A Set (or list) Binding whose values are all node keys, such as `completed`. If none exists but records have a `requires` field, a new empty Set `reached` is proposed. |
 
-**3. Confirm.** A setup panel shows the proposal: the Bindings, from/to, noun, label, tier (or derived), colour field, the Progress Set, and the Qualities that were found (per-way ones marked). Every guess can be changed, and the summary updates live. **Open as Graph** saves the confirmed schema with the data. Saving is itself an Operation ("show ‹connections› as a graph", creating the Progress Set if it is new), so it can be undone, and reopening skips the panel. **Schema…** in Graph mode reopens it. Deleting either Binding (`del`) deletes its schema in the same step.
+**3. Confirm.** A setup panel shows the proposal: the Bindings, from/to, noun, label, tier (or derived), colour field, the Progress Set, and the Qualities that were found (per-way ones marked). Every guess can be changed, and the summary updates live. **Open as Graph** saves the confirmed schema with the data (in the file beside it, `.view.json`). Saving is itself an Operation ("show ‹connections› as a graph", creating the Progress Set if it is new), so it can be undone, and reopening skips the panel. **Schema…** in Graph mode reopens it. Deleting either Binding (`del`) deletes its schema in the same step.
 
 **Starting from nothing.** The toolbar's **New collection › Graph** makes a small graph to build on: `nodes` (three Records keyed by `id`, with a `name`) and `edges` (two `from`/`to` Records), as one Operation (`dataviz.new` with `vars`). The schema is inferred as above and saved without the setup panel, since there is nothing in it to correct, and the Area switches to Graph, where the Insert tool adds nodes and connections. A second one is `nodes2` + `edges2`.
 

@@ -1,0 +1,85 @@
+{
+  "format": "chimerikal.view",
+  "version": 1,
+  "data": {
+    "schemas": {
+      "skills|links": {
+        "bind": {
+          "nodes": "skills",
+          "connections": "links",
+          "from": "from",
+          "to": "to"
+        },
+        "node": {
+          "noun": "skill",
+          "label": "name",
+          "tier": "tier",
+          "tierLabel": "Tier",
+          "tierNames": {
+            "1": "Tier I",
+            "2": "Tier II",
+            "3": "Tier III",
+            "4": "Tier IV · Ultimate"
+          },
+          "group": "branch",
+          "colors": {
+            "warrior": "#ff8a65",
+            "mage": "#6aa5ff",
+            "rogue": "#5ccf8a",
+            "hybrid": "#c792ea"
+          },
+          "subtitle": "{cost} pts"
+        },
+        "relations": {
+          "forward": "unlocks",
+          "backward": "refunds into",
+          "lateral": "swaps with"
+        },
+        "progress": {
+          "bind": "learned",
+          "label": "Learned",
+          "view": "Player view"
+        },
+        "qualities": [
+          {
+            "perWay": true,
+            "key": "level",
+            "label": "Level",
+            "type": "number",
+            "prefix": "Lv "
+          },
+          {
+            "perWay": true,
+            "key": "points",
+            "label": "Points in tree",
+            "type": "number",
+            "suffix": " pts in tree"
+          },
+          {
+            "key": "exclusive",
+            "label": "Exclusive choice",
+            "type": "bool",
+            "default": false,
+            "encode": "dash"
+          },
+          {
+            "key": "gold",
+            "label": "Gold cost",
+            "type": "number",
+            "default": 0,
+            "encode": "badge",
+            "badge": "{v}g"
+          },
+          {
+            "key": "hidden",
+            "label": "Hidden until found",
+            "type": "bool",
+            "default": false,
+            "encode": "dots",
+            "hideInProgressView": true
+          }
+        ]
+      }
+    }
+  }
+}

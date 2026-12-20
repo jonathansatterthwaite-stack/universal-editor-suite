@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataStore, UndoStack, getAt, joinPointer, parsePointer, setAt } from '../src';
-import type { DataEvent } from '@chimerikal/plugin-api';
+import type { DataEvent, Json } from '@chimerikal/plugin-api';
 
 describe('JSON Pointer', () => {
   it('parses and joins with escapes', () => {
@@ -161,5 +161,80 @@ describe('DataStore', () => {
     expect(ids.map(d => store.get(d))).toEqual([{ name: 'a' }, { name: 'b' }, { name: 'c' }]);
     expect(store.createAll([])).toEqual([]);
     expect(undo.labels.done).toHaveLength(1);
+  });
+});
+
+describe('a kind that says one thing in two ways', () => {
+  /** `text` holds numbers, `list` has them: whichever changes, the other follows. A name that ends in `!` doubles them. */
+  type D = { text: string; list?: number[]; loud?: boolean };
+  const settle = (_: string, data: Json, { was, name }: { was?: Json; name: string }): Json => {
+    const d = data as unknown as D, old = was as unknown as D | undefined, loud = name.endsWith('!');
+    if (d.list?.some(n => n < 0)) throw new Error('no place for that');
+    const same = (a?: number[], b?: number[]) => a?.join() === b?.join();
+    if (old && old.text === d.text && !same(old.list, d.list)) return { text: d.list!.join(' '), list: d.list!, loud };
+    const list = (d.text.match(/\d+/g) ?? []).map(Number);
+    return same(list, d.list) && d.loud === loud ? data : { text: d.text, list, loud };
+  };
+  function settling() {
+    const undo = new UndoStack();
+    let on = true;
+    const store = new DataStore(undo, (k, d, o) => (on ? settle(k, d, o) : d));
+    const id = store.add({ kind: 'n', name: 'a' }, { text: '1 2' });
+    const now = () => ({ ...(store.get(id) as unknown as D) });
+    return { undo, store, id, now, off: (f: () => void) => ((on = false), f(), (on = true)) };
+  }
+
+  it('makes the other part of a change part of the same Undo step', () => {
+    const { undo, store, id, now } = settling();
+    expect(now()).toEqual({ text: '1 2', list: [1, 2], loud: false });
+    store.change(id, 'Type', d => void (d.text += ' 3'));
+    store.set(id, '/list/0', 9);
+    expect([now(), undo.steps().length]).toEqual([{ text: '9 2 3', list: [9, 2, 3], loud: false }, 2]);
+    undo.undo();
+    expect(now()).toEqual({ text: '1 2 3', list: [1, 2, 3], loud: false });
+    undo.undo();
+    undo.redo();
+    undo.redo();
+    expect(now().text).toBe('9 2 3');
+    store.reload(id, { text: '7' });
+    expect([now().list, undo.steps().length]).toEqual([[7], 2]);
+    undo.undo();
+    expect(now().text).toBe('1 2 3');
+  });
+  it('refuses a change it has no place for, and leaves everything as it was', () => {
+    const { undo, store, id, now } = settling();
+    const was = store.get(id);
+    expect(() => store.change(id, 'Edit', d => void d.list.push(-1))).toThrow('no place');
+    expect([store.get(id) === was, undo.steps().length, now().text]).toEqual([true, 0, '1 2']);
+  });
+  it('follows its name, in the step that changed it', () => {
+    const { undo, store, id, now } = settling();
+    store.rename(id, 'a!');
+    expect([store.info(id)?.name, now().loud, undo.steps().length]).toEqual(['a!', true, 1]);
+    undo.undo();
+    expect([store.info(id)?.name, now().loud]).toEqual(['a', false]);
+    undo.redo();
+    expect([store.info(id)?.name, now().loud]).toEqual(['a!', true]);
+    store.convert(id, 'n', { text: '4' }, 'Convert', 'b');
+    expect([store.info(id)?.name, now()]).toEqual(['b', { text: '4', list: [4], loud: false }]);
+    undo.undo();
+    expect([store.info(id)?.name, now().loud]).toEqual(['a!', true]);
+  });
+  it('sees to what was there before its code was', () => {
+    const { undo, store, id, now, off } = settling();
+    let other = '';
+    off(() => {
+      other = store.add({ kind: 'n', name: 'b' }, { text: '5' });
+      store.change(id, 'Type', d => void (d.text = '8'));
+    });
+    expect([store.get(other), now().list]).toEqual([{ text: '5' }, [1, 2]]);
+    const heard: string[] = [];
+    store.onChange(e => heard.push(e.type === 'data' ? e.cause : e.type));
+    store.kindsChanged();
+    expect([store.get(other), now().list, heard]).toEqual([{ text: '5', list: [5], loud: false }, [8], ['reload', 'reload', 'documents']]);
+    undo.undo();
+    expect(now()).toEqual({ text: '1 2', list: [1, 2], loud: false });
+    undo.redo();
+    expect(now().list).toEqual([8]);
   });
 });

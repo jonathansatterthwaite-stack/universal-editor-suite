@@ -1,0 +1,1192 @@
+/**
+ * Data as code (docs/format.md): the values in a Python, JSON or JavaScript file, and the file again after a change.
+ * The text is read and **never run**. Three parts:
+ *
+ * - `read`: the collections given to a name at the top level of the text, each with where everything in it stands. What
+ *   is not a plain value (`os.getcwd()`) is kept as the code it is; a name given something else is left alone.
+ * - `rewrite`: the same text with other values. Only what changed is written again: comments, spacing and the rest of
+ *   the program stay. The result is read once more, so it always says what was asked for.
+ * - `settle`: what a Data Document holds, with its text and its values made to agree after one of them changed.
+ */
+import type { Json } from '@chimerikal/plugin-api';
+
+export type Lang = 'py' | 'json' | 'js';
+export type Kind = 'list' | 'tuple' | 'set' | 'dict' | 'record' | 'linked';
+/** A value that only the program knows: shown as its code, and never changed. */
+export type Code = { $code: string };
+export type Value = string | number | boolean | null | Code | Coll;
+export interface Item {
+  id: string;
+  k?: Value;
+  v: Value;
+}
+export interface Coll {
+  id: string;
+  kind: Kind;
+  items: Item[];
+  /** A Binding's name. */
+  name?: string;
+  /** A Record's type. A JavaScript object has none. */
+  type?: string;
+}
+export type Binding = Coll & { name: string };
+
+export const LANGS: Record<Lang, { title: string; ending: string }> = {
+  py: { title: 'Python', ending: '.py' },
+  json: { title: 'JSON', ending: '.json' },
+  js: { title: 'JavaScript', ending: '.js' },
+};
+/** A file's name says what it is written in; a name without a known ending is Python, the default. */
+export const langOf = (name: string): Lang => (Object.keys(LANGS) as Lang[]).find(l => name.toLowerCase().endsWith(LANGS[l].ending)) ?? 'py';
+/** More text than this is not read: every value in it becomes an object here. */
+export const MOST = 256 * 1024;
+
+export const isColl = (v: unknown): v is Coll => !!v && typeof v === 'object' && Array.isArray((v as Coll).items);
+export const isCode = (v: unknown): v is Code => !!v && typeof v === 'object' && typeof (v as Code).$code === 'string';
+
+const SESSION = Math.random().toString(36).slice(2, 6);
+let count = 0;
+const uid = () => `c${SESSION}${(++count).toString(36)}`;
+
+// ---- what is in the text ----
+
+/** A value and where it stands. `open` and `close`: just inside its brackets, if it has any that Items can go in. */
+interface Node {
+  from: number;
+  to: number;
+  value: string | number | boolean | null | Code | undefined;
+  kind?: Kind;
+  type?: string;
+  items?: Entry[];
+  open?: number;
+  close?: number;
+}
+/**
+ * One Item with what is around it, `from` one comma `to` past the next: `lead` starts at `start`, the Item is
+ * `from`–`to`, then up to its comma, and the rest of that line if only a comment is on it, until `end`.
+ */
+interface Entry {
+  k?: Node;
+  v: Node;
+  start: number;
+  from: number;
+  to: number;
+  comma: boolean;
+  end: number;
+}
+interface Statement {
+  name: string;
+  from: number;
+  to: number;
+  node: Node;
+}
+export interface Parsed {
+  lang: Lang;
+  text: string;
+  list: Statement[];
+  /** JSON only: the object its Bindings are the keys of. */
+  root?: Node;
+  /** Why (some of) it cannot be shown. */
+  problem?: { line: number; message: string };
+  /** Something is in it besides the Bindings: comments, imports, other code. */
+  more: boolean;
+}
+
+/** This is not a plain value. */
+class No extends Error {
+  constructor(
+    message: string,
+    readonly at: number,
+    /** The brackets around it cannot be read either. */
+    readonly all = false,
+  ) {
+    super(message);
+  }
+}
+const DEEPEST = 100;
+const WORD = /[\p{L}\p{N}_$]/u;
+const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/uy;
+const PY_NUMBER = /(?:0[xX](?:_?[\da-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|(?:(?:0(?:_?0)*|[1-9](?:_?\d)*)(?:\.(?:\d(?:_?\d)*)?)?|\d(?:_?\d)*\.(?:\d(?:_?\d)*)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?)/y;
+const JS_NUMBER = /(?:0[xX](?:_?[\da-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|(?:(?:0|[1-9](?:_?\d)*)(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?)/y;
+const JSON_NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+
+class Reader {
+  at = 0;
+  private classes: Set<string>;
+  constructor(
+    readonly t: string,
+    readonly lang: Lang,
+  ) {
+    this.classes = new Set([...t.matchAll(/^[ \t]*class[ \t]+([\p{L}_$][\p{L}\p{N}_$]*)/gmu)].map(m => m[1]!));
+  }
+  private match(re: RegExp): string | undefined {
+    re.lastIndex = this.at;
+    return re.exec(this.t)?.[0];
+  }
+  private no(message: string, all = false): never {
+    throw new No(message, this.at, all);
+  }
+  /** Go back to a place outside all brackets. */
+  again(at: number) {
+    this.at = at;
+    this.depth = 0;
+  }
+  /** Go past spaces, and inside brackets (`lines`) also past new lines and comments. */
+  space(lines = true) {
+    const { t, lang } = this;
+    for (;;) {
+      const c = t[this.at];
+      if (c === ' ' || c === '\t' || c === '\f' || c === '\ufeff' || c === '\u00a0' || (lines && (c === '\n' || c === '\r'))) this.at++;
+      else if (lang === 'py' && c === '\\' && /^\r?\n/.test(t.slice(this.at + 1, this.at + 3))) this.at += t[this.at + 1] === '\r' ? 3 : 2;
+      else if (lines && this.comment()) continue;
+      else return;
+    }
+  }
+  /** Go past a comment, if one starts here. */
+  comment(): boolean {
+    const { t, lang } = this;
+    if (lang === 'py' ? t[this.at] === '#' : lang === 'js' && t.startsWith('//', this.at)) {
+      while (this.at < t.length && t[this.at] !== '\n' && t[this.at] !== '\r') this.at++;
+      return true;
+    }
+    if (lang === 'js' && t.startsWith('/*', this.at)) {
+      const end = t.indexOf('*/', this.at + 2);
+      this.at = end < 0 ? t.length : end + 2;
+      return true;
+    }
+    return false;
+  }
+  private is(word: string) {
+    if (!this.t.startsWith(word, this.at) || WORD.test(this.t[this.at + word.length] ?? '')) return false;
+    this.at += word.length;
+    return true;
+  }
+  private expect(c: string) {
+    if (this.t[this.at] !== c) this.no(this.at >= this.t.length ? `a “${c}” is missing at the end` : `there should be a “${c}” here`);
+    this.at++;
+  }
+
+  /** A plain value. Throws `No` if there is something else. */
+  value(depth = 0): Node {
+    if (depth > DEEPEST) this.no('it goes too deep', true);
+    const { t, lang } = this, from = this.at, c = t[from];
+    const plain = (value: Node['value']): Node => ({ from, to: this.at, value });
+    if (c === undefined) this.no('something is missing at the end');
+    if (c === '[') return this.series('list', ']', from, depth);
+    if (c === '{') return lang === 'py' ? this.braces(from, depth) : this.object(from, depth);
+    if (c === '"' || c === "'" || c === '`') return plain(this.string());
+    if (lang === 'json') {
+      if (this.is('true')) return plain(true);
+      if (this.is('false')) return plain(false);
+      if (this.is('null')) return plain(null);
+      return plain(this.number());
+    }
+    if (lang === 'py' && c === '(') return this.parens(from, depth);
+    if (/[\d.+-]/.test(c)) return plain(this.number());
+    const word = this.match(NAME);
+    if (!word) this.no('this is not a value');
+    if (lang === 'py') {
+      if (/^[rRuUbBfFtT]{1,2}$/.test(word) && /['"]/.test(t[from + word.length] ?? '')) return plain(this.string());
+      if (this.is('True')) return plain(true);
+      if (this.is('False')) return plain(false);
+      if (this.is('None')) return plain(null);
+    } else {
+      if (this.is('true')) return plain(true);
+      if (this.is('false')) return plain(false);
+      if (this.is('null')) return plain(null);
+    }
+    return this.call(word, from, depth);
+  }
+
+  private number(): number | Code {
+    const { t, lang } = this, from = this.at;
+    let sign = 1;
+    if (lang !== 'json' && (t[this.at] === '-' || t[this.at] === '+')) {
+      if (t[this.at] === '-') sign = -1;
+      this.at++;
+    }
+    const s = this.match(lang === 'json' ? JSON_NUMBER : lang === 'py' ? PY_NUMBER : JS_NUMBER);
+    if (!s || WORD.test(t[this.at + s.length] ?? '') || (/[.]/.test(t[this.at + s.length] ?? '') && lang !== 'py')) {
+      this.at = from;
+      this.no('this is not a value');
+    }
+    this.at += s.length;
+    const n = sign * Number(s.replace(/_/g, ''));
+    // One that cannot be told apart from its neighbours here keeps its digits.
+    if (!Number.isFinite(n) || (Number.isInteger(n) && !Number.isSafeInteger(n) && /^[+-]?[\da-fA-FxXoObB_]+$/.test(s))) return { $code: t.slice(from, this.at) };
+    return n === 0 ? 0 : n;
+  }
+
+  private string(): string {
+    let s = this.one();
+    if (this.lang !== 'py') return s;
+    // Two next to each other are one, also on the next line inside brackets.
+    for (;;) {
+      const was = this.at;
+      this.space(this.depth > 0);
+      if (!/^[rRuUbBfFtT]{0,2}['"]/.test(this.t.slice(this.at, this.at + 3))) return (this.at = was), s;
+      s += this.one();
+    }
+  }
+  /** How many brackets the place read now is in. */
+  private depth = 0;
+  private one(): string {
+    const { t, lang } = this;
+    let raw = false;
+    if (lang === 'py') {
+      const p = this.match(/[rRuUbBfFtT]{0,2}/y)!;
+      if (/[bBfFtT]/.test(p)) this.no('this is not plain text');
+      raw = /[rR]/.test(p);
+      this.at += p.length;
+    }
+    const q = t[this.at]!;
+    if (lang === 'json' && q !== '"') this.no('text goes between double quotes');
+    const three = lang === 'py' && t.startsWith(q.repeat(3), this.at);
+    const end = three ? q.repeat(3) : q;
+    this.at += end.length;
+    let out = '';
+    for (;;) {
+      const c = t[this.at];
+      if (c === undefined) this.no('the text has no end');
+      if (t.startsWith(end, this.at)) return (this.at += end.length), out;
+      if ((c === '\n' || c === '\r') && !three && q !== '`') this.no('the text has no end on its line');
+      if (lang === 'json' && c < ' ') this.no('a tab in text is written \\t');
+      if (q === '`' && t.startsWith('${', this.at)) this.no('this is not plain text');
+      if (c === '\r') {
+        // A line end in the text is \n, whatever the file has.
+        out += '\n';
+        this.at += t[this.at + 1] === '\n' ? 2 : 1;
+      } else if (c !== '\\') (out += c), this.at++;
+      else if (raw) {
+        out += c + (t[this.at + 1] ?? '');
+        this.at += 2;
+      } else out += this.escape();
+    }
+  }
+  private escape(): string {
+    const { t, lang } = this, c = t[this.at + 1] ?? '';
+    const hex = (n: number) => {
+      const s = t.slice(this.at + 2, this.at + 2 + n);
+      if (s.length !== n || !/^[\da-fA-F]+$/.test(s)) this.no('there is a \\ in the text that says nothing');
+      this.at += 2 + n;
+      return parseInt(s, 16);
+    };
+    const simple: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '\\': '\\', '"': '"', ...(lang === 'json' ? { '/': '/' } : { "'": "'", v: '\v' }), ...(lang === 'py' ? { a: '\x07' } : {}) };
+    if (c === 'u' && lang === 'js' && t[this.at + 2] === '{') {
+      const s = /^\{([\da-fA-F]{1,6})\}/.exec(t.slice(this.at + 2, this.at + 10));
+      if (!s || parseInt(s[1]!, 16) > 0x10ffff) this.no('there is a \\ in the text that says nothing');
+      this.at += 2 + s[0].length;
+      return String.fromCodePoint(parseInt(s[1]!, 16));
+    }
+    if (c === 'u') return String.fromCharCode(hex(4));
+    if (lang === 'json') {
+      if (!(c in simple)) this.no('there is a \\ in the text that says nothing');
+    } else {
+      if (c === 'x') return String.fromCharCode(hex(2));
+      if (c === 'U' && lang === 'py') {
+        const n = hex(8);
+        if (n > 0x10ffff) this.no('there is a \\ in the text that says nothing');
+        return String.fromCodePoint(n);
+      }
+      if (c === 'N' && lang === 'py') this.no('this is not plain text');
+      if (c === '\n' || c === '\r') return (this.at += c === '\r' && t[this.at + 2] === '\n' ? 3 : 2), '';
+      if (/[0-7]/.test(c)) {
+        const s = /^[0-7]{1,3}/.exec(t.slice(this.at + 1, this.at + 4))![0];
+        if (lang === 'js' && (s !== '0' || /\d/.test(t[this.at + 2] ?? ''))) this.no('this is not plain text');
+        this.at += 1 + s.length;
+        return String.fromCharCode(parseInt(s, 8));
+      }
+    }
+    this.at += 2;
+    return simple[c] ?? (lang === 'py' ? `\\${c}` : c);
+  }
+
+  /** The Items up to a closing bracket. `item` reads one; what it cannot read is kept as code, but for JSON. */
+  private entries(close: string, item: () => { k?: Node; v: Node }): { items: Entry[]; open: number; close: number } {
+    const { t } = this, open = this.at, items: Entry[] = [];
+    this.depth++;
+    for (;;) {
+      const start = this.at;
+      this.space();
+      if (t[this.at] === close) {
+        if (items.length && this.lang === 'json' && items.at(-1)!.comma) this.no('there is a comma too many before this');
+        const end = this.at;
+        // What is after the last Item and has no comma of its own is the rest, up to the bracket.
+        if (!items.length || items.at(-1)!.comma || items.at(-1)!.end <= start) {
+          this.at++;
+          this.depth--;
+          return { items, open, close: end };
+        }
+      }
+      if (this.at >= t.length) this.no(`a “${close}” is missing at the end`);
+      if (items.length && !items.at(-1)!.comma) this.no('there should be a comma before this', true);
+      const from = this.at;
+      if (t[from] === ',') this.no('there is a comma too many here', true);
+      const read = item();
+      const to = this.at;
+      this.space();
+      const comma = t[this.at] === ',';
+      if (comma) this.at++;
+      else this.at = to;
+      // A comment on the same line is about this one.
+      const after = this.at;
+      this.space(false);
+      if (!this.comment() || !/^(?:\r|\n|$)/.test(t.slice(this.at, this.at + 1))) this.at = after;
+      items.push({ ...read, start, from, to, comma, end: this.at });
+    }
+  }
+  /** A value, or else the code up to the next comma or closing bracket. */
+  private any(depth: number): Node {
+    const from = this.at, brackets = this.depth;
+    try {
+      const v = this.value(depth + 1), to = this.at;
+      this.space();
+      if (/[,)\]}]/.test(this.t[this.at] ?? '')) return (this.at = to), v;
+      if (this.at >= this.t.length) this.no('a closing bracket is missing at the end');
+      this.no(this.lang === 'json' ? 'there should be a comma before this' : 'this is not a value');
+    } catch (e) {
+      if (this.lang === 'json' || !(e instanceof No) || this.at >= this.t.length) throw e;
+      if (/too deep/.test(e.message)) throw e;
+    }
+    this.at = from;
+    this.depth = brackets;
+    this.code();
+    const code = this.t.slice(from, this.at).trimEnd();
+    this.at = from + code.length;
+    // `for` makes many Items of it and `*` or `...` puts others in: how many there are is not known.
+    if (!code || /^(?:\*|\.\.\.|yield\b|lambda\b|async\b|function\b)/.test(code) || (this.lang === 'py' && /(?<![\p{L}\p{N}_.])(?:for|lambda)(?![\p{L}\p{N}_])/u.test(bare(code)))) this.no('this is not a list of values', true);
+    return { from, to: this.at, value: { $code: code } };
+  }
+  /** Go past code, up to a comma or bracket that is not its own, or (`line`) the end of the statement. */
+  code(line = false) {
+    const { t, lang } = this;
+    let depth = 0, last = '';
+    while (this.at < t.length) {
+      const c = t[this.at]!;
+      if (!depth && (line ? c === '\n' || c === '\r' || c === ';' : /[,)\]}]/.test(c))) return;
+      const was = this.at;
+      if (this.comment()) continue;
+      if (lang === 'py' && c === '\\') {
+        this.at += t[this.at + 1] === '\r' && t[this.at + 2] === '\n' ? 3 : 2;
+        continue;
+      }
+      if (c === '"' || c === "'" || (c === '`' && lang === 'js')) this.skipString();
+      else if (c === '/' && lang === 'js' && !/[\p{L}\p{N}_$)\]}]/u.test(last)) this.skipRegex();
+      else {
+        if (/[([{]/.test(c)) depth++;
+        else if (/[)\]}]/.test(c)) depth = Math.max(0, depth - 1);
+        this.at++;
+      }
+      if (!/\s/.test(c)) last = t[this.at - 1] ?? c;
+      if (this.at === was) this.at++;
+    }
+  }
+  private skipString() {
+    const { t } = this, q = t[this.at]!;
+    const end = this.lang === 'py' && t.startsWith(q.repeat(3), this.at) ? q.repeat(3) : q;
+    this.at += end.length;
+    while (this.at < t.length && !t.startsWith(end, this.at)) {
+      const c = t[this.at];
+      if (c === '\\') this.at += 2;
+      // Without an end: what follows is not in it.
+      else if (end.length === 1 && q !== '`' && (c === '\n' || c === '\r')) return;
+      else if (q === '`' && t.startsWith('${', this.at)) {
+        this.at += 2;
+        for (let n = 1; this.at < t.length && n; ) {
+          const x = t[this.at]!;
+          if (x === '"' || x === "'" || x === '`') this.skipString();
+          else (n += x === '{' ? 1 : x === '}' ? -1 : 0), this.at++;
+        }
+      } else this.at++;
+    }
+    this.at = Math.min(t.length, this.at + end.length);
+  }
+  private skipRegex() {
+    const { t } = this;
+    let set = false;
+    for (this.at++; this.at < t.length && !/[\r\n]/.test(t[this.at]!); this.at++) {
+      const c = t[this.at];
+      if (c === '\\') this.at++;
+      else if (c === '[') set = true;
+      else if (c === ']') set = false;
+      else if (c === '/' && !set) return void this.at++;
+    }
+  }
+
+  /** Two of one key or Set Item: which counts is for the program to say. */
+  private once(items: { k?: Node; v: Node }[], of: (e: { k?: Node; v: Node }) => Node) {
+    const seen = new Set<string>();
+    for (const e of items) {
+      const s = canon(toValue(of(e)));
+      if (seen.has(s)) throw new No('something is in there twice', of(e).from, true);
+      seen.add(s);
+    }
+  }
+  private series(kind: Kind, close: string, from: number, depth: number): Node {
+    this.at++;
+    const r = this.entries(close, () => ({ v: this.any(depth) }));
+    if (kind === 'set') this.once(r.items, e => e.v);
+    return { from, to: this.at, value: undefined, kind, ...r };
+  }
+  /** `( … )` in Python: a Tuple if there is a comma in it, else what is in it. */
+  private parens(from: number, depth: number): Node {
+    const r = this.series('tuple', ')', from, depth);
+    if (r.items!.length !== 1 || r.items![0]!.comma) return r;
+    const { v } = r.items![0]!;
+    return { ...v, from, to: this.at };
+  }
+  /** `{ … }` in Python: a dict or a Set. */
+  private braces(from: number, depth: number): Node {
+    this.at++;
+    const start = this.at;
+    this.depth++;
+    this.space();
+    this.depth--;
+    let dict = this.t[this.at] === '}';
+    if (!dict && this.t[this.at] !== '*') {
+      // The first thing is a key if a colon comes after it.
+      this.depth++;
+      try {
+        this.value(depth + 1);
+        this.space();
+        dict = this.t[this.at] === ':';
+      } catch (e) {
+        if (!(e instanceof No)) throw e;
+      } finally {
+        this.depth--;
+      }
+    }
+    this.at = start;
+    if (!dict) {
+      this.at = from;
+      return this.series('set', '}', from, depth);
+    }
+    const r = this.entries('}', () => this.pair(depth));
+    this.once(r.items, e => e.k!);
+    return { from, to: this.at, value: undefined, kind: 'dict', ...r };
+  }
+  /** `key: value` */
+  private pair(depth: number): { k: Node; v: Node } {
+    const at = this.at;
+    let k: Node;
+    try {
+      k = this.value(depth + 1);
+      if (k.kind && k.kind !== 'tuple') this.no('this cannot be a key');
+      if (isCode(k.value)) this.no('this cannot be a key');
+      this.space();
+      this.expect(':');
+    } catch (e) {
+      if (e instanceof No) throw new No(this.lang === 'json' ? 'there should be a "name": here' : e.message, this.lang === 'json' ? at : e.at, true);
+      throw e;
+    }
+    this.space();
+    return { k, v: this.any(depth) };
+  }
+  /** `{ … }` in JSON and JavaScript. */
+  private object(from: number, depth: number): Node {
+    this.at++;
+    const { lang, t } = this;
+    const r = this.entries('}', () => {
+      if (lang === 'json' || t[this.at] === '"' || t[this.at] === "'") {
+        if (lang === 'json' && t[this.at] !== '"') this.no('there should be a name between double quotes here');
+        const p = this.pair(depth);
+        return p;
+      }
+      const at = this.at, word = this.match(NAME) ?? this.match(/\d+(?=\s*:)/y);
+      if (!word) this.no('this is not a plain object', true);
+      this.at += word.length;
+      const k: Node = { from: at, to: this.at, value: word };
+      this.space();
+      // `{ a }`, `{ a() {} }` and `{ get a() {} }` take more than reading.
+      if (t[this.at] !== ':') this.no('this is not a plain object', true);
+      this.at++;
+      this.space();
+      return { k, v: this.any(depth) };
+    });
+    if (r.items.some(e => e.k!.value === '__proto__')) throw new No('this is not a plain object', from, true);
+    this.once(r.items, e => e.k!);
+    return { from, to: this.at, value: undefined, kind: lang === 'json' ? 'dict' : 'record', ...r };
+  }
+
+  /** The calls that are only another way to write a value. */
+  private call(word: string, from: number, depth: number): Node {
+    const { lang, t } = this;
+    const start = this.at;
+    const bail = (): never => ((this.at = start), this.no('this is not a value'));
+    /** The brackets in the brackets: `set([ … ])`. */
+    const within = (kind: Kind, close: string, read?: () => { k?: Node; v: Node }): Node => {
+      this.depth++;
+      this.space();
+      if (t[this.at] === ')') return this.at++, this.depth--, { from, to: this.at, value: undefined, kind, items: [] };
+      if (t[this.at] !== '[') bail();
+      this.at++;
+      const r = this.entries(close, read ?? (() => ({ v: this.any(depth) })));
+      this.space();
+      this.expect(')');
+      this.depth--;
+      return { from, to: this.at, value: undefined, kind, ...r };
+    };
+    if (lang === 'js') {
+      const fresh = this.is('new');
+      if (fresh) this.space();
+      const name = fresh ? this.match(NAME) : word;
+      if (!fresh) {
+        if (!/^Object\s*\.\s*freeze\s*\(/.test(t.slice(this.at, this.at + 40))) bail();
+        this.at = t.indexOf('(', this.at) + 1;
+        return within('tuple', ']');
+      }
+      this.at += name?.length ?? 0;
+      this.space();
+      if (t[this.at] !== '(') bail();
+      if (name === 'LinkedList') return this.series('linked', ')', from, depth);
+      this.at++;
+      if (name === 'Set') {
+        const r = within('set', ']');
+        this.once(r.items!, e => e.v);
+        return r;
+      }
+      if (name !== 'Map') bail();
+      const r = within('dict', ']', () => {
+        if (t[this.at] !== '[') this.no('this is not a plain Map', true);
+        this.at++;
+        const two = this.entries(']', () => ({ v: this.any(depth) })).items;
+        if (two.length !== 2 || isCode(two[0]!.v.value) || (two[0]!.v.kind && two[0]!.v.kind !== 'tuple')) this.no('this is not a plain Map', true);
+        return { k: two[0]!.v, v: two[1]!.v };
+      });
+      this.once(r.items!, e => e.k!);
+      return r;
+    }
+    this.at += word.length;
+    if (t[this.at] !== '(') bail();
+    if (word === 'LinkedList') return this.series('linked', ')', from, depth);
+    if (word === 'set') {
+      this.at++;
+      const r = within('set', ']');
+      this.once(r.items!, e => e.v);
+      return r;
+    }
+    // A Record: `Creature(name='Sprig', level=12)`, not any call there could be.
+    if (!/^\p{Lu}/u.test(word)) bail();
+    this.at++;
+    const r = this.entries(')', () => {
+      const at = this.at, field = this.match(NAME);
+      if (!field) return bail();
+      this.at += field.length;
+      const k: Node = { from: at, to: this.at, value: field };
+      this.space();
+      if (t[this.at] !== '=' || t[this.at + 1] === '=') bail();
+      this.at++;
+      this.space();
+      return { k, v: this.any(depth) };
+    });
+    if (!r.items.length && !this.classes.has(word)) bail();
+    this.once(r.items, e => e.k!);
+    return { from, to: this.at, value: undefined, kind: 'record', type: word, ...r };
+  }
+}
+/** Code without what is in its strings and brackets. */
+function bare(code: string): string {
+  const r = new Reader(code, 'py');
+  let out = '', depth = 0;
+  while (r.at < code.length) {
+    const c = code[r.at]!;
+    if (c === '"' || c === "'") {
+      const at = r.at;
+      (r as unknown as { skipString(): void }).skipString();
+      if (r.at <= at) r.at = at + 1;
+      out += '_';
+      continue;
+    }
+    if (/[([{]/.test(c)) depth++;
+    if (!depth) out += c;
+    if (/[)\]}]/.test(c)) depth--;
+    r.at++;
+  }
+  return out;
+}
+
+const toValue = (n: Node): Value => {
+  if (!n.kind) return n.value as Value;
+  return { id: '', kind: n.kind, ...(n.type ? { type: n.type } : {}), items: n.items!.map(e => ({ id: '', ...(e.k ? { k: toValue(e.k) } : {}), v: toValue(e.v) })) };
+};
+
+const lineOf = (text: string, at: number) => (text.slice(0, at).match(/\r\n?|\n/g)?.length ?? 0) + 1;
+
+/** What can be shown of a text. */
+function parse(text: string, lang: Lang): Parsed {
+  const out: Parsed = { lang, text, list: [], more: false };
+  if (!text.trim()) return out;
+  if (text.length > MOST) return { ...out, more: true, problem: { line: 1, message: `it is too long to show here (${Math.round(text.length / 1024)} KB, and ${MOST / 1024} KB is the most)` } };
+  const r = new Reader(text, lang);
+  if (lang === 'json') {
+    try {
+      r.space();
+      const node = r.value();
+      r.space();
+      if (r.at < text.length) throw new No('there is something after the end', r.at);
+      if (!node.kind) return { ...out, problem: { line: 1, message: 'it holds one value, not a list or an object' } };
+      // Its Bindings are its keys, if each of them holds a collection. Else it is all one.
+      if (node.kind === 'dict' && node.items!.length && node.items!.every(e => e.v.kind)) {
+        out.root = node;
+        out.list = node.items!.map(e => ({ name: String(e.k!.value), from: e.from, to: e.to, node: e.v }));
+      } else if (node.kind !== 'dict' || node.items!.length) out.list = [{ name: 'data', from: node.from, to: node.to, node }];
+      else out.root = node;
+    } catch (e) {
+      if (!(e instanceof No)) throw e;
+      out.more = true;
+      out.problem = { line: lineOf(text, e.at), message: e.message };
+    }
+    return out;
+  }
+  const decl = lang === 'py' ? /([\p{L}_][\p{L}\p{N}_]*)[ \t]*(:[^=\n'"#]*)?=(?!=)/uy : /(?:export[ \t]+)?(?:const|let|var)[ \t]+([\p{L}_$][\p{L}\p{N}_$]*)[ \t]*=(?![=>])/uy;
+  const byName = new Map<string, Statement>();
+  while (r.at < text.length) {
+    // Only what is at the start of a line is at the top level; in JavaScript also after spaces, outside brackets.
+    const line = r.at;
+    r.space(false);
+    const indented = r.at > line && text[line] !== '\ufeff' && lang === 'py';
+    const c = text[r.at];
+    if (c === undefined) break;
+    if (c === '\n' || c === '\r' || c === ';') {
+      r.at++;
+      continue;
+    }
+    if (r.comment()) {
+      out.more = true;
+      continue;
+    }
+    const from = r.at;
+    decl.lastIndex = from;
+    const m = indented ? null : decl.exec(text);
+    let no: No | undefined;
+    if (m) {
+      r.at = from + m[0].length;
+      r.space(false);
+      if (lang === 'js') r.space();
+      const at = r.at;
+      try {
+        const node = r.value();
+        const to = r.at;
+        r.space(false);
+        if (text[r.at] === ';') r.at++;
+        const end = r.at;
+        r.space(false);
+        const next = r.at;
+        if (r.comment()) out.more = true;
+        if (!/^(?:\r|\n|$)/.test(text.slice(r.at, r.at + 1)) && text[end - 1] !== ';') throw new No('this is not a value', to);
+        if (text[end - 1] === ';') r.at = next;
+        // The last one counts, as when it runs.
+        byName.delete(m[1]!);
+        if (node.kind) byName.set(m[1]!, { name: m[1]!, from, to: end, node });
+        else out.more = true;
+        continue;
+      } catch (e) {
+        if (!(e instanceof No)) throw e;
+        no = e;
+        r.again(at);
+        byName.delete(m[1]!);
+      }
+    }
+    out.more = true;
+    const start = r.at;
+    r.code(true);
+    // A bracket that never closes takes the rest with it: say where it began.
+    if (m && no && /missing at the end|has no end/.test(no.message) && !out.problem) out.problem = { line: lineOf(text, start), message: `${m[1]} cannot be read: ${no.message}` };
+  }
+  out.list = [...byName.values()].sort((a, b) => a.from - b.from);
+  return out;
+}
+
+let lastRead: Parsed | undefined;
+/** The same text is asked about several times in a row. */
+export function read(text: string, lang: Lang): Parsed {
+  if (lastRead?.text === text && lastRead.lang === lang) return lastRead;
+  return (lastRead = parse(text, lang));
+}
+
+/** Equal text for equal values, whatever their ids. */
+export function canon(v: Value | undefined): string {
+  if (!isColl(v)) return isCode(v) ? `<${v.$code}>` : JSON.stringify(v ?? null);
+  return `${v.kind}${v.type ?? ''}(${v.items.map(it => (it.k === undefined ? canon(it.v) : `${canon(it.k)}:${canon(it.v)}`)).join()})`;
+}
+const canonAll = (vars: readonly Coll[]) => vars.map(v => `${v.name}=${canon(v)}`).join('\n');
+
+// ---- values that keep who they are ----
+
+const fresh = (v: Value): Value => (isColl(v) ? { ...v, id: uid(), items: v.items.map(it => ({ id: uid(), ...(it.k === undefined ? {} : { k: fresh(it.k) }), v: fresh(it.v) })) } : v);
+
+/**
+ * `now` with the ids `was` has, where it is the same thing: an equal Item that moved, or another value in its place. So
+ * a change typed as text moves and flashes as one made by hand does, and what was selected stays it.
+ */
+function keepIds(was: Value | undefined, now: Value): Value {
+  if (!isColl(now)) return now;
+  if (!isColl(was)) return fresh(now);
+  const left = new Map<string, Item[]>();
+  const keyed = now.kind === 'dict' || now.kind === 'record';
+  const keyOf = (it: Item) => (keyed ? canon(it.k ?? null) : canon(it.v));
+  for (const it of was.items) left.set(keyOf(it), [...(left.get(keyOf(it)) ?? []), it]);
+  const same = now.items.map(it => left.get(keyOf(it))?.shift());
+  const used = new Set(same);
+  // The others, in the order they are in: 7 became 8.
+  const rest = keyed ? [] : was.items.filter(it => !used.has(it));
+  const others = now.items.length - same.filter(Boolean).length;
+  let n = 0;
+  return {
+    id: was.id, kind: now.kind, ...(now.type ? { type: now.type } : {}),
+    items: now.items.map((it, i) => {
+      // As many as were lost: each is one of them. Else only the first ones could be, and any of them may be new.
+      const old = same[i] ?? (rest.length >= others ? rest[n++] : undefined);
+      return { id: old?.id ?? uid(), ...(it.k === undefined ? {} : { k: keepIds(old?.k, it.k) }), v: keepIds(old?.v, it.v) };
+    }),
+  };
+}
+function keepAll(was: readonly Coll[], now: Parsed): Binding[] {
+  const old = new Map(was.map(v => [v.name, v]));
+  // One that was renamed holds what one that is gone held.
+  const gone = was.filter(v => !now.list.some(s => s.name === v.name));
+  return now.list.map(s => {
+    const v = toValue(s.node) as Coll;
+    const i = old.has(s.name) ? -1 : gone.findIndex(g => canon(g) === canon(v));
+    const from = old.get(s.name) ?? (i >= 0 ? gone.splice(i, 1)[0] : undefined);
+    const { id, ...c } = keepIds(from, v) as Coll;
+    return { id, name: s.name, ...c };
+  });
+}
+
+// ---- writing ----
+
+const WIDE = 88;
+interface Style {
+  lang: Lang;
+  quote: string;
+  /** One more level in. */
+  tab: string;
+  newline: string;
+}
+function styleOf(text: string, lang: Lang): Style {
+  const single = text.split("'").length, double = text.split('"').length;
+  const tab = /^(\t| {2,8})\S/m.exec(text)?.[1];
+  return { lang, quote: lang === 'json' || (double > single && lang === 'py') ? '"' : single > double || lang === 'py' ? "'" : '"', tab: tab ?? (lang === 'py' ? '    ' : '  '), newline: /\r\n|\n|\r/.exec(text)?.[0] ?? '\n' };
+}
+function quoted(s: string, st: Style): string {
+  if (st.lang === 'json') return JSON.stringify(s);
+  // The other quotes where that saves a backslash.
+  const q = s.includes(st.quote) && !s.includes(st.quote === '"' ? "'" : '"') ? (st.quote === '"' ? "'" : '"') : st.quote;
+  const named: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t', '\\': '\\\\', [q]: `\\${q}` };
+  // eslint-disable-next-line no-control-regex
+  return q + s.replace(/[\\'"\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, c => (c === '"' || c === "'" ? (c === q ? named[q]! : c) : (named[c] ?? (c < '\u0100' ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)))) + q;
+}
+const IDENT = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
+function keyText(k: Value, st: Style, kind: Kind, ind: string): string {
+  if (kind !== 'record') return print(k, st, ind);
+  const s = String(k);
+  return st.lang === 'py' || IDENT.test(s) ? s : quoted(s, st);
+}
+/** One Item as code. */
+function itemText(it: Item, st: Style, kind: Kind, ind: string): string {
+  const v = print(it.v, st, ind);
+  if (it.k === undefined) return v;
+  const k = keyText(it.k, st, kind, ind);
+  if (kind === 'record' && st.lang === 'py') return `${k}=${v}`;
+  return kind === 'dict' && st.lang === 'js' ? `[${k}, ${v}]` : `${k}: ${v}`;
+}
+function brackets(c: Coll, st: Style): [string, string] {
+  const { lang } = st;
+  switch (c.kind) {
+    case 'list': return ['[', ']'];
+    case 'tuple': return lang === 'py' ? ['(', ')'] : ['Object.freeze([', '])'];
+    case 'set': return lang !== 'py' ? ['new Set([', '])'] : c.items.length ? ['{', '}'] : ['set(', ')'];
+    case 'linked': return [`${lang === 'py' ? '' : 'new '}LinkedList(`, ')'];
+    case 'dict': return lang === 'js' ? ['new Map([', '])'] : ['{', '}'];
+    case 'record': return lang === 'py' ? [`${c.type}(`, ')'] : ['{', '}'];
+  }
+}
+/** A value as code, broken over lines when it is long. `ind`: how far in its line is. */
+function print(v: Value, st: Style, ind = ''): string {
+  if (isCode(v)) return v.$code;
+  if (typeof v === 'string') return quoted(v, st);
+  // A whole number this big would be read as one whose last digits do not fit.
+  if (typeof v === 'number' && Number.isInteger(v) && !Number.isSafeInteger(v)) return v.toExponential();
+  if (!isColl(v)) return st.lang === 'py' ? (v === null ? 'None' : v === true ? 'True' : v === false ? 'False' : String(v)) : String(v);
+  const [open, close] = brackets(v, st);
+  if (!v.items.length) return open + close;
+  const inner = ind + st.tab;
+  const pad = open === '{' && st.lang !== 'py' ? ' ' : '';
+  // A list of Records reads best with one on each line.
+  const rows = v.items.length > 1 && v.items.every(it => isColl(it.v) && it.v.items.length > 1 && (it.v.kind === 'record' || it.v.kind === 'dict'));
+  const parts = v.items.map(it => itemText(it, st, v.kind, inner));
+  const one = `${open}${pad}${parts.join(', ')}${v.kind === 'tuple' && st.lang === 'py' && parts.length === 1 ? ',' : ''}${pad}${close}`;
+  if (!rows && !one.includes('\n') && ind.length + one.length <= WIDE) return one;
+  return `${open}${st.newline}${parts.map(p => inner + p).join(`,${st.newline}`)}${st.lang === 'json' ? '' : ','}${st.newline}${ind}${close}`;
+}
+
+/** What a language can hold of these values: JSON has only lists and dicts, and a JavaScript object no type. */
+function fit(v: Value, lang: Lang, from: Lang): Value {
+  // Code means something only in its own language. A number that is too long is one in each.
+  if (isCode(v)) return lang === from ? v : /^[+-]?\d+$/.test(v.$code) ? { $code: v.$code.replace(/^\+/, '') } : v.$code;
+  if (!isColl(v)) return v;
+  const kind: Kind = lang === 'json' ? (v.kind === 'dict' || v.kind === 'record' ? 'dict' : 'list') : v.kind === 'record' && !v.type && lang === 'py' ? 'dict' : v.kind;
+  const { type: _, ...rest } = v;
+  const named = (k: Value) => (typeof k === 'string' ? k : isColl(k) ? print(k, styleOf('', 'py')) : String(k));
+  const seen = new Map<string, Item>();
+  const items = v.items.map(it => ({ ...it, ...(it.k === undefined ? {} : { k: lang === 'json' || kind === 'record' ? named(it.k) : fit(it.k, lang, from) }), v: fit(it.v, lang, from) }));
+  // 1 and "1" are one key in JSON.
+  if (kind === 'dict') for (const it of items) seen.set(canon(it.k ?? null), it);
+  return { ...rest, kind, ...(kind === 'record' && lang === 'py' && v.type ? { type: IDENT.test(v.type) ? v.type : 'Record' } : {}), items: kind === 'dict' ? [...seen.values()] : items };
+}
+const RESERVED: Record<Lang, RegExp> = {
+  json: /^$/,
+  py: /^(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/,
+  js: /^(?:arguments|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|eval|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|new|null|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$/,
+};
+/** Names that the language takes, each once. */
+function fitAll(vars: readonly Coll[], lang: Lang, from: Lang): Binding[] {
+  const taken = new Set<string>();
+  return vars.map(v => {
+    let name = v.name ?? 'data';
+    if (lang !== 'json') {
+      name = name.replace(/[^\p{L}\p{N}_$]/gu, '_').replace(lang === 'py' ? /\$/g : /(?!)/g, '_').replace(/^(?=\p{N})/u, '_') || '_';
+      if (RESERVED[lang].test(name)) name += '_';
+    }
+    const base = name;
+    for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
+    taken.add(name);
+    return { ...(fit(v, lang, from) as Coll), name };
+  });
+}
+
+/** Names the code uses that have to be something, for the file to run. */
+function definitions(vars: readonly Coll[], text: string, st: Style): string {
+  if (st.lang === 'json') return '';
+  const types = new Set<string>();
+  const walk = (v: Value | undefined) => {
+    if (!isColl(v)) return;
+    if (v.kind === 'linked') types.add('LinkedList');
+    if (v.kind === 'record' && v.type) types.add(v.type);
+    v.items.forEach(it => (walk(it.k), walk(it.v)));
+  };
+  vars.forEach(walk);
+  const esc = (s: string) => s.replace(/\$/g, '\\$');
+  const has = (s: string) => new RegExp(`^[^\\S\\n]*(?:export\\s+)?(?:class\\s+${esc(s)}(?![\\p{L}\\p{N}_$])|(?:from|import)\\b.*(?<![\\p{L}\\p{N}_$])${esc(s)}(?![\\p{L}\\p{N}_$])|${esc(s)}\\s*=)`, 'mu').test(text);
+  const list = [...types].filter(t => !has(t));
+  if (!list.length) return '';
+  const records = list.filter(t => t !== 'LinkedList' || st.lang === 'js');
+  if (st.lang === 'js') return records.includes('LinkedList') ? 'class LinkedList {\n  constructor(...values) {\n    this.values = values;\n  }\n}\n\n'.replace(/\n/g, st.newline) : '';
+  const out = [
+    ...(records.length && !has('SimpleNamespace') ? ['from types import SimpleNamespace\n'] : []),
+    ...records.map(t => `class ${t}(SimpleNamespace):\n    pass\n`),
+    ...(list.includes('LinkedList') ? ['class LinkedList(list):\n    def __init__(self, *values):\n        super().__init__(values)\n'] : []),
+  ];
+  return `${out.join('\n\n')}\n\n`.replace(/\n/g, st.newline);
+}
+
+/** New text for values alone. */
+export function write(vars: readonly Coll[], lang: Lang, like = ''): string {
+  const st = styleOf(like, lang);
+  if (!vars.length) return '';
+  if (lang === 'json') return `${rootText(vars, st)}${st.newline}`;
+  return definitions(vars, '', st) + vars.map((v, i) => (i ? between(vars[i - 1]!, v, st) : '') + statement(v, st)).join('') + st.newline;
+}
+const rootText = (vars: readonly Coll[], st: Style) => `{${st.newline}${vars.map(v => `${st.tab}${quoted(v.name!, st)}: ${print(v, st, st.tab)}`).join(`,${st.newline}`)}${st.newline}}`;
+const statement = (v: Coll, st: Style) => (st.lang === 'py' ? `${v.name} = ${print(v, st)}` : `const ${v.name} = ${print(v, st)};`);
+const between = (a: Coll, b: Coll, st: Style) => st.newline.repeat([a, b].some(v => statement(v, st).includes('\n') || statement(v, st).includes('\r')) ? 2 : 1);
+
+const SPACES = /^[ \t\r\n]*$/;
+const BREAK = /^[ \t]*(?:\r|\n)/;
+
+/** One Item of brackets that are written again: what it was, or nothing for a new one. */
+interface Piece {
+  old?: Entry;
+  text: string;
+}
+/** Brackets with these Items in them, each with the spaces and comments it had. */
+function rebuild(t: string, n: Node, pieces: Piece[], ind: string, st: Style): string {
+  const old = n.items!, first = t.slice(old[0]!.start, old[0]!.from);
+  const own = (e: Entry) => t.slice(e.start, e.from);
+  const second = old[1] && own(old[1]);
+  const rest = second !== undefined && SPACES.test(second) ? second : /[\r\n]/.test(first) ? (/[ \t]*$/.exec(first)![0] ? `${st.newline}${/[ \t]*$/.exec(first)![0]}` : `${st.newline}${ind}${st.tab}`) : ' ';
+  const kept = new Set(pieces.map(p => p.old));
+  // A comment before an Item that goes may be about more than that one.
+  const carry = new Map<Entry | undefined, string>();
+  let held = '';
+  for (const e of old) {
+    if (kept.has(e)) (held && carry.set(e, held), (held = ''));
+    else if (!SPACES.test(own(e))) held = held + own(e).trimEnd();
+  }
+  const comment = st.lang === 'py' ? '#' : '//';
+  let out = '', open = false;
+  pieces.forEach((p, i) => {
+    const e = p.old;
+    let lead = e ? own(e) : '';
+    if (!e || SPACES.test(lead)) lead = i ? (e && e !== old[0] ? lead : rest) : SPACES.test(first) ? first : '';
+    lead = (e && carry.get(e) ? carry.get(e)! + (BREAK.test(lead) ? '' : st.newline + ind + st.tab) : '') + lead;
+    // After a comment to the end of the line, the next thing goes on the next one.
+    if (open && !BREAK.test(lead)) lead = st.newline + ind + st.tab + lead.trimStart();
+    const last = i === pieces.length - 1;
+    const comma = !last || old.at(-1)!.comma || (n.kind === 'tuple' && st.lang === 'py' && pieces.length === 1);
+    const after = e ? t.slice(e.to, e.end) : '';
+    const at = e?.comma ? commaAt(t, e, st.lang) - e.to : 0;
+    const mid = e?.comma ? after.slice(0, at) : '', trail = e?.comma ? after.slice(at + 1) : after;
+    out += lead + p.text + mid + (comma ? ',' : '') + trail;
+    open = trail.includes(comment) || (mid.includes(comment) && !/[\r\n]\s*$/.test(mid));
+  });
+  let tail = held + t.slice(old.at(-1)!.end, n.close);
+  if (open && !BREAK.test(tail)) tail = st.newline + ind + tail.trimStart();
+  return out + (pieces.length || !SPACES.test(tail) ? tail : '');
+}
+/** Where the comma after an Item is: past spaces and comments. */
+function commaAt(t: string, e: Entry, lang: Lang): number {
+  const r = new Reader(t, lang);
+  r.at = e.to;
+  r.space();
+  return r.at;
+}
+/** How far in the line is that a place is on. */
+const indentAt = (t: string, at: number) => /^[ \t]*/.exec(t.slice(Math.max(t.lastIndexOf('\n', at - 1), t.lastIndexOf('\r', at - 1)) + 1, at))![0];
+
+/** The code of a value that was `old` and is `now`, with as much of what was there as still holds. */
+function patch(t: string, n: Node, old: Value, now: Value, st: Style): string {
+  const was = t.slice(n.from, n.to);
+  if (canon(old) === canon(now)) return was;
+  const ind = indentAt(t, n.from);
+  if (!isColl(old) || !isColl(now) || old.kind !== now.kind || old.type !== now.type || !n.items?.length || n.open === undefined || n.items.length !== old.items.length) return print(now, st, ind);
+  // Without its Items `{}` is a dict, and a pair of brackets around one Item alone is not a Tuple.
+  if (!now.items.length && now.kind === 'set' && t[n.open - 1] === '{') return print(now, st, ind);
+  const at = new Map(old.items.map((it, i) => [it.id, i]));
+  const inner = /[\r\n]/.test(t.slice(n.items[0]!.start, n.items[0]!.from)) ? indentAt(t, n.items[0]!.from) : ind;
+  const taken = new Set<number>();
+  const pieces = now.items.map((it): Piece => {
+    const i = at.get(it.id), e = i === undefined || taken.has(i) ? undefined : n.items![i]!;
+    if (!e || canon(old.items[i!]!.k ?? null) !== canon(it.k ?? null)) return { text: itemText(it, st, now.kind, inner) };
+    taken.add(i!);
+    return { old: e, text: t.slice(e.from, e.v.from) + patch(t, e.v, old.items[i!]!.v, it.v, st) + t.slice(e.v.to, e.to) };
+  });
+  return t.slice(n.from, n.open) + rebuild(t, n, pieces, ind, st) + t.slice(n.close, n.to);
+}
+
+/** The text with other values: `was` is what it holds now, as `read` found it. Undefined if that cannot be done. */
+export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[], lang: Lang): string | undefined {
+  const p = read(text, lang);
+  const want = canonAll(now);
+  const ok = (t: string) => {
+    const q = parse(t, lang);
+    return canonAll(q.list.map(s => ({ ...(toValue(s.node) as Coll), name: s.name }))) === want ? t : undefined;
+  };
+  const st = styleOf(text, lang);
+  const old = new Map(was.map(v => [v.name, v]));
+  if (p.list.length !== was.length || p.list.some(s => !old.has(s.name))) return undefined;
+  const value = (s: Statement, v: Coll, all: boolean) => (all && canon(old.get(s.name)) !== canon(v) ? print(v, st, indentAt(text, s.node.from)) : patch(text, s.node, old.get(s.name)!, v, st));
+  const byName = new Map(now.map(v => [v.name, v]));
+  for (const all of [false, true]) {
+    const t = lang === 'json' ? json(all) : code(all);
+    const good = t === undefined ? undefined : ok(t);
+    if (good !== undefined) return good;
+  }
+  // Nothing in it but the values: then it can be written anew.
+  return p.more || (lang === 'json' && !p.root && now.length > 1) ? undefined : ok(write(now, lang, text));
+
+  function json(all: boolean): string | undefined {
+    if (p.problem) return undefined;
+    if (!p.root) {
+      // One list, or an object that is not only collections.
+      const [s] = p.list;
+      if (!s) return now.length ? write(now, lang, text) : text;
+      const v = byName.get(s.name);
+      if (now.length > 1) return undefined;
+      return v ? text.slice(0, s.node.from) + value(s, v, all) + text.slice(s.node.to) : '';
+    }
+    const { root } = p;
+    if (!root.items!.length || !now.length) return text.slice(0, root.from) + (now.length ? rootText(now, st) : '{}') + text.slice(root.to);
+    const ind = indentAt(text, root.items![0]!.from);
+    const pieces = now.map((v): Piece => {
+      const i = p.list.findIndex(s => s.name === v.name), e = root.items![i];
+      if (!e) return { text: `${quoted(v.name!, st)}: ${print(v, st, ind)}` };
+      return { old: e, text: text.slice(e.from, e.v.from) + value(p.list[i]!, v, all) };
+    });
+    return text.slice(0, root.open) + rebuild(text, root, pieces, indentAt(text, root.from), st) + text.slice(root.close);
+  }
+  function code(all: boolean): string {
+    let t = text;
+    for (const s of [...p.list].reverse()) {
+      const v = byName.get(s.name);
+      if (v) t = t.slice(0, s.node.from) + value(s, v, all) + t.slice(s.node.to);
+      else {
+        // The whole line with the comment after it, if nothing else is on it, and one of the empty lines it was between.
+        const before = t.slice(0, s.from), after = t.slice(s.to);
+        const line = (lang === 'py' ? /^[ \t]*(?:#[^\r\n]*)?(?:\r\n|\n|\r|$)/ : /^[ \t]*(?:\/\/[^\r\n]*)?(?:\r\n|\n|\r|$)/).exec(after);
+        if (line && /(?:^|[\r\n])$/.test(before)) {
+          const cut = after.slice(line[0].length);
+          t = before + (/(?:^|\r\n\r\n|\n\n|\r\r)$/.test(before) ? cut.replace(/^(?:\r\n|\n|\r)/, '') : cut);
+        } else t = before + after;
+      }
+    }
+    const added = now.filter(v => !old.has(v.name));
+    if (added.length) {
+      const bare = !t.trim();
+      if (bare) t = t.startsWith('\ufeff') ? '\ufeff' : '';
+      const gap = bare ? '' : /(?:\r\n|\n|\r)$/.test(t) ? '' : st.newline;
+      const blank = !bare && (/(?:\r\n\r\n|\n\n|\r\r)$/.test(t) ? false : added.some(v => /[\r\n]/.test(statement(v, st))) || !p.list.length || /[\r\n]/.test(text.slice(p.list.at(-1)!.from, p.list.at(-1)!.to)));
+      t += gap + (blank ? st.newline : '') + added.map((v, i) => (i ? between(added[i - 1]!, v, st) : '') + statement(v, st)).join('') + st.newline;
+    }
+    const defs = definitions(now, t, st);
+    if (defs) {
+      // Before the first value that could use them.
+      const at = parse(t, lang).list[0]?.from ?? 0;
+      t = t.slice(0, at) + defs + t.slice(at);
+    }
+    return t;
+  }
+}
+
+// ---- the Document ----
+
+/**
+ * A Data Document's data. `text` is its file. `vars` is what `text` holds, kept beside it so that each Item keeps its
+ * id. `beside`: what the code has no place for, which goes in a small file of its own.
+ */
+export interface Data {
+  text: string;
+  lang: Lang;
+  vars: Binding[];
+  /** Collections open as a card of their own, by id. Not in the file. */
+  pins: string[];
+  beside?: { schemas: Record<string, Json> };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const cleanValue = (v: unknown): Value => {
+  if (isColl(v)) {
+    const { id, kind, type, items } = v;
+    return { id: typeof id === 'string' && id ? id : uid(), kind, ...(type ? { type } : {}), items: items.map(it => ({ id: it.id || uid(), ...(it.k === undefined ? {} : { k: cleanValue(it.k) }), v: cleanValue(it.v) })) };
+  }
+  return isCode(v) ? { $code: v.$code } : typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' ? v : null;
+};
+const cleanVars = (v: unknown): Binding[] =>
+  (Array.isArray(v) ? v : []).filter(isColl).map(c => {
+    const { id, ...rest } = cleanValue(c) as Coll;
+    return { id, name: c.name ?? 'data', ...rest };
+  });
+
+/** Graph settings name the Bindings they are about: they follow when those get other names. */
+function renameSchemas(schemas: Record<string, Json>, names: Map<string, string>): Record<string, Json> {
+  if ([...names].every(([a, b]) => a === b)) return schemas;
+  const to = (n: unknown) => (typeof n === 'string' ? (names.get(n) ?? n) : n) as Json;
+  return Object.fromEntries(
+    Object.entries(schemas).map(([key, s]) => {
+      if (!isObj(s) || !isObj(s.bind)) return [key, s];
+      const { progress, bind } = s;
+      const b = { ...bind, nodes: to(bind.nodes), connections: to(bind.connections) };
+      return [`${String(b.nodes)}|${String(b.connections)}`, { ...s, bind: b, ...(isObj(progress) ? { progress: { ...progress, bind: to(progress.bind) } } : {}) } as Json];
+    }),
+  );
+}
+
+/** Values in another language, and what was lost on the way. */
+export function translated(d: Data, lang: Lang): { data: Data; lost: string[] } {
+  const p = read(d.text, d.lang), vars = fitAll(d.vars, lang, d.lang);
+  const lost: string[] = [];
+  if (p.more) lost.push('comments and other code');
+  let sets = 0, codes = 0;
+  const walk = (a: Value, b: Value) => {
+    if (isCode(a) && !isCode(b)) codes++;
+    if (!isColl(a) || !isColl(b)) return;
+    if (a.kind !== b.kind && !(a.kind === 'record' && b.kind === 'dict')) sets++;
+    b.items.forEach((it, i) => a.items[i] && walk(a.items[i]!.v, it.v));
+  };
+  d.vars.forEach((v, i) => walk(v, vars[i]!));
+  if (codes) lost.push(`${codes} ${codes === 1 ? 'value that is code (now the text of it)' : 'values that are code (now the text of them)'}`);
+  if (sets) lost.push(`the kind of ${sets === 1 ? '1 collection (now a list)' : `${sets} collections (now lists)`}`);
+  const schemas = d.beside && renameSchemas(d.beside.schemas, new Map(d.vars.map((v, i) => [v.name, vars[i]!.name])));
+  const text = write(vars, lang);
+  return { data: { text, lang, vars: keepAll(vars, read(text, lang)), pins: d.pins, ...(schemas ? { beside: { schemas } } : {}) }, lost };
+}
+/** The file is its values, and the definitions the app wrote for them. */
+const onlyValues = (d: Data) => {
+  const text = d.text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n'), own = definitions(d.vars, '', styleOf('', d.lang));
+  const p = read(own && text.startsWith(own) ? text.slice(own.length) : text, d.lang);
+  return !p.problem && !p.more;
+};
+
+/**
+ * Make the text and the values of a Document agree: whichever changed, the other follows. Returns `raw` itself if they
+ * do already. `name`: the Document's, whose ending says the language.
+ */
+export function settle(raw: Json, o: { was?: Json; name: string }): Json {
+  const given: Record<string, unknown> = isObj(raw) ? raw : {};
+  const was = isObj(o.was) ? (o.was as unknown as Partial<Data>) : undefined;
+  const lang = langOf(o.name);
+  const schemas = isObj(given.beside) && isObj(given.beside.schemas) ? given.beside.schemas : isObj(given.schemas) ? given.schemas : {};
+  const beside = Object.keys(schemas).length ? { beside: { schemas: schemas as Record<string, Json> } } : {};
+  const pins = Array.isArray(given.pins) ? (given.pins as string[]) : [];
+  const done = (text: string, vars: Binding[], more: object = beside): Json => ({ text, lang, vars, pins, ...more }) as unknown as Json;
+  // Saved before its file was code, or made from values: the text is yet to come.
+  if (typeof given.text !== 'string') {
+    const vars = cleanVars(given.vars);
+    const fits = fitAll(vars, lang, 'py'), text = write(fits, lang);
+    const renamed = renameSchemas(schemas as Record<string, Json>, new Map(vars.map((v, i) => [v.name, fits[i]!.name])));
+    return done(text, keepAll(fits, read(text, lang)), Object.keys(renamed).length ? { beside: { schemas: renamed } } : {});
+  }
+  const { text } = given;
+  const vars = cleanVars(given.vars);
+  const from = given.lang === 'py' || given.lang === 'json' || given.lang === 'js' ? given.lang : lang;
+  if (from !== lang) {
+    // Another ending. What can come along does; a program stays the text it is, under its new name.
+    const d: Data = { text, lang: from, vars, pins, ...beside };
+    const to = vars.length && onlyValues(d) ? translated(d, lang) : undefined;
+    if (to && !d.vars.some(hasCode)) return to.data as unknown as Json;
+    return done(text, keepAll(vars, read(text, lang)));
+  }
+  if (was && was.text === text && canonAll(cleanVars(was.vars)) !== canonAll(vars)) {
+    // What the text holds now is what the old values say.
+    const wanted = fitAll(vars, lang, lang);
+    const next = rewrite(text, cleanVars(was.vars), wanted, lang);
+    if (next === undefined) throw new Error(lang === 'json' ? (read(text, lang).problem ? 'there is a mistake in the file' : 'this JSON file is one value, with no place beside it') : 'the file has no place for that');
+    return done(next, keepAll(wanted, read(next, lang)));
+  }
+  const p = read(text, lang);
+  const holds = p.list.map(s => ({ ...(toValue(s.node) as Coll), name: s.name }));
+  if (canonAll(holds) === canonAll(vars) && given.lang === lang && !('schemas' in given) && vars.every((v, i) => v.id === (given.vars as Coll[])[i]?.id)) return raw;
+  return done(text, keepAll(was?.vars ? cleanVars(was.vars) : vars, p));
+}
+
+/** One typed value, such as `[1, 2]` or `{'hp': 9}`; undefined if it is not one. */
+export function readValue(text: string, lang: Lang): Value | undefined {
+  const r = new Reader(text, lang);
+  try {
+    r.space();
+    const n = r.value();
+    r.space();
+    const v = toValue(n);
+    return r.at < text.length || hasCode(v) ? undefined : fresh(v);
+  } catch (e) {
+    if (e instanceof No) return undefined;
+    throw e;
+  }
+}
+const hasCode = (v: Value): boolean => isCode(v) || (isColl(v) && v.items.some(it => hasCode(it.v)));
+
+/** Where an Item, or a collection, stands in the text. */
+export function placeOf(d: Data, id: string): { from: number; to: number } | undefined {
+  const walk = (n: Node, c: Coll): { from: number; to: number } | undefined => {
+    for (const [i, it] of c.items.entries()) {
+      const e = n.items?.[i];
+      if (!e) return undefined;
+      if (it.id === id) return { from: e.from, to: e.to };
+      if (!isColl(it.v) || !e.v.kind) continue;
+      if (it.v.id === id) return { from: e.v.from, to: e.v.to };
+      const f = walk(e.v, it.v);
+      if (f) return f;
+    }
+    return undefined;
+  };
+  const p = read(d.text, d.lang);
+  for (const [i, v] of d.vars.entries()) {
+    const s = p.list[i];
+    if (!s) return undefined;
+    if (v.id === id) return { from: s.from, to: s.to };
+    const f = walk(s.node, v);
+    if (f) return f;
+  }
+  return undefined;
+}

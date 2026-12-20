@@ -3,7 +3,8 @@
 Everything you write goes in the **Text Editor**. It has two kinds of Document:
 
 - **Text** is plain text: notes, lists, code. It keeps every character as you type it, and any
-  [text file in your folder](documents.md#text-files-in-the-folder) opens as one.
+  [text file in your folder](documents.md#text-files-in-the-folder) opens as one. [Data](data-visualizer.md#your-data-is-a-code-file)
+  can be edited as text here too.
 - **Rich Text** adds headings, bold, lists, links and pictures, for articles and reports.
 
 ## Text

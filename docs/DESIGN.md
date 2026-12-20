@@ -100,7 +100,7 @@ The Graph is one Representation of the Data Visualizer, picked from the same Rep
 ## 16 · Same data, other Representations
 ![The same evolution data as an adjacency matrix, the generic Table of the evolutions records, a tree outline with repeats marked, and the Code Representation](images/16-graph-representations.png)
 
-Matrix and Tree are graph Representations. Table and Code are generic: they work on any data, so the graph doesn't need its own versions.
+Matrix and Tree are graph Representations. Table is generic: it works on any data, so the graph doesn't need its own version. The picture also shows a Code Representation, which was not kept: the data is a code file now, shown by the Text Editor ([DATA-VISUALIZER.md §4.1](DATA-VISUALIZER.md#41-data-as-code)).
 
 ## 17 · Editing connection Qualities
 ![A skill-tree connection selected, with an editor whose Qualities, per-way ones included, come from the Graph schema, including a newly added Cooldown Quality](images/17-connection-qualities.png)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CommandRegistry, DataStore, UndoStack, type KindInfo } from '@chimerikal/core';
 import type { FilesService, FolderEntry } from '@chimerikal/plugin-api';
-import { createProject, docFileText, endingOf, fileNameFor, hashOf, kindOfFile, planSave, readDocFile, safeFileName, type SaveItem } from '../src/project';
+import { createProject, docFileText, endingOf, fileNameFor, hashOf, kindOfFile, planSave, readDocFile, safeFileName, viewText, type SaveItem } from '../src/project';
 
 describe('file names', () => {
   it('makes names every file system accepts', () => {
@@ -119,17 +119,20 @@ function memoryFiles(start: Record<string, string>) {
 
 function setup(start: Record<string, string>, confirm: boolean | ((m: string) => boolean) = true) {
   const undo = new UndoStack();
-  const store = new DataStore(undo);
+  const store = new DataStore(undo, (kind, data, o) => (ready.has(kind) ? kinds.get(kind)?.settle?.(data, o) ?? data : data));
+  /** Kinds whose code is loaded. */
+  const ready = new Set<string>();
   const fs = memoryFiles(start);
   const notes: string[] = [];
   let replaced = 0;
   const kinds = new Map<string, KindInfo>([
     ['scene', { id: 'scene', title: 'Scene', plugin: 'p', extension: '.scene.json' }],
-    ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, was: [{ id: 'text', extension: '.text.json' }] }],
+    ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, opens: ['*'], was: [{ id: 'text', extension: '.text.json' }] }],
+    ['data', { id: 'data', title: 'Data', plugin: 'p', extension: '.py', plain: true, opens: ['.js'], was: [{ id: 'data', extension: '.data.json' }], settle: d => (d && typeof d === 'object' && !Array.isArray(d) && typeof d.text !== 'string' ? { text: `x = ${String(d.x)}\n`, beside: { was: 'old' } } : d) }],
     ['files.folder', { id: 'files.folder', title: 'Folder', plugin: 'o', transient: true }],
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
   ]);
-  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++ });
+  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k) });
   void new CommandRegistry();
   return { undo, store, fs, kinds, notes, project, replaced: () => replaced };
 }
@@ -515,5 +518,71 @@ describe('plain files', () => {
     expect(t.fs.disk.get('a.md')).toBe('mine');
     expect(await t.project.save()).toBe(true);
     expect(asked).toHaveLength(2);
+  });
+
+  // ---- what is beside a file ----
+  const view = (n: number) => viewText({ n });
+  const beside = (t: ReturnType<typeof setup>, doc: string | undefined) => (t.store.get(doc!) as { beside?: unknown }).beside;
+
+  it('opens a file with the kind its ending is for, and with what is beside it', async () => {
+    const t = await opened({ 'a.py': 'x = 1', 'a.py.view.json': view(1), 'b.js': '', 'c.json': '{}', 'd.view.json': 'mine', 'bad.py': '', 'bad.py.view.json': '[]' });
+    expect((await t.project.list('')).map(e => e.name)).toEqual(['a.py', 'b.js', 'c.json', 'd.view.json', 'bad.py']);
+    const [a, b, c, bad] = [await t.project.openFile('a.py'), await t.project.openFile('b.js'), await t.project.openFile('c.json'), await t.project.openFile('bad.py')];
+    expect([a, b, c].map(x => t.store.info(x!)?.kind)).toEqual(['data', 'data', 'text']);
+    expect(t.store.get(a!)).toEqual({ text: 'x = 1', beside: { n: 1 } });
+    expect(beside(t, bad)).toBeUndefined();
+    expect(t.notes.at(-1)).toBe('The settings of “bad.py” were left out. They are in “bad.py.view.json”, and it does not hold settings of this app.');
+    expect(t.project.pending()).toBe(false);
+  });
+  it('saves what is beside a file only when that changed, and takes it along', async () => {
+    const t = await opened({ 'a.py': 'x = 1', 'sub/z.txt': '' });
+    const a = await t.project.openFile('a.py');
+    t.store.change(a!, 'Set', d => void (d.beside = { n: 1 }));
+    expect(t.project.unsaved(a!)).toBe(true);
+    await t.project.save();
+    expect([...t.fs.disk]).toEqual([['a.py', 'x = 1'], ['sub/z.txt', ''], ['a.py.view.json', view(1)]]);
+    t.project.moveEntries({ paths: ['a.py'], to: 'sub' });
+    await t.project.save();
+    expect([...t.fs.disk.keys()].sort()).toEqual(['sub/a.py', 'sub/a.py.view.json', 'sub/z.txt']);
+    t.store.rename(a!, 'b.py');
+    await t.project.save();
+    expect([...t.fs.disk.keys()].sort()).toEqual(['sub/b.py', 'sub/b.py.view.json', 'sub/z.txt']);
+    t.store.change(a!, 'Clear', d => void delete d.beside);
+    await t.project.save();
+    expect([...t.fs.disk.keys()].sort()).toEqual(['sub/b.py', 'sub/z.txt']);
+  });
+  it('takes it along for a file that is not open, and never gives it to another one', async () => {
+    const t = await opened({ 'a.py': 'a', 'a.py.view.json': view(1), 'left.py.view.json': view(2), 'c.py': 'c' });
+    t.project.renameEntry('a.py', 'b.py');
+    await t.project.save();
+    expect([...t.fs.disk].filter(([p]) => p.startsWith('b'))).toEqual([['b.py.view.json', view(1)], ['b.py', 'a']]);
+    t.store.add({ kind: 'data', name: 'left' }, { text: 'new' });
+    await t.project.save();
+    expect(t.fs.disk.get('left.001.py')).toBe('new');
+    t.project.renameEntry('c.py', 'left.py');
+    expect(await t.project.save()).toBe(false);
+    expect([t.notes.at(-1), t.fs.disk.get('c.py')]).toEqual([expect.stringContaining('would be taken for its settings'), 'c']);
+    t.undo.undo();
+    t.project.deleteEntries({ paths: ['b.py'] });
+    await t.project.save();
+    expect([...t.fs.disk.keys()].filter(p => p.startsWith('b'))).toEqual([]);
+  });
+  it('reads it again when another program changed it, and asks before writing over that', async () => {
+    const asked: string[] = [];
+    const t = await opened({ 'a.py': 'a', 'a.py.view.json': view(1) }, m => (asked.push(m), false));
+    const a = await t.project.openFile('a.py');
+    t.fs.disk.set('a.py.view.json', view(2));
+    await t.project.readAgain();
+    expect(beside(t, a)).toEqual({ n: 2 });
+    t.store.change(a!, 'Set', d => void (d.beside = { n: 3 }));
+    t.fs.disk.set('a.py.view.json', view(4));
+    expect(await t.project.save()).toBe(false);
+    expect([asked.length, t.fs.disk.get('a.py.view.json')]).toEqual([1, view(4)]);
+  });
+  it('makes a file of data from before its files were text, once the code for it is there', async () => {
+    const t = await opened({ 'Old.data.json': docFileText('data', { x: 5 }) });
+    expect(now(t)).toEqual([['Old', 'Old.data.json']]);
+    await t.project.save();
+    expect([...t.fs.disk]).toEqual([['Old.py.view.json', viewText({ was: 'old' })], ['Old.py', 'x = 5\n']]);
   });
 });

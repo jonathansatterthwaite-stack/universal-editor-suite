@@ -20,6 +20,9 @@ document instead, which hides the structure inside a database.
 - Plain text is the exception (since 2026-12-20): a Text's file is the text itself, so any text file in the folder can be
   opened, edited and saved as it is, and other programs can read what was written here. Such a file opens when the user
   asks for it, not with the folder: a folder may hold thousands that have nothing to do with the app.
+- Data is plain text too (since 2026-12-20): a Python, JSON or JavaScript file, which the app reads and never runs. What code has no
+  place for goes in a small file beside it, `.view.json`, which moves with it. The alternatives were worse: comments that hold
+  settings break when someone edits them, and an envelope makes a file no other program can use.
 - **Save** (Ctrl+S) writes only the Documents changed since they were opened or saved. A new Document goes in the
   Project's top folder; a renamed one moves to its new name in the same folder. The app never writes over a file
   it did not open. Opening another Project closes the open Documents (asking first if any are unsaved) and clears

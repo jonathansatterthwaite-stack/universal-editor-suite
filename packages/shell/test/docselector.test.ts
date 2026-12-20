@@ -22,6 +22,7 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
     title: k => ({ text: 'Text', rich: 'Rich Text' })[k]!,
     templates: () => [],
     formats: () => [],
+    plain: () => [],
     current: () => shown,
     onShown: f => (heard.add(f), () => void heard.delete(f)),
     run: (id, a) => {
