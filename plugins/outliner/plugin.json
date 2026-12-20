@@ -2,7 +2,7 @@
   "id": "core.outliner",
   "name": "Outliner",
   "version": "0.1.0",
-  "apiVersion": "^0.10.4",
+  "apiVersion": "^0.10.12",
   "description": "A tree of what is in the app. Its Files mode shows the Project's folder on disk.",
   "main": "src/index.ts",
   "permissions": [

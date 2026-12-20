@@ -20,7 +20,10 @@ Editors that show a Document have a **Document selector** in the header, after t
 - **×** deletes it. Ctrl+Z brings it back.
 
 The [Outliner](editors.md#the-outliner) lists every open Document of every kind. Clicking one there selects it, so that
-Properties and the File menu use it. It does not change what the other editors show: use their Document selector for that.
+Properties and the File menu use it. To see it in an editor, press **Enter**, or right-click it and choose **Show in Editor**.
+
+It opens in the editor of its kind that you used last. If there is none on screen, the app says so, and shows the Document in
+the next one you open.
 
 Two Areas can show the same Document. A change in one appears in the other.
 

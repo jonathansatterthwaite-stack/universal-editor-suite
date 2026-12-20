@@ -339,6 +339,12 @@ const flowEditor: EditorType<{ doc?: string }> = {
       load();
     };
 
+    /** Show a Document where it was left, or at what was picked in it elsewhere. */
+    const open = (d: string | undefined) => {
+      show(d);
+      if (d) goToItem(ctx.data.selection(d).active);
+    };
+
     const self: Live = {
       doc: () => doc,
       flow: () => flow,
@@ -363,7 +369,7 @@ const flowEditor: EditorType<{ doc?: string }> = {
         hasHeader = !!r.header;
         r.header?.append(picker, ...tools, words);
         show(doc);
-        const offSelector = r.header ? ctx.data.selector(picker, { kind: KIND, pick: show, empty: r.main }) : () => {};
+        const offSelector = r.header ? ctx.data.selector(picker, { kind: KIND, pick: open, empty: r.main }) : () => {};
         live.push(self);
         const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {

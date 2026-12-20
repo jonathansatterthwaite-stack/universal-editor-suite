@@ -247,7 +247,8 @@ import { track } from './drag.js';
     const host = opts.host || null;
     let S = opts.state ? clone(opts.state) : initial();
     let sel = null, tool = 'select', busy = false, lastCode = null;
-    let writing = false, pushedSel;
+    // The Selection the host was last told. None at first: one made before this opened stays.
+    let writing = false, pushedSel = null;
     // In the app, every change is a Command with full arguments (host.run), which comes back through exec(): what
     // the Undo History shows is the call that really ran, and it can run again from anywhere.
     let direct = !host;

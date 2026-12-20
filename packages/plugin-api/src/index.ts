@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.11';
+export const API_VERSION = '0.10.12';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -182,7 +182,11 @@ export interface DataService {
   active(): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
-  /** Make a Document the active one now, as when the user picks it in the Outliner. */
+  /**
+   * Make a Document the active one now, as when the user picks it in the Outliner. It stays out of sight if no editor
+   * shows it: to put it in one, run the Command `data.show` with `doc`, or `data.new` or `data.duplicate` with
+   * `show: true`. If no editor on screen can, the next one opened for its kind does. Since 0.10.12.
+   */
   setActive(doc: string): void;
   onChange(listener: (e: DataEvent) => void): () => void;
   /**

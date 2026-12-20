@@ -1196,7 +1196,7 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 
 **Applied:** `docs/guide/`, eight pages for people using it, opened by Help › User Guide. What every editor shares (the Document selector, Undo, Find, import and export) is explained once, not for each editor. The README keeps its short list and points to the guide. Writing it showed that a Step-through's bar could be below the part of the Area in sight; the engine now keeps it in view for every editor that uses it.
 
-## 132. The Outliner does not show the Document it picks (open)
+## 132. The Outliner does not show the Document it picks (applied in the thirty-seventh review)
 **Found:** clicking a Document in the Outliner, or making one there, makes it active but shows it in no editor. The guide has to tell users to pick it again in an editor's Document selector. Importing already shows the new Document in an editor of its kind.
 
 **Proposed:** one rule for all three: use what importing does when a Document is double-clicked or made in the Outliner. Double-click renames now, so that needs a decision.
@@ -1207,3 +1207,20 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 |---|---|
 | The guide vs GLOSSARY.md | The glossary defines terms exactly, for design. The guide says only what a user needs to act. |
 | The guide vs the site's "In the demo" list | The list is a taste for visitors, on one page. The guide is complete. |
+
+# Thirty-seventh review: showing a Document (2026-12-20)
+
+## 133. One way to put a Document in an editor (applied)
+**Found:** Import had its own code for this, which nothing else could call, so a Document picked or made in the Outliner stayed out of sight (item 132).
+
+**Applied:** the Command `data.show`, for any Document, any kind and any Plugin. The Outliner (Enter, Show in Editor, a double-click on a file), its New and Duplicate (`show: true`) and Import all use the same code. It picks the editor worked in last, looks in other windows, and remembers the Document if no editor can show it yet. Editors needed no change for that: it works through the `pick` of their Document selector.
+
+**Also fixed:** the Data Visualizer cleared the Selection whenever it opened a Document, and the Flow editor now goes to the Item selected in the Document it is given.
+
+## Checked and kept (thirty-seventh review)
+
+| Pair | Why they stay |
+|---|---|
+| `data.show` vs `ctx.data.show` | The Command asks the app to show a Document somewhere. The call is an editor saying what it shows. |
+| `data.show` vs `ctx.data.setActive` | A click in a list makes a Document active for Properties, without changing what is on screen. Browsing a list would otherwise replace the user's work with every key press. |
+| `show: true` vs always showing | A Plugin or a replayed call may make Documents in the background. The caller says which it is. |

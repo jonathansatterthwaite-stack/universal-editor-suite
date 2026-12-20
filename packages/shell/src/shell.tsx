@@ -280,8 +280,10 @@ interface Win {
   find(): FindBar | undefined;
   pickSplit(dir: SplitDir): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
-  /** Show a Document in an editor of its kind that is on screen: in `area` if it can, the Area worked in, else any. False if there is none. */
+  /** Show a Document in an editor of its kind that is on screen: in `area` if it can, else the one worked in last. False if there is none. */
   show(doc: string, area?: string): boolean;
+  /** Whether an editor on screen shows the Document now. */
+  displays(doc: string): boolean;
   /** Something dragged from outside the app is over the window, or dropped on it. */
   fileDrag(e: DragEvent): void;
   /** The kind of Document the editor in an Area can be given. */
@@ -598,7 +600,35 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, a.name) });
   // New, Duplicate and Delete are Undo steps; the new Document becomes the active one.
   const docNames = () => store.documents().map(d => d.name);
-  command<{ kind?: string; template?: string; name?: string; data?: Json }>({
+  /** A Document asked for while no editor could show it: the next editor of its kind that opens does. */
+  let awaited: string | undefined;
+  /** Show a Document on screen: where it is already, else in an editor of its kind, in this window before others. */
+  function showDocument(w: Win, doc: string, area?: string): boolean {
+    awaited = undefined;
+    if ((!area && w.displays(doc)) || w.show(doc, area)) return true;
+    const others = [...wins.values()].filter(x => x !== w);
+    const other = others.find(x => x.displays(doc)) ?? others.find(x => x.show(doc));
+    other?.view.focus();
+    if (!other) awaited = doc;
+    return !!other;
+  }
+  /** The same, as the user asks for it: it becomes the active one, and they are told if it cannot be seen yet. */
+  function bringUp(w: Win, info: DocumentInfo, area?: string): boolean {
+    store.setActive(info.id);
+    const seen = showDocument(w, info.id, area);
+    if (!seen) w.notify(`No editor on screen shows ${registry.kind(info.kind)?.title ?? info.kind} Documents. “${info.name}” will show in the next one you open.`);
+    return seen;
+  }
+  command<W & { doc?: string; area?: string }>({
+    id: 'data.show', title: 'Show Document',
+    run: a => {
+      const w = winOf(a);
+      const info = store.info(a?.doc ?? store.active() ?? '');
+      if (w && !info) w.notify(a?.doc ? `There is no Document “${a.doc}”.` : 'No Document is active.', { kind: 'error' });
+      return !!w && !!info && bringUp(w, info, a?.area);
+    },
+  });
+  command<{ kind?: string; template?: string; name?: string; data?: Json; show?: boolean }>({
     id: 'data.new', title: 'New Document',
     run: a => {
       const t = a?.template !== undefined ? registry.templates().find(x => x.id === a.template) : undefined;
@@ -615,6 +645,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (data === undefined) return false;
       const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
       store.setActive(id);
+      if (a.show) bringUp(activeWin, store.info(id)!);
       return id;
     },
   });
@@ -733,9 +764,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     if (ids === false || ids === undefined) return false;
     const first = (Array.isArray(ids) ? ids : [ids as string]) as string[];
     const show = first.find(id => store.info(id)?.kind === here) ?? first[0]!;
-    const seen = w.show(show, o.area);
+    const seen = showDocument(w, show, o.area);
     const said = one ? andOthers(notes) : lacking.length ? ` Not everything in ${listed(lacking)} came along.` : '';
-    w.notify(`Imported ${one ? `<b>${done[0]!.name}</b>` : `${made.length} Documents`}.${said}${also}${seen ? '' : one ? ' Pick it in an editor to see it.' : ' Pick one in an editor to see it.'}`, failed.length || left.length ? { kind: 'error' } : undefined);
+    w.notify(`Imported ${one ? `<b>${done[0]!.name}</b>` : `${made.length} Documents`}.${said}${also}${seen ? '' : ` ${one ? 'It' : `“${store.info(show)?.name}”`} will show in the next editor you open for it.`}`, failed.length || left.length ? { kind: 'error' } : undefined);
     return one ? first[0]! : first;
   }
   /** What was dropped on a window: whatever one of the Import items of the menus takes. */
@@ -842,7 +873,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return true;
     },
   });
-  command<{ doc: string; name?: string }>({
+  command<{ doc: string; name?: string; show?: boolean }>({
     id: 'data.duplicate', title: 'Duplicate Document',
     run: a => {
       const info = store.info(a?.doc);
@@ -850,6 +881,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const id = store.create({ kind: info.kind, name: uniqueName(a.name ?? info.name, docNames()) }, store.get(info.id) ?? null, `Duplicate “${info.name}”`);
       project.beside(id, info.id);
       store.setActive(id);
+      if (a.show) bringUp(activeWin, store.info(id)!);
       return id;
     },
   });
@@ -1672,6 +1704,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     let sizeNow = { w: 0, h: 0 };
     let hoverId: string | undefined;
     let activeId: string | undefined;
+    /** The Areas worked in, the last one first. */
+    let lastUsed: string[] = [];
     let gestureActive = false;
     let closed = false;
     let win!: Win;
@@ -1771,6 +1805,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           selector: (el, o) => {
             const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
             pickers.set(key, o);
+            // One asked for before there was an editor for it. Not at once: this editor is still being set up.
+            if (awaited && store.info(awaited)?.kind === o.kind) {
+              const doc = awaited;
+              awaited = undefined;
+              queueMicrotask(() => store.info(doc) && pickers.get(key) === o && o.pick(doc));
+            }
             const off = mountSelector(el, o, {
               store,
               title: k => registry.kind(k)?.title ?? k,
@@ -2231,10 +2271,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         show(doc, area) {
           const kind = store.info(doc)?.kind;
           const at = Object.values(current.areas).filter(a => pickers.get(a.editor.key)?.kind === kind);
-          const a = at.find(x => x.id === area) ?? at.find(x => x.id === activeId) ?? at[0];
+          const a = [area, ...lastUsed].map(id => at.find(x => x.id === id)).find(x => x) ?? at[0];
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
         },
+        displays: doc => Object.values(current.areas).some(a => pickers.has(a.editor.key) && shownDoc.get(a.editor.key) === doc),
         pickSplit,
         notify,
         popup,
@@ -2402,6 +2443,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             if (activeId === p.id) return;
             const old = activeId && current.areas[activeId]?.editor.key;
             activeId = p.id;
+            lastUsed = [p.id, ...lastUsed.filter(x => x !== p.id && current.areas[x])];
             setActive(p.id);
             instances.call(old || undefined, 'deactivate');
             const key = current.areas[p.id]?.editor.key;

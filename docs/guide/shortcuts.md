@@ -45,7 +45,8 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Keys | What they do |
 |---|---|
 | Up, Down, Home, End | Move through the list |
-| Right, Left | Open or close what is inside |
+| Right, Left, Space | Open or close what is inside |
+| Enter | Show the Document in an editor |
 | Shift+Up, Shift+Down | Select several |
 | F2 | Rename a Document |
 | Delete | Delete a Document |

@@ -1,10 +1,10 @@
 /**
  * The Outliner: a tree of what is in the app, like Blender's Outliner. Its Display mode says what the tree is
  * of. **Documents** (the default) lists every open Document and, under each, its Items as its kind lists them
- * (`ctx.data.items`): click one to select it everywhere, double-click a Document to rename it, right-click for New,
- * Duplicate and Delete. **Files** shows the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
+ * (`ctx.data.items`): click one to select it everywhere, press Enter to show its Document in an editor, double-click a
+ * Document to rename it, right-click for New, Duplicate and Delete. **Files** shows the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
  * Files that hold the app's Documents are marked, with a dot while they have unsaved changes, and clicking one
- * makes its Document the active one; Documents not saved yet are listed above the files. The listing is a Document
+ * makes its Document the active one (a double-click or Enter also shows it in an editor); Documents not saved yet are listed above the files. The listing is a Document
  * (kind `files.folder`) whose Items are the files, so the Selection is shared and Properties describes the
  * selected file. The Outliner keeps only its view: which mode, and which folders are expanded.
  */
@@ -419,10 +419,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** New Document: an empty one of each kind, then the templates, with their kind beside them. */
     const newItems = (): MenuItemSpec[] => {
       const kinds = ctx.data.kinds().filter(k => !k.transient);
-      const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: () => void ctx.commands.run('data.new', { template: t.id }) })));
+      const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: () => void ctx.commands.run('data.new', { template: t.id, show: true }) })));
       return [
         { header: 'New Document' },
-        ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: () => void ctx.commands.run('data.new', { kind: k.id }) })),
+        ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: () => void ctx.commands.run('data.new', { kind: k.id, show: true }) })),
         ...(templates.length ? ['separator' as const, { header: 'New from template' }, ...templates] : []),
         ...(kinds.some(k => k.formats.some(f => f.import)) ? ['separator' as const, { label: 'Import…', run: () => void ctx.commands.run('data.import') }] : []),
       ];
@@ -456,6 +456,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         ctx.data.select(r.doc, [r.item]);
       }
     }
+    /** Put a Document in an editor of its kind: the host picks which, and says so if there is none. */
+    const showIn = (d: string) => void ctx.commands.run('data.show', { doc: d });
     function docMenu(at: { x: number; y: number }, d?: string) {
       const info = d ? ctx.data.info(d) : undefined;
       const name = info?.name;
@@ -464,8 +466,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         ...(d
           ? [
               { header: name ?? 'Document' },
+              { label: 'Show in Editor', detail: 'Enter', run: () => showIn(d) },
               { label: 'Rename', detail: 'F2', run: () => startRename(d) },
-              { label: 'Duplicate', run: () => void ctx.commands.run('data.duplicate', { doc: d }) },
+              { label: 'Duplicate', run: () => void ctx.commands.run('data.duplicate', { doc: d, show: true }) },
               ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => void ctx.commands.run('data.export', { doc: d, format: f.id }) })),
               { label: 'Delete', detail: 'Delete', run: () => void ctx.commands.run('data.delete', { doc: d }) },
               'separator' as const,
@@ -518,7 +521,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         row.append(words('ol-name', o.name));
         if (o.note) row.append(words('ol-note', o.note));
         if (o.isDoc) {
-          row.title = `${o.name}: a ${o.note} Document${o.saved ? `, saved as ${o.saved}` : ', not saved in a folder yet'}. Double-click to rename, right-click for more.`;
+          row.title = `${o.name}: a ${o.note} Document${o.saved ? `, saved as ${o.saved}` : ', not saved in a folder yet'}. Enter shows it in an editor, double-click renames it, right-click for more.`;
           if (o.unsaved) row.append(words('ol-dot', '●'));
         }
         return row;
@@ -569,8 +572,11 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       }
       const row = (e.target as Element).closest<HTMLElement>('.ol-row');
       if (!row) return;
-      if (row.dataset.doc) return ctx.data.setActive(row.dataset.doc);
       const path = row.dataset.path!;
+      // A double-click on a Document shows it: the first click redrew the row, so no dblclick comes.
+      const owner = row.dataset.doc ?? ctx.project.docAt(path);
+      if (e.detail === 2 && owner) return showIn(owner);
+      if (row.dataset.doc) return ctx.data.setActive(row.dataset.doc);
       pick(path, e);
       // A plain click on a folder also opens or closes it, as in VS Code.
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey && list.find(r => r.path === path)?.kind === 'folder') void toggle(path);
@@ -592,12 +598,18 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         e.preventDefault();
         if (m.select) pickRow(m.select, { shiftKey: e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') });
         if (m.toggle) toggleRow(m.toggle);
+        if (m.show) showIn(m.show);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
         e.preventDefault();
         if (doc) ctx.data.select(doc, list.map(r => r.path), selection().active);
         return;
+      }
+      const owner = e.key === 'Enter' && ctx.project.docAt(selection().active ?? '');
+      if (owner) {
+        e.preventDefault();
+        return showIn(owner);
       }
       const m = keyMove(list, selection().active, e.key);
       if (!m) return;

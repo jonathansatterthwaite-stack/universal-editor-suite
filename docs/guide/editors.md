@@ -7,13 +7,14 @@ The Outliner lists what is open. The button beside its name switches between two
 **Documents** shows every Document, with what is inside it: the headings of a Flow, the shapes of a Scene, the collections in Data.
 
 - Click something to select it. Hold Ctrl or Shift to select several things in the same Document.
+- Press **Enter** to show the selected Document in an editor. You can also right-click it and choose **Show in Editor**.
 - Double-click a Document, or press **F2**, to rename it.
 - Press **Delete** to delete a Document.
 - Right-click for more, such as duplicating and exporting.
-- The **+** in the header makes a new Document of any kind.
+- The **+** in the header makes a new Document of any kind, and shows it.
 
-**Files** shows the folder your Project is saved in. Document files are marked. Files that are not Documents are listed too,
-but cannot be opened here.
+**Files** shows the folder your Project is saved in. Document files are marked. Double-click one, or press
+**Enter**, to show it in an editor. Other files are listed too, but cannot be opened here.
 
 ## Properties
 

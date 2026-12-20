@@ -56,7 +56,7 @@ export function docRows(
   return out;
 }
 
-export type DocMove = { select?: string; toggle?: string };
+export type DocMove = { select?: string; toggle?: string; show?: string };
 
 /** Where a key press moves in the rows, as in any tree view. */
 export function docKeyMove(rows: DocRow[], at: string | undefined, key: string): DocMove | undefined {
@@ -75,7 +75,9 @@ export function docKeyMove(rows: DocRow[], at: string | undefined, key: string):
       if (!r) return undefined;
       if (r.hasChildren && r.expanded) return { toggle: r.key };
       return r.parent ? { select: r.parent } : undefined;
-    case 'Enter': case ' ':
+    case 'Enter':
+      return r && { show: r.doc };
+    case ' ':
       return r?.hasChildren ? { toggle: r.key } : undefined;
   }
   return undefined;

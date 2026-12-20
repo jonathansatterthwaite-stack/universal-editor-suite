@@ -31,8 +31,16 @@ describe('the Documents tree', () => {
     expect(docKeyMove(rows, 'i:a:sun', 'ArrowLeft')).toEqual({ select: 'd:a' });
     expect(docKeyMove(rows, 'd:a', 'ArrowLeft')).toEqual({ toggle: 'd:a' });
     expect(docKeyMove(rows, 'i:a:grp', 'ArrowRight')).toEqual({ toggle: 'i:a:grp' });
-    expect(docKeyMove(rows, 'd:b', 'Enter')).toBeUndefined();
+    expect(docKeyMove(rows, 'd:b', ' ')).toBeUndefined();
+    expect(docKeyMove(rows, 'd:a', ' ')).toEqual({ toggle: 'd:a' });
     expect(docKeyMove(rows, 'd:a', 'End')).toEqual({ select: 'd:b' });
+  });
+
+  it('shows the Document of any row with Enter', () => {
+    const rows = docRows(docs, d => items[d]!, new Set(), new Set(), title);
+    expect(docKeyMove(rows, 'd:b', 'Enter')).toEqual({ show: 'b' });
+    expect(docKeyMove(rows, 'i:a:grp', 'Enter')).toEqual({ show: 'a' });
+    expect(docKeyMove(rows, undefined, 'Enter')).toBeUndefined();
   });
 
   it('selects a range of Items within one Document', () => {
