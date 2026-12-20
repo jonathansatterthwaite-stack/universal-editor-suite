@@ -556,5 +556,5 @@ _Avoid_: Descendants, closure, subtree
 - "Screen" (a Blender term) was used in the first plan for the layer between **Window** and **Workspace**. It is dropped, and a **Window** shows a **Workspace** directly.
 - "List" is ambiguous: it was used for both a Python `list` and a chain of nodes. The model calls the first a **Sequence** and the second a **Linked list**; `list` appears only as a **Notation** name.
 - "Edge" stays a layout term. Arrows between data Values are **References**.
-- "Mapping" was also the label of the Graph's setup button ("Mapping…"). The button is now **Schema…**, since it edits the **Graph schema**; **Mapping** means only the dict-like Collection.
+- "Mapping" was also the label of the Graph's setup button ("Mapping…"). The button is now **Set Up…**: Graph schema is a word for the design, not for the interface; **Mapping** means only the dict-like Collection.
 - "Settings" is not used on its own. Use **Preferences** for the user's app-wide choices and **Editor state** for per-Area values.

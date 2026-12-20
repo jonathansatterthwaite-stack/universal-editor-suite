@@ -6,7 +6,13 @@
 .dv-scope .tool-sep { width: 20px; height: 1px; background: var(--button-hover); margin: 3px 0; }
 .dv-scope .panel { margin: 6px; border-radius: 5px; background: var(--panel-bg); padding-bottom: 4px; }
 .dv-scope .panel-h { padding: 5px 8px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
-.dv-scope .panel-h .ic { color: var(--text-dim); }
+.dv-scope summary.panel-h { list-style: none; cursor: default; border-radius: 5px; }
+.dv-scope summary.panel-h::-webkit-details-marker { display: none; }
+.dv-scope summary.panel-h:hover { background: color-mix(in srgb, var(--panel-bg), var(--text) 5%); }
+.dv-scope summary.panel-h:focus-visible { outline: 1px solid var(--accent); }
+.dv-scope .panel-h .ic { color: var(--text-dim); flex: none; transition: rotate .12s; }
+.dv-scope .panel:not([open]) > .panel-h .ic { rotate: -90deg; }
+.dv-scope .panel:not([open]) { padding-bottom: 0; }
 .dv-scope .row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
 .dv-scope .row label { width: 58px; flex: none; color: var(--text-dim); text-align: right; }
 .dv-scope .field {

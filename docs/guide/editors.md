@@ -57,6 +57,7 @@ The Drawing Editor is small, and mostly an example of what the app can do.
 - **+ Add** adds a shape. **Delete**, the button or the key, removes the selected ones. Ctrl+A selects all.
 - Drag a shape to move it. Hold Shift or Ctrl and click to select several.
 - Change a shape's name, kind, position, size and colour in Properties.
+- Where shapes overlap, right-click one to bring it to the front or send it back. Ctrl+] and Ctrl+[ move it one step.
 - Set the size and background of the canvas in Properties, with **Document** chosen.
 
 ## For testing

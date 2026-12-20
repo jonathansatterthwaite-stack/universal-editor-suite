@@ -59,7 +59,8 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 |---|---|
 | Arrows | Go to the next value |
 | Enter or F2 | Edit the selected value |
-| Delete | Remove the selected item |
+| F2, with a card selected | Rename the collection |
+| Delete | Remove the selected item or collection |
 | Space | Pause or go on, in a step-through |
 | → | One step on |
 | Esc | Stop a step-through and put the data back |
@@ -69,6 +70,8 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Keys | What they do |
 |---|---|
 | Delete | Remove the selected shapes |
+| Ctrl+] | Bring the selected shapes forward |
+| Ctrl+[ | Send them backward |
 | Ctrl+A | Select all |
 
 ## Undo History

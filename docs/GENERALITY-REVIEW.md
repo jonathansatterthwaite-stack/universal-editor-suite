@@ -1402,3 +1402,39 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 | The header's language vs renaming the file | The first means "write it in another language", the second "call it something else". They give the same result when there is nothing in the file but values. |
 | Record vs dict in JavaScript | An object and a `Map` are different things there, with different rules, as in Python. |
 | Data that is opened as text when nothing in it can be shown | Which editor opens it follows what is in the file. The kind stays, so that it can become data as it is typed. |
+
+
+# Forty-third review: a control for everything (2026-12-20)
+
+## 157. One way to change the look of a graph (applied)
+**Found:** colours, words and Qualities are all places in the Graph schema. An editor for colours alone, as first asked for, would have been followed by one for each of the others.
+
+**Applied:** one operation, `setLook(path, value)`, where nothing means the automatic one. Each field in Properties names its place, so a new setting needs only its field. Undo keeps the places that changed (`change.look`), which also replaces sending the whole schema when a Quality is added.
+
+## 158. Two Quality panels (applied)
+**Found:** "Add a quality to the schema" showed only while a connection was selected, and nothing could change or remove one.
+
+**Applied:** one panel, the same with nothing selected and with a connection selected.
+
+## 159. The read-only Schema panel (applied)
+**Found:** it listed what the setup panel sets, with the names of the fields as code.
+
+**Applied:** it is gone. The setup panel says which fields the graph is made from; Properties says how it looks. "A node is a" moved from the first to the second. **Colour by** is in both: one asks for it at the start, the other has it above the colours it decides.
+
+## 160. Another name, for anything in data (applied)
+**Found:** a collection and a key could be renamed only in the text.
+
+**Applied:** by identity, in the code that rewrites the file, so the cards, Properties and the text need nothing of their own. The name changes where it stands, and Graph settings follow from all three. A node with another key keeps its connections, requirements and progress.
+
+## 161. Panels that are drawn again (applied)
+**Found:** both parts of the Data Visualizer replaced their panels after each change, which lost the focus and, at times, the click that caused it.
+
+**Applied:** one small `panel.ts` draws, folds and updates them in place.
+
+## Checked and kept (forty-third review)
+
+| Pair | Why they stay |
+|---|---|
+| The editor's panels vs Fields that the host draws | Field describes one value in the Document's data. These need a list of groups that comes from the values, parts that open, and a colour that shows while it is picked. Worth another look when a second editor needs the same. |
+| A node's group in the Graph's panel vs in the Item's fields | The first offers the groups there are, with their colours, and works for lists. As with the Tier. |
+| Bring Forward vs dragging in the Outliner | The Outliner does not reorder what is in a Document (I15). If it does, it should use the same Command. |

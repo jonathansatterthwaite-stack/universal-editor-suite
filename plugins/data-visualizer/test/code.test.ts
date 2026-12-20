@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import { canon, langOf, placeOf, read, readValue, rewrite, settle, translated, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
+import { canon, langOf, placeOf, read, readValue, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
 
 const doc = (text: string, name = 'a.py') => settle({ text }, { name }) as unknown as Data;
 /** What is shown of a file, one line for each Binding. */
@@ -202,7 +202,7 @@ def total():
   it('gets from any values to any others, and keeps the comments of what stays', () => {
     const noise = fc.constantFrom('', '# a comment\n', '\nx = 1\n\n', 'def f():\n    a = [1]\n');
     /** Other values made from these: Items moved, taken out, put in and changed. */
-    const change = fc.array(fc.tuple(fc.nat(), fc.constantFrom('cut', 'put', 'set', 'swap', 'drop', 'in'), fc.nat(), value), { minLength: 1, maxLength: 4 });
+    const change = fc.array(fc.tuple(fc.nat(), fc.constantFrom('cut', 'put', 'set', 'swap', 'drop', 'in', 'name', 'key'), fc.nat(), value), { minLength: 1, maxLength: 4 });
     fc.assert(fc.property(bindings, noise, fc.constantFrom('a.py', 'a.js', 'a.json'), change, fc.boolean(), (vars, more, name, edits, crlf) => {
       const made = settle({ vars } as unknown as Json, { name }) as unknown as Data;
       let text = name === 'a.py' ? more + made.text + more : made.text;
@@ -214,6 +214,10 @@ def total():
           if (!x.vars.length) return;
           const i = a % x.vars.length;
           if (op === 'drop') return void x.vars.splice(i, 1);
+          if (op === 'name') {
+            x.vars[i]!.name = `called${b % 5}`;
+            continue;
+          }
           let c: Coll = x.vars[i]!;
           if (op === 'in') c = (c.items.find(it => it.v && typeof it.v === 'object' && 'items' in it.v)?.v as Coll) ?? c;
           if (c.kind === 'set') {
@@ -221,7 +225,9 @@ def total():
             continue;
           }
           const at = b % (c.items.length || 1);
-          if (op === 'cut') c.items.splice(at, 1);
+          if (op === 'key') {
+            if (keyed(c) && !c.type && c.items[at]) c.items[at]!.k = `new${++n}`;
+          } else if (op === 'cut') c.items.splice(at, 1);
           else if (op === 'put' || op === 'in') c.items.splice(at, 0, keyed(c) ? item(v, `new${++n}`) : item(v));
           else if (op === 'swap') c.items.push(...c.items.splice(0, at));
           else if (c.items[at]) c.items[at]!.v = v;
@@ -253,6 +259,51 @@ def total():
       throw e;
     }
     expect(python.trim()).toBe("True ['A', 'B'] set() (1,)");
+  });
+});
+
+describe('another name', () => {
+  const named = (text: string, name: string, f: (d: Data) => void) => after(doc(text, name), f, name).text;
+  it('goes to a collection where it stands, and leaves the rest of the file', () => {
+    const py = '# The party\nparty = [1, 2]  # two\nother = {"a": [1]}\nprint(party)\n';
+    expect(named(py, 'a.py', d => void (d.vars[0]!.name = 'team'))).toBe(py.replace('party = ', 'team = '));
+    expect(named("export const a = [ 'const' ];\nconst b = [];\n", 'a.js', d => void (d.vars[0]!.name = 'c'))).toBe("export const c = [ 'const' ];\nconst b = [];\n");
+    expect(named('{ "a": [1],\n  "b" : [ 2 ] }', 'a.json', d => void (d.vars[1]!.name = 'my "b"'))).toBe('{ "a": [1],\n  "my \\"b\\"" : [ 2 ] }');
+    // At once with a change of what it holds, and one that takes the old name.
+    expect(named('a = [1]\nb = [2]\n', 'a.py', d => void ((d.vars[0]!.name = 'b'), (d.vars[1]!.name = 'a'), (d.vars[0]!.items[0]!.v = 9)))).toContain('= [9]');
+  });
+  it('is one the language takes', () => {
+    expect(named('a = [1]\n', 'a.py', d => void (d.vars[0]!.name = 'my class'))).toBe('my_class = [1]\n');
+    expect(named('a = [1]\n', 'a.py', d => void (d.vars[0]!.name = 'class'))).toBe('class_ = [1]\n');
+  });
+  it('has no place in a JSON file that is one list', () => {
+    expect(() => named('[1]', 'a.json', d => void (d.vars[0]!.name = 'b'))).toThrow();
+    expect(named('[1]', 'a.json', d => void (d.vars[0]!.items[0]!.v = 2))).toBe('[2]');
+  });
+  it('goes to a key where it stands, with the comments in what it holds', () => {
+    const py = "d = {\n    'a': [1,  # one\n          2],\n    'b': 3,\n}\n";
+    expect(named(py, 'a.py', d => void (d.vars[0]!.items[0]!.k = 'first'))).toBe(py.replace("'a'", "'first'"));
+    expect(named('const o = { a: 1, b: 2 };\n', 'a.js', d => void (d.vars[0]!.items[1]!.k = 'the b'))).toBe('const o = { a: 1, "the b": 2 };\n');
+    expect(named("const m = new Map([['a', 1]]);\n", 'a.js', d => void (d.vars[0]!.items[0]!.k = 'z'))).toBe("const m = new Map([['z', 1]]);\n");
+  });
+  it('is followed by the Graph settings, from the cards and from the text', () => {
+    const d = { ...doc('n = {"a": {"x": 1}}\ne = []\n'), beside: { schemas: { 'n|e': { bind: { nodes: 'n', connections: 'e' } } } } };
+    const want = { 'n2|e': { bind: { nodes: 'n2', connections: 'e' } } };
+    expect(after(d, x => void (x.vars[0]!.name = 'n2')).beside!.schemas).toEqual(want);
+    expect(after(d, x => void (x.text = x.text.replace('n =', 'n2 ='))).beside!.schemas).toEqual(want);
+  });
+  it('takes the connections of a node along', () => {
+    const graph = (text: string, bind: object) => ({ ...doc(text), beside: { schemas: { 'n|e': { bind: { nodes: 'n', connections: 'e', from: 'from', to: 'to', ...bind }, progress: { bind: 'done' } } } } });
+    const d = graph("n = {'a': {'x': 'a'}, 'b': {}}\ne = [{'from': 'a', 'to': 'b', 'requires': ['a'], 'when': 'a'}]  # links\ndone = {'a'}\n", {});
+    expect(after(d, x => void (x.vars[0]!.items[0]!.k = 'z')).text).toBe("n = {'z': {'x': 'a'}, 'b': {}}\ne = [{'from': 'z', 'to': 'b', 'requires': ['z'], 'when': 'a'}]  # links\ndone = {'z'}\n");
+    const list = graph("n = [{'id': 1}, {'id': 2}]\ne = [{'from': 1, 'to': 2}]\ndone = {1}\n", { key: 'id' });
+    expect(after(list, x => void ((x.vars[0]!.items[0]!.v as Coll).items[0]!.v = 7)).text).toBe("n = [{'id': 7}, {'id': 2}]\ne = [{'from': 7, 'to': 2}]\ndone = {7}\n");
+    // A node that goes is not one with another key.
+    expect(after(d, x => void x.vars[0]!.items.splice(0, 1)).text).toContain("'from': 'a'");
+  });
+  it('is missed by other code that uses the old one', () => {
+    const uses = (text: string) => usedElsewhere({ text, lang: 'py' }, 'a');
+    expect([uses('a = [1]\nprint(a)\n'), uses("a = ['a']\n# a\nb = ['a']\n"), uses('a = [1]\nprint(x.a)\n')]).toEqual([true, false, false]);
   });
 });
 

@@ -840,15 +840,25 @@ const RESERVED: Record<Lang, RegExp> = {
   py: /^(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/,
   js: /^(?:arguments|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|eval|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|new|null|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$/,
 };
-/** Names that the language takes, each once. */
+/** A name that the language takes. */
+export function nameFor(name: string, lang: Lang): string {
+  if (lang === 'json') return name;
+  const s = name.replace(/[^\p{L}\p{N}_$]/gu, '_').replace(lang === 'py' ? /\$/g : /(?!)/g, '_').replace(/^(?=\p{N})/u, '_') || '_';
+  return RESERVED[lang].test(s) ? `${s}_` : s;
+}
+/** The code besides the collections that uses this name: it does not follow when the collection gets another. */
+export function usedElsewhere(d: { text: string; lang: Lang }, name: string): boolean {
+  let rest = d.text;
+  if (d.lang === 'json') return false;
+  for (const s of [...read(d.text, d.lang).list].reverse()) rest = rest.slice(0, s.from) + rest.slice(s.to);
+  rest = rest.replace(d.lang === 'py' ? /#.*/g : /\/\/.*|\/\*[^]*?\*\//g, '');
+  return new RegExp(`(?<![\\p{L}\\p{N}_$.])${name.replace(/\$/g, '\\$')}(?![\\p{L}\\p{N}_$])`, 'u').test(rest);
+}
+/** Names that the language takes, each once, and values that it can hold. */
 function fitAll(vars: readonly Coll[], lang: Lang, from: Lang): Binding[] {
   const taken = new Set<string>();
   return vars.map(v => {
-    let name = v.name ?? 'data';
-    if (lang !== 'json') {
-      name = name.replace(/[^\p{L}\p{N}_$]/gu, '_').replace(lang === 'py' ? /\$/g : /(?!)/g, '_').replace(/^(?=\p{N})/u, '_') || '_';
-      if (RESERVED[lang].test(name)) name += '_';
-    }
+    let name = nameFor(v.name ?? 'data', lang);
     const base = name;
     for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
     taken.add(name);
@@ -958,9 +968,12 @@ function patch(t: string, n: Node, old: Value, now: Value, st: Style): string {
   const taken = new Set<number>();
   const pieces = now.items.map((it): Piece => {
     const i = at.get(it.id), e = i === undefined || taken.has(i) ? undefined : n.items![i]!;
-    if (!e || canon(old.items[i!]!.k ?? null) !== canon(it.k ?? null)) return { text: itemText(it, st, now.kind, inner) };
+    const renamed = e && canon(old.items[i!]!.k ?? null) !== canon(it.k ?? null);
+    if (!e || (renamed && (!e.k || it.k === undefined))) return { text: itemText(it, st, now.kind, inner) };
     taken.add(i!);
-    return { old: e, text: t.slice(e.from, e.v.from) + patch(t, e.v, old.items[i!]!.v, it.v, st) + t.slice(e.v.to, e.to) };
+    // A key with another name: only that is written again.
+    const lead = renamed ? t.slice(e.from, e.k!.from) + keyText(it.k!, st, now.kind, inner) + t.slice(e.k!.to, e.v.from) : t.slice(e.from, e.v.from);
+    return { old: e, text: lead + patch(t, e.v, old.items[i!]!.v, it.v, st) + t.slice(e.v.to, e.to) };
   });
   return t.slice(n.from, n.open) + rebuild(t, n, pieces, ind, st) + t.slice(n.close, n.to);
 }
@@ -977,14 +990,22 @@ export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[]
   const old = new Map(was.map(v => [v.name, v]));
   if (p.list.length !== was.length || p.list.some(s => !old.has(s.name))) return undefined;
   const value = (s: Statement, v: Coll, all: boolean) => (all && canon(old.get(s.name)) !== canon(v) ? print(v, st, indentAt(text, s.node.from)) : patch(text, s.node, old.get(s.name)!, v, st));
-  const byName = new Map(now.map(v => [v.name, v]));
+  // A collection that has another name now is still the one it was, by its id.
+  const to = new Map<string | undefined, Coll>();
+  const ids = new Map(now.map(v => [v.id, v]));
+  for (const v of was) {
+    const w = now.find(x => x.name === v.name) ?? ids.get(v.id);
+    if (w && (w.name === v.name || !old.has(w.name))) to.set(v.name, w);
+  }
+  const from = new Map([...to].map(([name, v]) => [v, name]));
+  const nameIn = (head: string, a: string, b: string) => head.replace(new RegExp(`(?<![\\p{L}\\p{N}_$])${a.replace(/\$/g, '\\$')}(?![\\p{L}\\p{N}_$])`, 'u'), () => b);
   for (const all of [false, true]) {
     const t = lang === 'json' ? json(all) : code(all);
     const good = t === undefined ? undefined : ok(t);
     if (good !== undefined) return good;
   }
   // Nothing in it but the values: then it can be written anew.
-  return p.more || (lang === 'json' && !p.root && now.length > 1) ? undefined : ok(write(now, lang, text));
+  return p.more || (lang === 'json' && !p.root && p.list.length && (now.length > 1 || (now[0] && now[0].name !== p.list[0]!.name))) ? undefined : ok(write(now, lang, text));
 
   function json(all: boolean): string | undefined {
     if (p.problem) return undefined;
@@ -992,7 +1013,7 @@ export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[]
       // One list, or an object that is not only collections.
       const [s] = p.list;
       if (!s) return now.length ? write(now, lang, text) : text;
-      const v = byName.get(s.name);
+      const v = to.get(s.name);
       if (now.length > 1) return undefined;
       return v ? text.slice(0, s.node.from) + value(s, v, all) + text.slice(s.node.to) : '';
     }
@@ -1000,17 +1021,18 @@ export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[]
     if (!root.items!.length || !now.length) return text.slice(0, root.from) + (now.length ? rootText(now, st) : '{}') + text.slice(root.to);
     const ind = indentAt(text, root.items![0]!.from);
     const pieces = now.map((v): Piece => {
-      const i = p.list.findIndex(s => s.name === v.name), e = root.items![i];
+      const i = p.list.findIndex(s => s.name === from.get(v)), e = root.items![i];
       if (!e) return { text: `${quoted(v.name!, st)}: ${print(v, st, ind)}` };
-      return { old: e, text: text.slice(e.from, e.v.from) + value(p.list[i]!, v, all) };
+      const lead = from.get(v) === v.name ? text.slice(e.from, e.v.from) : quoted(v.name!, st) + text.slice(e.k!.to, e.v.from);
+      return { old: e, text: lead + value(p.list[i]!, v, all) };
     });
     return text.slice(0, root.open) + rebuild(text, root, pieces, indentAt(text, root.from), st) + text.slice(root.close);
   }
   function code(all: boolean): string {
     let t = text;
     for (const s of [...p.list].reverse()) {
-      const v = byName.get(s.name);
-      if (v) t = t.slice(0, s.node.from) + value(s, v, all) + t.slice(s.node.to);
+      const v = to.get(s.name);
+      if (v) t = t.slice(0, s.from) + (v.name === s.name ? t.slice(s.from, s.node.from) : nameIn(t.slice(s.from, s.node.from), s.name, v.name!)) + value(s, v, all) + t.slice(s.node.to);
       else {
         // The whole line with the comment after it, if nothing else is on it, and one of the empty lines it was between.
         const before = t.slice(0, s.from), after = t.slice(s.to);
@@ -1021,7 +1043,7 @@ export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[]
         } else t = before + after;
       }
     }
-    const added = now.filter(v => !old.has(v.name));
+    const added = now.filter(v => !from.has(v));
     if (added.length) {
       const bare = !t.trim();
       if (bare) t = t.startsWith('\ufeff') ? '\ufeff' : '';
@@ -1082,6 +1104,37 @@ function renameSchemas(schemas: Record<string, Json>, names: Map<string, string>
   );
 }
 
+/** A node of a graph that gets another key keeps its connections: what says the old key says the new one. */
+function followKeys(was: readonly Coll[], now: Binding[], schemas: Record<string, Json>): Binding[] {
+  let out = now;
+  for (const s of Object.values(schemas)) {
+    if (!isObj(s) || !isObj(s.bind)) continue;
+    const { nodes, connections, key, from, to } = s.bind, progress = isObj(s.progress) ? s.progress.bind : undefined;
+    const before = was.find(v => v.name === nodes), after = before && out.find(v => v.id === before.id);
+    if (!before || !after) continue;
+    const field = (v: Value, k: unknown) => (isColl(v) ? v.items.find(x => x.k === k)?.v : undefined);
+    const keyOf = (it: Item) => (typeof key === 'string' ? field(it.v, key) : it.k);
+    const old = new Map(before.items.map(it => [it.id, keyOf(it)]));
+    const still = new Set(after.items.map(keyOf));
+    const renamed = new Map<unknown, Value>();
+    for (const it of after.items) {
+      const a = old.get(it.id), b = keyOf(it);
+      if (a !== undefined && a !== null && b !== undefined && !isColl(a) && !isColl(b) && a !== b && !still.has(a)) renamed.set(a, b);
+    }
+    if (!renamed.size) continue;
+    const swap = (v: Value): Value => (renamed.has(v) ? renamed.get(v)! : v);
+    const all = (v: Value): Value => (isColl(v) ? { ...v, items: v.items.map(it => ({ ...it, v: swap(it.v) })) } : v);
+    const id = (name: unknown) => was.find(v => v.name === name)?.id;
+    const edges = id(connections), done = id(progress);
+    out = out.map(v => {
+      if (v.id === edges)
+        return { ...v, items: v.items.map(it => (isColl(it.v) ? { ...it, v: { ...it.v, items: it.v.items.map(x => (x.k === from || x.k === to ? { ...x, v: swap(x.v) } : x.k === 'requires' ? { ...x, v: all(x.v) } : x)) } } : it)) };
+      return v.id === done ? (all(v) as Binding) : v;
+    });
+  }
+  return out;
+}
+
 /** Values in another language, and what was lost on the way. */
 export function translated(d: Data, lang: Lang): { data: Data; lost: string[] } {
   const p = read(d.text, d.lang), vars = fitAll(d.vars, lang, d.lang);
@@ -1120,6 +1173,12 @@ export function settle(raw: Json, o: { was?: Json; name: string }): Json {
   const beside = Object.keys(schemas).length ? { beside: { schemas: schemas as Record<string, Json> } } : {};
   const pins = Array.isArray(given.pins) ? (given.pins as string[]) : [];
   const done = (text: string, vars: Binding[], more: object = beside): Json => ({ text, lang, vars, pins, ...more }) as unknown as Json;
+  // Graph settings go with a collection that gets another name, however it got it.
+  const follow = (now: Binding[]) => {
+    const names = new Map(cleanVars(was?.vars).map(v => [v.id, v.name]));
+    const to = new Map(now.flatMap(v => (names.has(v.id) ? [[names.get(v.id)!, v.name] as const] : [])));
+    return Object.keys(schemas).length ? { beside: { schemas: renameSchemas(schemas as Record<string, Json>, to) } } : {};
+  };
   // Saved before its file was code, or made from values: the text is yet to come.
   if (typeof given.text !== 'string') {
     const vars = cleanVars(given.vars);
@@ -1139,15 +1198,16 @@ export function settle(raw: Json, o: { was?: Json; name: string }): Json {
   }
   if (was && was.text === text && canonAll(cleanVars(was.vars)) !== canonAll(vars)) {
     // What the text holds now is what the old values say.
-    const wanted = fitAll(vars, lang, lang);
+    const wanted = fitAll(followKeys(cleanVars(was.vars), vars, schemas as Record<string, Json>), lang, lang);
     const next = rewrite(text, cleanVars(was.vars), wanted, lang);
     if (next === undefined) throw new Error(lang === 'json' ? (read(text, lang).problem ? 'there is a mistake in the file' : 'this JSON file is one value, with no place beside it') : 'the file has no place for that');
-    return done(next, keepAll(wanted, read(next, lang)));
+    return done(next, keepAll(wanted, read(next, lang)), follow(wanted));
   }
   const p = read(text, lang);
   const holds = p.list.map(s => ({ ...(toValue(s.node) as Coll), name: s.name }));
   if (canonAll(holds) === canonAll(vars) && given.lang === lang && !('schemas' in given) && vars.every((v, i) => v.id === (given.vars as Coll[])[i]?.id)) return raw;
-  return done(text, keepAll(was?.vars ? cleanVars(was.vars) : vars, p));
+  const now = keepAll(was?.vars ? cleanVars(was.vars) : vars, p);
+  return done(text, now, follow(now));
 }
 
 /** One typed value, such as `[1, 2]` or `{'hp': 9}`; undefined if it is not one. */

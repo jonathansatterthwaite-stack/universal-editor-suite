@@ -15,7 +15,7 @@
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
 import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
-import { LANGS, isCode, isColl, langOf, placeOf, read, settle, translated, type Coll, type Data, type Lang } from './code';
+import { LANGS, isCode, isColl, langOf, placeOf, read, settle, translated, usedElsewhere, type Coll, type Data, type Lang } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -146,6 +146,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
             languages: Object.fromEntries(Object.entries(LANGS).map(([l, x]) => [l, x.title])) as Record<Lang, string>,
             setLanguage: language => void ctx.commands.run('dataviz.language', { doc: d, language }),
             problem: () => (ctx.data.info(d) ? problemOf(now()) : undefined),
+            uses: name => usedElsewhere(now(), name),
             select: id => ctx.data.select(d, id ? [id] : []),
             undo: () => ctx.commands.run('screen.undo'),
             redo: () => ctx.commands.run('screen.redo'),
@@ -306,7 +307,7 @@ export const dataKind: DocumentKind = {
       const d = dataOf(data), problem = problemOf(d);
       return [
         { title: 'File', fields: [{ label: 'Written in', value: LANGS[l].title }, { label: 'Lines', value: d.text.split(/\r\n?|\n/).length }, ...(problem ? [{ label: 'Not shown', value: problem }] : [])] },
-        { title: 'Bindings', fields: varsOf(data).map(v => ({ label: v.name ?? '?', value: `${typeOf(v, l)} · ${sizeOf(v)}` })) },
+        { title: 'Collections', fields: varsOf(data).map(v => ({ label: v.name ?? '?', value: `${typeOf(v, l)} · ${sizeOf(v)}` })) },
       ];
     }
     const f = find(data, item);
@@ -318,7 +319,7 @@ export const dataKind: DocumentKind = {
         {
           title: 'Collection',
           fields: [
-            { label: 'Path', value: f.path },
+            f.depth ? { label: 'Path', value: f.path } : { path: `${f.ptr}/name`, label: 'Name', type: 'text' },
             { label: 'Type', value: typeOf(c, l) },
             { label: 'Size', value: sizeOf(c) },
             ...(f.depth ? [{ label: 'Depth', value: f.depth }] : []),
@@ -342,7 +343,9 @@ export const dataKind: DocumentKind = {
         title: 'Item',
         fields: [
           { label: 'Path', value: f.path },
-          ...(parent.kind === 'dict' ? [{ label: 'Key', value: pyLit(it.k) }] : parent.kind === 'record' ? [{ label: 'Field', value: String(it.k) }] : []),
+          ...(parent.kind !== 'dict' && parent.kind !== 'record' ? []
+            : typeof it.k === 'string' && !parent.type ? [{ path: f.ptr.replace(/v$/, 'k'), label: parent.kind === 'dict' ? 'Key' : 'Field', type: 'text' } satisfies Field]
+            : [{ label: parent.kind === 'dict' ? 'Key' : 'Field', value: parent.kind === 'dict' ? pyLit(it.k) : String(it.k) }]),
           value,
           { label: 'Type', value: typeOf(v, l) + (fixed ? ` (${fixed})` : '') },
           { label: 'Depth', value: f.depth + 1 },

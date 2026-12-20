@@ -31,7 +31,8 @@ prerequisites.
 | **Add one somewhere else** | Pick the **Insert** tool and click the item to add next to. |
 | **Reorder a list** | Drag its items. |
 | **Remove a value** | Click it and press Delete, or use the **Delete** tool. |
-| **Remove the whole collection** | Click the **bin** on the card. |
+| **Rename a collection, a key or a field** | Double-click its name, type, and press Enter. |
+| **Remove the whole collection** | Click the **bin** on the card, or click the card and press Delete. |
 
 Right-clicking a value, a card, or a node in a graph also shows what you can do with it.
 
@@ -123,8 +124,8 @@ you move them outside the app. Without it, the data is all there, but the graph 
 **Start from nothing:** choose **New collection › Graph**. You get three nodes with two connections.
 
 **Start from your data:** if a collection of records and a list of links between them look like a graph, a banner offers
-**Show as Graph**. Check what the app worked out, then click **Open as Graph**. **Schema…** in the header opens these
-settings again.
+**Show as Graph**. Check what the app worked out, then click **Open as Graph**. **Set Up…** in the header opens this
+again, to draw the graph from other fields.
 
 | To | Do this |
 |---|---|
@@ -136,3 +137,18 @@ settings again.
 
 If your data marks what has been reached or completed, double-clicking a node marks it or takes the mark off. **Progress view** in
 the header then shows what is open and what is still locked.
+
+### Change how it looks
+
+Click an empty place in the graph, so that nothing is selected. [Properties](editors.md#properties) then shows everything you can change:
+
+| Panel | What it changes |
+|---|---|
+| **Colours** | **Colour by** picks the field that gives each node its colour. Click a square to change that colour for all the nodes that have it. **Reset** goes back to the one it got by itself. |
+| **Words** | What the app calls a node and a row, the name of each row, and what it says about a connection that goes down, up or across. **Small text** shows one of the fields under each name: pick it from **+ Field**. |
+| **Qualities of a connection** | What each connection has besides its two ends, such as a level, a price or a chance. Click one to change its name, its choices and how it is drawn, or to move or remove it. **Add a Quality…** makes a new one. |
+
+Right-clicking a node also offers its colour. To give one node another colour, click it, and in
+Properties change the field that its colour comes from.
+
+Removing a quality only stops showing it. Its values stay in your data, and adding a quality of that name brings them back.

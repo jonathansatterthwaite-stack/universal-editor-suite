@@ -242,6 +242,25 @@ export type Scene = {
 
 const shapesOf = (data: Json): SceneShape[] => ((data as unknown as Scene | null)?.shapes ?? []);
 
+/** What is in front: the shapes are drawn in their order. */
+export const ORDER = { front: 'Bring to Front', forward: 'Bring Forward', backward: 'Send Backward', back: 'Send to Back' };
+export type Order = keyof typeof ORDER;
+/** The shapes in another order, or undefined if that is the one they are in. */
+export function reordered<T extends { id: string }>(shapes: readonly T[], items: readonly string[], to: Order): T[] | undefined {
+  const on = (s: T) => items.includes(s.id);
+  let out = [...shapes];
+  if (to === 'front') out = [...shapes.filter(s => !on(s)), ...shapes.filter(on)];
+  else if (to === 'back') out = [...shapes.filter(on), ...shapes.filter(s => !on(s))];
+  else {
+    // Past one that stays; those chosen keep their own order.
+    const up = to === 'forward';
+    if (up) out.reverse();
+    for (let i = 1; i < out.length; i++) if (on(out[i]!) && !on(out[i - 1]!)) [out[i - 1], out[i]] = [out[i]!, out[i - 1]!];
+    if (up) out.reverse();
+  }
+  return out.some((s, i) => s !== shapes[i]) ? out : undefined;
+}
+
 /** How Properties describes a Scene and its shapes. Item ids are the shapes' `id` fields, so they survive reordering. */
 export const sceneKind: DocumentKind = {
   id: 'scene',
@@ -403,6 +422,7 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       else return;
       e.preventDefault();
     });
+    const chosen = () => (doc ? ctx.data.selection(doc).items : []);
     root.addEventListener('contextmenu', e => {
       if (!doc || !scene()) return;
       e.preventDefault();
@@ -410,6 +430,8 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       if (id && !sel.includes(id)) ctx.data.select(doc, [id]);
       const n = id ? ctx.data.selection(doc).items.length : 0;
       ctx.menu.open({ x: e.clientX, y: e.clientY }, [
+        ...(n ? (Object.entries(ORDER) as [Order, string][]).map(([to, label]) => ({ label, ...(to === 'forward' ? { detail: 'Ctrl+]' } : to === 'backward' ? { detail: 'Ctrl+[' } : {}), disabled: !reordered(scene()!.shapes, chosen(), to), run: () => void ctx.commands.run('shapes.order', { doc, items: chosen(), to }) })) : []),
+        ...(n ? ['separator' as const] : []),
         ...(n ? [{ label: n > 1 ? `Delete ${n} Shapes` : 'Delete', detail: 'Delete', run: () => void ctx.commands.run('shapes.delete') }, 'separator' as const] : []),
         { label: 'Add Shape', run: () => void ctx.commands.run('shapes.add') },
         { label: 'Select All', detail: 'Ctrl+A', run: () => void selectAll() },
@@ -516,6 +538,16 @@ export function activate(ctx: PluginContext) {
       if (shapesOf(ctx.data.get(a.doc) ?? null).some(s => s.id === a.shape.id)) throw new Error(`There is already a shape called “${a.shape.id}”.`);
       ctx.data.change(a.doc, 'Add shape', (d: Scene) => void d.shapes.push(a.shape));
       ctx.data.select(a.doc, [a.shape.id]);
+    },
+  });
+  ctx.commands.register<{ doc?: string; items?: string[]; to: Order }>({
+    id: 'shapes.order',
+    run(a) {
+      const doc = a?.doc ?? liveShapes[0]?.doc();
+      if (!doc) throw noEditor();
+      if (!Object.hasOwn(ORDER, a.to)) throw new Error(`Shapes cannot go to “${String(a.to)}”.`);
+      const next = reordered(shapesOf(ctx.data.get(doc) ?? null), a.items ?? ctx.data.selection(doc).items, a.to);
+      if (next) ctx.data.change(doc, ORDER[a.to], (d: Scene) => void (d.shapes = next));
     },
   });
   ctx.commands.register<{ doc: string; items: string[] } | undefined>({

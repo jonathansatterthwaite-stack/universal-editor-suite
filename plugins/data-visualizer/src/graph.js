@@ -29,6 +29,8 @@
 import { Motion } from './motion.js';
 import { Steps } from './steps.js';
 import { track as trackDrag } from './drag.js';
+import { defaultOf, groupValue, optionsOf, renamedOption, withLook } from './look';
+import { keepFolds, morph, panel } from './panel';
 
 
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -37,8 +39,11 @@ import { track as trackDrag } from './drag.js';
   const NW = 132, NH = 50, SLOT = 168, TIER_H = 132, TOP = 40, LEFT = 96;
   const PALETTE = ['#6aa5ff', '#5ccf8a', '#ff8a65', '#f0b43c', '#c792ea', '#4fd1c5', '#ff9ad5', '#a3e635'];
   const RESERVED = ['id', 'from', 'to', 'direction', 'when', 'whenBack', 'requires'];
-  const ENCODINGS = ['badge', 'dash', 'dots', 'opacity', 'none'];
-  const QTYPES = ['choice', 'number', 'percent', 'text', 'bool'];
+  // In words. Only a percentage can make a line fainter.
+  const ENCODINGS = { badge: 'a label', dash: 'a dashed line', dots: 'a dotted line', opacity: 'a fainter line', none: 'nothing' };
+  const QTYPES = { choice: 'a choice', number: 'a number', percent: 'a percentage', text: 'text', bool: 'yes or no' };
+  // `<input type=color>` takes only #rrggbb; a colour written in the file by hand can be any.
+  const hexOf = c => { if (/^#[0-9a-f]{6}$/i.test(c)) return c; const x = document.createElement('canvas').getContext('2d'); x.fillStyle = '#888888'; x.fillStyle = c; return x.fillStyle.startsWith('#') ? x.fillStyle : '#888888'; };
 
   const SV = (p, s = 11) => `<svg viewBox="0 0 16 16" width="${s}" height="${s}">${p}</svg>`;
   const ICON = {
@@ -76,6 +81,9 @@ import { track as trackDrag } from './drag.js';
         const e = { id, rid: raw.id, from: raw[b.from], to: raw[b.to], direction: raw.direction || 'one-way', when: raw.when || {}, requires: raw.requires || [], q: {}, had: Object.keys(raw) };
         if (raw.whenBack) e.whenBack = raw.whenBack;
         plainQ().forEach(q => { e.q[q.key] = raw[q.key] !== undefined ? raw[q.key] : q.default; });
+        // Fields the graph knows nothing about stay as they are.
+        const known = new Set([b.from, b.to, ...RESERVED.filter(k => k !== 'from' && k !== 'to'), ...plainQ().map(q => q.key)]);
+        e.rest = Object.fromEntries(Object.entries(raw).filter(([k]) => !known.has(k)));
         return e;
       });
       progress = new Set(ds.progress || []);
@@ -99,7 +107,7 @@ import { track as trackDrag } from './drag.js';
         if ((e.direction === 'two-way' && e.whenBack) || had('whenBack')) r.whenBack = e.whenBack || {};
         if (e.requires.length || had('requires')) r.requires = e.requires;
         plainQ().forEach(q => { if (e.q[q.key] !== q.default || had(q.key)) r[q.key] = e.q[q.key]; });
-        return r;
+        return Object.assign(r, e.rest);
     }
     load(opts.dataset);
 
@@ -110,7 +118,8 @@ import { track as trackDrag } from './drag.js';
     const nm = id => nodes[id] ? esc(nodes[id][N().label]) : esc(id);
     const groupsOf = id => { const g = N().group && nodes[id] ? nodes[id][N().group] : null; return g == null ? [] : Array.isArray(g) ? g : [g]; };
     const allGroups = () => [...new Set(Object.keys(nodes).flatMap(groupsOf))];
-    const colorOf = g => (N().colors && N().colors[g]) || PALETTE[allGroups().indexOf(g) % PALETTE.length] || '#888';
+    const ownColor = g => N().colors && Object.hasOwn(N().colors, g) ? N().colors[g] : undefined;
+    const colorOf = g => ownColor(g) || PALETTE[allGroups().indexOf(g) % PALETTE.length] || '#888';
     const progressOn = () => !!S.progress;
     const inProgressView = () => progressOn() && o.view === 'progress';
     const fillTpl = (tpl, obj) => tpl.replace(/\{(\w+)\}/g, (m, k) => obj[k] == null ? '' : obj[k]);
@@ -508,7 +517,7 @@ import { track as trackDrag } from './drag.js';
     // A new record takes the shape every existing record shares, so the list stays uniform.
     function newConn(a, b) {
       const shared = conns.length ? conns.map(c => c.had || []).reduce((acc, h) => acc.filter(k => h.includes(k))) : [];
-      const e = { id: freshId(), from: a, to: b, direction: 'one-way', when: defaultWhen(a, b), requires: [], q: Object.fromEntries(plainQ().map(q => [q.key, q.default])), had: shared };
+      const e = { id: freshId(), from: a, to: b, direction: 'one-way', when: defaultWhen(a, b), requires: [], q: Object.fromEntries(plainQ().map(q => [q.key, q.default])), had: shared, rest: {} };
       if (shared.includes('id')) e.rid = nextRid();
       conns.push(e);
       return e;
@@ -639,21 +648,93 @@ import { track as trackDrag } from './drag.js';
     // One kind of declaration. perWay: each direction gets its own value (stored in when / whenBack,
     // shown on the label, unset means "any"); otherwise one value per connection, drawn by `encode`.
     function addQuality(label, type, options, encode, perWay = false) {
-      const key = label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'quality';
-      if (RESERVED.includes(key) || [S.bind.from, S.bind.to].includes(key) || S.qualities.some(q => q.key === key)) return toast(`<b>${esc(label)}</b> is already taken`, 'err');
-      const q = { key, label: label.trim(), type };
+      const name = label.trim(), key = unusedKeys().includes(name) ? name : name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') || 'quality';
+      if (!name) return toast('Give it a name first.', 'err');
+      if (RESERVED.includes(key) || [S.bind.from, S.bind.to].includes(key) || S.qualities.some(q => q.key === key)) return toast(`<b>${esc(name)}</b> is already taken`, 'err');
+      if (type === 'choice' && !options.length) return toast('A choice needs something to choose from.', 'err');
+      const q = { key, label: cap(name.replace(/_/g, ' ')), type };
       if (type === 'choice') q.options = options;
       if (perWay) q.perWay = true;
       else {
-        q.default = type === 'number' ? 0 : type === 'bool' ? false : type === 'percent' ? 1 : type === 'choice' ? (options[0] || '') : '';
-        q.encode = encode || 'badge';
-        conns.forEach(e => { e.q[key] = q.default; });
+        q.default = defaultOf(type, options);
+        q.encode = encode === 'opacity' && type !== 'percent' ? 'badge' : encode || 'badge';
+        // A field the records have already: this says how to show it.
+        conns.forEach(e => { e.q[key] = key in e.rest ? e.rest[key] : q.default; delete e.rest[key]; });
       }
-      S.qualities.push(q);
-      commit(`add quality ${q.label}`);
+      S.qualities = S.qualities.concat(q);
+      draft = null; openQ = key;
+      commit(`Add Quality ${q.label}`);
       refreshAll();
-      toast(perWay ? `Every connection can now set <b>${esc(q.label)}</b> for each way, shown on its label. It lives in the schema, not the code.`
-        : `Every connection now has <b>${esc(q.label)}</b>, drawn as <b>${esc(q.encode)}</b>. It lives in the schema, not the code.`);
+      toast(perWay ? `Every connection can now have its own <b>${esc(q.label)}</b> for each way.` : `Every connection now has <b>${esc(q.label)}</b>.`);
+    }
+    const unusedKeys = () => [...new Set(conns.flatMap(e => [...Object.keys(e.rest), ...Object.keys(e.when), ...Object.keys(e.whenBack || {})]))].filter(k => !S.qualities.some(q => q.key === k));
+    // What it says about the connections stays in the data, where a quality of that name finds it again.
+    function removeQuality(key) {
+      const q = S.qualities.find(x => x.key === key); if (!q) return;
+      const kept = !q.perWay && conns.some(e => e.had.includes(key)) || q.perWay && conns.some(e => key in e.when || key in (e.whenBack || {}));
+      if (!q.perWay) conns.forEach(e => { if (e.had.includes(key)) e.rest[key] = e.q[key]; delete e.q[key]; });
+      S.qualities = S.qualities.filter(x => x !== q);
+      if (openQ === key) openQ = null;
+      commit(`Remove Quality ${q.label}`);
+      refreshAll();
+      if (kept) toast(`<b>${esc(q.label)}</b> is no longer shown. Its values stay in the data: add a quality called <b>${esc(key)}</b> to see them again.`);
+    }
+    function moveQuality(key, by) {
+      const i = S.qualities.findIndex(q => q.key === key), q = S.qualities[i];
+      // Past the next one of its sort: those of each way and those of both are listed apart.
+      let j = i + by;
+      while (S.qualities[j] && !S.qualities[j].perWay !== !q.perWay) j += by;
+      if (!q || !S.qualities[j]) return;
+      const list = S.qualities.slice();
+      list.splice(i, 1); list.splice(j, 0, q);
+      S.qualities = list;
+      commit(`Move Quality ${q.label}`);
+      refreshAll();
+    }
+
+    // ---------- How it looks: the rest of the schema ----------
+    // `path` is a place in the schema; nothing there means the automatic one. Undo, and the file beside the data, have it.
+    function setLook(path, value) {
+      const next = withLook(S, path, value);
+      if (JSON.stringify(next) === JSON.stringify(S)) return;
+      const [a, b, c] = path;
+      const label = b === 'colors' ? `Colour of ${c}` : b === 'group' ? `Colour by ${value || 'Nothing'}` : b === 'tierNames' ? `Name of ${N().tierLabel || 'Tier'} ${c}` : a === 'qualities' ? `Change ${S.qualities[b].label}` : 'Change Words';
+      if (a === 'qualities') follow(S.qualities[b], next.qualities[b]);
+      S = next;
+      commit(label);
+      header(); renderGraph(); renderAlt(); side(); footer();
+    }
+    // Connections keep saying what they said when an option gets another name, or the usual value changes.
+    function follow(was, now) {
+      const opt = was.options && now.options && renamedOption(was.options, now.options);
+      if (now.options && !now.perWay && was.options.includes(was.default) && !now.options.includes(now.default)) now.default = opt && was.default === opt[0] ? opt[1] : now.options[0];
+      const to = v => opt && v === opt[0] ? opt[1] : v;
+      conns.forEach(e => {
+        if (now.perWay) return ['when', 'whenBack'].forEach(w => { if (opt && e[w] && e[w][now.key] === opt[0]) e[w] = Object.assign({}, e[w], { [now.key]: opt[1] }); });
+        e.q[now.key] = !e.had.includes(now.key) && e.q[now.key] === was.default ? now.default : to(e.q[now.key]);
+      });
+    }
+    function previewColor(g, c) { S = withLook(S, ['node', 'colors', g], c); syncNodes(); }
+    const groupMany = id => Array.isArray(nodes[id]?.[N().group]) || (nodes[id]?.[N().group] == null && Object.values(nodes).some(r => Array.isArray(r[N().group])));
+    function setGroups(id, list) {
+      const f = N().group, name = nodes[id][N().label];
+      const v = groupMany(id) ? list : list[0] ?? '';
+      if (JSON.stringify(v) === JSON.stringify(nodes[id][f])) return;
+      nodes[id] = Object.assign({}, nodes[id], { [f]: v });
+      commit(`${name}: ${f} = ${list.join(', ') || 'none'}`);
+      refreshAll();
+    }
+    // The colour picker of the browser, where the menu was.
+    function pickColor(g, at) {
+      const el = document.createElement('input'), base = canvas.getBoundingClientRect(), was = S;
+      let done = false;
+      el.type = 'color'; el.className = 'eg-pick'; el.value = hexOf(colorOf(g));
+      el.style.left = at.x - base.left + 'px'; el.style.top = at.y - base.top + 'px';
+      el.addEventListener('input', () => previewColor(g, el.value));
+      el.addEventListener('change', () => { const c = el.value; done = true; S = was; setLook(['node', 'colors', g], c); });
+      el.addEventListener('blur', () => { el.remove(); if (!done) { S = was; syncNodes(); } });
+      canvas.appendChild(el);
+      el.focus(); el.showPicker ? el.showPicker() : el.click();
     }
     // ---------- Step-through ----------
     // Traversals are entries in the shared Step-through engine (shared/steps.js). Inside the Data Visualizer
@@ -787,6 +868,7 @@ import { track as trackDrag } from './drag.js';
       if (n) select({ type: 'node', id: n.dataset.id }); else if (edge) select({ type: 'edge', id: edge });
       o.menu({ x: e.clientX, y: e.clientY }, n ? [
         { label: 'Add a Connected Node', run: () => addAfter(n.dataset.id) },
+        ...groupsOf(n.dataset.id).map(g => ({ label: `Colour of “${g}”…`, run: () => pickColor(g, { x: e.clientX, y: e.clientY }) })),
         { label: 'Delete Node', detail: 'Delete', run: () => removeNode(n.dataset.id) },
       ] : edge ? [{ label: 'Delete Connection', detail: 'Delete', run: () => removeEdge(edge) }] : [{ label: 'Add a Node', run: () => addNodeAt(e) }]);
     });
@@ -813,7 +895,6 @@ import { track as trackDrag } from './drag.js';
     });
 
     // ---------- Sidebar ----------
-    const panel = (title, inner) => `<div class="panel"><div class="panel-h">${ICON.chev}${title}</div>${inner}</div>`;
     const kv = rows => `<dl class="dv-kv">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
     const moveRow = (m, otherId) => `<div class="eg-row" data-pick-edge="${m.e.id}"><span class="eg-k rel-${rel(m.e).dir}">${m.e.direction === 'two-way' ? '⇄' : glyph(m.e, m.back)}</span><b>${nm(otherId)}</b><span class="eg-cond">${esc(whenText(m.back ? (m.e.whenBack || m.e.when) : m.e.when))}</span>${progressOn() && m.e.requires.length ? `<span class="eg-gate ${gateOpen(m.e) ? 'open' : 'locked'}">${gateOpen(m.e) ? ICON.unlock : ICON.lock} ${m.e.requires.map(nm).join(', ')}</span>` : ''}<span class="eg-mini">${encodeOf(m.e).badges.join('')}</span></div>`;
     function field(q, val, attr) {
@@ -824,7 +905,62 @@ import { track as trackDrag } from './drag.js';
     }
     const wayFields = (w, pre) => perWayQ().map(c => `<div class="row"><label>${esc(c.label)}</label>${c.type === 'choice' || c.type === 'bool'
       ? `<div class="dv-seg eg-seg" data-q="${pre}.${c.key}">${['any', ...(c.options || ['yes', 'no'])].map(v => `<button data-val="${esc(v)}" class="${(w && w[c.key] !== undefined ? w[c.key] : 'any') === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div>`
-      : `<input class="field dv-in" ${c.type === 'number' ? 'type="number"' : ''} value="${esc(w && w[c.key] !== undefined ? w[c.key] : '')}" data-q="${pre}.${c.key}" placeholder="any">`}<span class="eg-enc" title="Each direction has its own value, shown on the label">per way</span></div>`).join('');
+      : `<input class="field dv-in" ${c.type === 'number' ? 'type="number"' : ''} value="${esc(w && w[c.key] !== undefined ? w[c.key] : '')}" data-q="${pre}.${c.key}" placeholder="any">`}<span class="eg-enc" title="Each direction has its own value, shown on the label">each way</span></div>`).join('');
+    // ---- What Properties can change about the look ----
+    // Every field names its place in the schema, so one listener does them all.
+    const look = path => `data-look="${esc(JSON.stringify(path))}"`;
+    const text = (path, value, auto = '', label = '') => `<input class="field dv-in" ${look(path)} value="${esc(value ?? '')}" placeholder="${esc(auto)}"${label ? ` aria-label="${esc(label)}"` : ''}>`;
+    const choose = (path, list, value) => `<select class="field dv-in" ${look(path)}>${list.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const row = (label, inner, title = '') => `<div class="row"${title ? ` title="${esc(title)}"` : ''}><label>${label}</label>${inner}</div>`;
+    const swatch = g => `<input type="color" class="eg-sw" data-color="${esc(g)}" value="${hexOf(colorOf(g))}" title="Colour of ${esc(g)}" aria-label="Colour of ${esc(g)}">`;
+    const nodeFields = () => [...new Set(Object.values(nodes).flatMap(r => Object.keys(r)))];
+    function colorsPanel() {
+      const gs = allGroups(), by = N().group || '', most = 40;
+      const n = g => Object.keys(nodes).filter(id => groupsOf(id).includes(g)).length;
+      return panel('Colours', `<div class="eg-qform">${row('Colour by', choose(['node', 'group'], [['', '— nothing'], ...nodeFields().filter(f => f === by || !Object.values(nodes).some(r => r[f] && typeof r[f] === 'object' && !Array.isArray(r[f]))).map(f => [f, f])], by), `The field that says what colour a ${noun()} has`)}
+        ${gs.slice(0, most).map(g => `<div class="row eg-color">${swatch(g)}<span class="eg-cname">${esc(g)}</span><span class="dv-dim">${n(g)}</span>${ownColor(g) ? `<button class="eg-btn" data-autocolor="${esc(g)}" title="Back to the colour it gets by itself">Reset</button>` : ''}</div>`).join('')}
+        ${gs.length > most ? `<div class="dv-hint">And ${gs.length - most} more. Right-click a ${esc(noun())} for the colour of its own.</div>` : ''}</div>`);
+    }
+    function wordsPanel() {
+      const tiers = [...new Set(Object.values(TIER))].sort((a, b) => a - b), word = N().tierLabel || 'Tier';
+      const r = (d, label) => row(label, text(['relations', d], S.relations[d] === d ? '' : S.relations[d], d));
+      return panel('Words', `<div class="eg-qform">${row('Each node is a', text(['node', 'noun'], N().noun, 'node'))}
+        ${row('Small text', `${text(['node', 'subtitle'], N().subtitle, 'none')}<select class="field eg-addfield" aria-label="Add a field to the small text"><option value="" selected>+ Field</option>${nodeFields().map(f => `<option>${esc(f)}</option>`).join('')}</select>`, `Under the name of each ${noun()}. A field in braces, such as {${nodeFields()[0] ?? 'name'}}, is replaced by its value.`)}
+        ${row('A row is a', text(['node', 'tierLabel'], N().tierLabel, 'Tier'))}
+        ${tiers.map(t => row(`Row ${esc(t)}`, text(['node', 'tierNames', String(t)], N().tierNames && N().tierNames[t], `${word} ${t}`))).join('')}
+        <div class="eg-sub">A connection that goes</div>${r('forward', 'Down')}${r('backward', 'Up')}${r('lateral', 'Across')}
+        ${progressOn() ? `<div class="eg-sub">Progress</div>${row('Done is called', text(['progress', 'label'], S.progress.label, 'Done'))}${row('Its view', text(['progress', 'view'], S.progress.view, 'Progress view'))}` : ''}</div>`);
+    }
+    // One quality is open at a time. `draft` is the new one being filled in.
+    let openQ = null, draft = null;
+    const newDraft = () => ({ label: '', type: 'choice', options: 'low, normal, high', encode: 'badge', perWay: false });
+    const encodings = type => Object.entries(ENCODINGS).filter(([k]) => k !== 'opacity' || type === 'percent');
+    function qualitiesPanel() {
+      const one = q => {
+        const i = S.qualities.indexOf(q), at = k => ['qualities', i, k], same = S.qualities.filter(x => !x.perWay === !q.perWay), k = same.indexOf(q);
+        const head = `<button class="eg-qhead" data-openq="${esc(q.key)}" aria-expanded="${openQ === q.key}">${ICON.chev}<b>${esc(q.label)}</b><span class="dv-dim">${q.perWay ? 'each way' : esc(ENCODINGS[q.encode] || 'nothing')}</span></button>`;
+        if (openQ !== q.key) return `<div class="eg-q">${head}</div>`;
+        return `<div class="eg-q open">${head}
+          ${row('Name', text(at('label'), q.label, q.key))}
+          ${q.type === 'choice' ? row('Choices', text(at('options'), (q.options || []).join(', '))) : row('It is', `<span class="dv-dim">${esc(QTYPES[q.type] || q.type)}</span>`)}
+          ${q.perWay ? `${row('Before it', text(at('prefix'), q.prefix, 'nothing'), 'Written in front of the value on the label')}${row('After it', text(at('suffix'), q.suffix, 'nothing'), 'Written after the value on the label')}`
+            : `${row('Usually', field(q, q.default, look(at('default'))), 'What a connection has that says nothing else. It is not drawn.')}
+          ${row('Drawn as', choose(at('encode'), encodings(q.type), q.encode || 'none'))}
+          ${q.encode === 'badge' || (q.encode === 'dash' && q.type === 'bool') ? row('Label text', text(at('badge'), q.badge, q.type === 'bool' ? q.label : '{v}'), '{v} is the value') : ''}
+          ${progressOn() ? row('Secret', `<label class="eg-check"><input type="checkbox" ${look(at('hideInProgressView'))}${q.hideInProgressView ? ' checked' : ''}><span>hidden in ${esc(S.progress.view || 'the progress view')}</span></label>`, 'A connection that has it is left out of that view') : ''}`}
+          <div class="dv-ops"><button class="dv-op" data-moveq="-1"${k ? '' : ' disabled'}>Move Up</button><button class="dv-op" data-moveq="1"${k < same.length - 1 ? '' : ' disabled'}>Move Down</button><button class="dv-op" data-act="removeq">Remove</button></div></div>`;
+      };
+      const d = draft;
+      return panel('Qualities of a connection', `<div class="eg-qform">${[...perWayQ(), ...plainQ()].map(one).join('') || '<div class="dv-hint">None yet. A quality is something each connection has, such as how long it takes.</div>'}
+        ${d ? `<div class="eg-q open"><div class="eg-sub">New quality</div>
+          ${row('Name', `<input class="field dv-in" data-draft="label" value="${esc(d.label)}" list="eg-unused" placeholder="Priority"><datalist id="eg-unused">${unusedKeys().map(k => `<option value="${esc(k)}"></option>`).join('')}</datalist>`)}
+          ${row('It is', `<select class="field dv-in" data-draft="type">${Object.entries(QTYPES).map(([k, l]) => `<option value="${k}"${k === d.type ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${d.type === 'choice' ? row('Choices', `<input class="field dv-in" data-draft="options" value="${esc(d.options)}">`) : ''}
+          ${row('Each way', `<label class="eg-check"><input type="checkbox" data-draft="perWay"${d.perWay ? ' checked' : ''}><span>has its own</span></label>`, 'Each direction of a two-way connection has its own value, shown on the label')}
+          ${d.perWay ? '' : row('Drawn as', `<select class="field dv-in" data-draft="encode">${encodings(d.type).map(([k, l]) => `<option value="${k}"${k === d.encode ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+          <div class="dv-ops"><button class="dv-op" data-act="addq">Add</button><button class="dv-op" data-act="cancelq">Cancel</button></div></div>`
+          : '<div class="dv-ops"><button class="dv-op" data-act="newq">Add a Quality…</button></div>'}</div>`);
+    }
     // One sidebar contract (DATA-VISUALIZER.md §6): the host draws the shared panels (Item with its path, value,
     // type and stored literal; the Collection; Code; Step through). This view supplies only its own part:
     // a title and rows for the Item panel, its own panels, and its action buttons.
@@ -834,7 +970,13 @@ import { track as trackDrag } from './drag.js';
         const id = sel.id, f = reach(id, 'out'), allR = reach(id, 'out', false);
         const unl = conns.filter(e => e.requires.includes(id));
         out.title = `${nm(id)} <span class="dv-dim">· ${esc(noun())}</span>`;
-        if (N().group && groupsOf(id).length) out.rows.push([esc(cap(N().group)), groupsOf(id).map(g => `<span class="eg-el" style="--c:${colorOf(g)}">${esc(g)}</span>`).join(' ')]);
+        if (N().group) {
+          const gs = groupsOf(id), many = groupMany(id), known = allGroups().map(String);
+          const list = `<datalist id="eg-groups">${known.filter(g => !many || !gs.some(x => String(x) === g)).map(g => `<option value="${esc(g)}"></option>`).join('')}</datalist>`;
+          out.rows.push([esc(cap(N().group)), `<div class="eg-groups">${many
+            ? `${gs.map((g, i) => `<span class="eg-gchip">${swatch(g)}<span>${esc(g)}</span><button class="dv-x" data-ungroup="${i}" title="Take ${esc(g)} away">×</button></span>`).join('')}<input class="field dv-in eg-addgroup" list="eg-groups" placeholder="Add…" aria-label="Add ${esc(N().group)}" value="">`
+            : `${gs.length ? swatch(gs[0]) : ''}<input class="field dv-in eg-setgroup" list="eg-groups" placeholder="none" aria-label="${esc(cap(N().group))}" value="${esc(gs[0] ?? '')}">`}${list}</div>`]);
+        }
         // The keyboard way to move a node between tiers (dragging it is the other).
         const tv = [...new Set(Object.values(TIER))].sort((a, b) => a - b), nt = Math.max(...tv) + 1;
         out.rows.push([esc(N().tierLabel || 'Tier'), `<select class="field dv-in eg-tiersel" title="Move this ${esc(noun())} to another ${esc((N().tierLabel || 'tier').toLowerCase())}">${tv.concat(nt).map(t => `<option value="${t}"${t === TIER[id] ? ' selected' : ''}>${esc(tierName(t))}${t === nt ? ' (new)' : ''}</option>`).join('')}</select>${DERIVED.has(id) ? ' <span class="dv-dim">derived</span>' : ''}`]);
@@ -851,25 +993,22 @@ import { track as trackDrag } from './drag.js';
         if (progressOn()) out.rows.push(['Gate', e.requires.length ? (gateOpen(e) ? '<span class="eg-open">open</span>' : '<span class="eg-locked">locked</span>') : '<span class="dv-dim">no requirement</span>']);
         out.panels.push(panel('Connection', `<div class="eg-qform">
           <div class="row"><label>Direction</label>${field({ type: 'choice', options: ['one-way', 'two-way'] }, e.direction, 'data-q="direction"')}<button class="eg-btn" data-act="flip" title="Swap the ends">⇆ flip</button></div>
-          ${S.qualities.length ? `<div class="eg-sub">Qualities <span class="dv-dim">· from the schema</span></div>` : ''}
+          ${S.qualities.length ? `<div class="eg-sub">Qualities</div>` : ''}
           ${perWayQ().length ? (twoWay ? `<div class="eg-way">${nm(e.from)} → ${nm(e.to)}</div>${wayFields(e.when, 'when')}<div class="eg-way">${nm(e.to)} → ${nm(e.from)}</div>${wayFields(e.whenBack || e.when, 'whenBack')}${plainQ().length ? '<div class="eg-way">Both ways</div>' : ''}` : wayFields(e.when, 'when')) : ''}
-          ${plainQ().map(q => `<div class="row"><label>${esc(q.label)}</label>${field(q, e.q[q.key], `data-q="${q.key}"`)}<span class="eg-enc" title="How it is drawn">${esc(q.encode)}</span></div>`).join('')}</div>`));
+          ${plainQ().map(q => `<div class="row"><label>${esc(q.label)}</label>${field(q, e.q[q.key], `data-q="${q.key}"`)}${q.encode && q.encode !== 'none' ? `<span class="eg-enc" title="How it is drawn">${esc(ENCODINGS[q.encode] || q.encode)}</span>` : ''}</div>`).join('')}</div>`));
         if (progressOn()) {
           const opts2 = Object.keys(nodes).filter(id => id !== e.from && id !== e.to).map(id => `<option value="${id}">${nm(id)}${e.requires.includes(id) ? ' ✓' : ''}</option>`).join('');
           out.panels.push(panel('Requirement', `<div class="dv-hint">${e.requires.length ? `Needs ${e.requires.map(rq => `<span class="eg-req-chip${progress.has(rq) ? ' met' : ''}">${nm(rq)}</span>`).join(' ')} ${esc(progName())}` : 'None.'}</div><div class="row"><label>Toggle</label><select class="field dv-in eg-reqsel">${opts2}</select></div><div class="dv-ops"><button class="dv-op" data-act="req">Add / remove</button></div>`));
         }
-        out.panels.push(panel('Add a quality to the schema', `<div class="row"><label>Name</label><input class="field dv-in eg-qname" value="Priority"></div>
-          <div class="row"><label>Type</label><select class="field dv-in eg-qtype">${QTYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
-          <div class="row"><label>Options</label><input class="field dv-in eg-qopts" value="low, normal, high"></div>
-          <div class="row"><label>Drawn as</label><select class="field dv-in eg-qenc">${ENCODINGS.map(t => `<option>${t}</option>`).join('')}</select></div>
-          <div class="row"><label>Per way</label><label class="eg-check"><input type="checkbox" class="eg-qperway"><span title="Each direction of a two-way connection gets its own value, shown on the label">differs each way</span></label></div>
-          <div class="dv-ops"><button class="dv-op" data-act="addq">Add quality</button></div>`));
+        out.panels.push(qualitiesPanel());
         out.actions = `<div class="dv-ops"><button class="dv-op" data-act="deledge">Delete connection</button></div>`;
       } else {
         const cnt = d => conns.filter(e => rel(e).dir === d).length;
+        // What can be changed comes first, the colours before all: they are what people look for.
+        out.panels.push(colorsPanel());
         out.panels.push(panel(`${esc(S.bind.nodes)} + ${esc(S.bind.connections)}`, kv([[cap(nouns()), Object.keys(nodes).length], [esc(cap(relWord('forward'))), cnt('forward')], [esc(cap(relWord('backward'))), cnt('backward')], [esc(cap(relWord('lateral'))), cnt('lateral')], ['Two-way', conns.filter(e => e.direction === 'two-way').length], ['Skipping tiers', conns.filter(e => rel(e).span > 1).length], ...(progressOn() ? [['Requirements', conns.filter(e => e.requires.length).length]] : [])]) +
           `<div class="dv-hint">Click a ${esc(noun())} or a connection. Drag a ${esc(noun())} to move it to another ${esc((N().tierLabel || 'tier').toLowerCase())}; drag from its output (bottom) or input (top) connector onto another ${esc(noun())} to connect them.${progressOn() ? ` Double-click toggles <i>${esc(progName())}</i>.` : ''}</div>`));
-        out.panels.push(panel('Schema', kv([['Nodes', `<code>${esc(S.bind.nodes)}</code>${S.bind.key ? ` <span class="dv-dim">by</span> <code>${esc(S.bind.key)}</code>` : ''}`], ['Connections', `<code>${esc(S.bind.connections)}</code> (<code>${esc(S.bind.from)}</code> → <code>${esc(S.bind.to)}</code>)`], ['Label', `<code>${esc(N().label)}</code>`], ['Tier', N().tier ? `<code>${esc(N().tier)}</code>` : '<span class="dv-dim">derived from connections</span>'], ['Group', N().group ? `<code>${esc(N().group)}</code>` : '—'], ['Progress', progressOn() ? `<code>${esc(S.progress.bind || S.progress.label)}</code>` : '<span class="dv-dim">none</span>'], ['Qualities', plainQ().map(q => `<code>${esc(q.key)}</code>`).join(' ') || '—'], ['… per way', perWayQ().map(q => `<code>${esc(q.key)}</code>`).join(' ') || '—']])));
+        out.panels.push(wordsPanel(), qualitiesPanel());
         const iss = checks();
         out.panels.push(panel(`Checks <span class="dv-dim">· ${iss.length ? iss.length + ' found' : 'all good'}</span>`, iss.map((i, k) => `<div class="eg-issue ${i.kind}">${i.text}${i.fix ? ` <button class="eg-btn" data-fix="${k}">Merge</button>` : ''}</div>`).join('') || '<div class="dv-hint">Everything is reachable and every requirement can be met.</div>'));
         out.panels.push(panel(`Add ${esc(noun())}`, `<div class="row"><label>${esc(cap(N().label))}</label><input class="field dv-in eg-newname" value="New ${esc(noun())}"></div>
@@ -884,31 +1023,82 @@ import { track as trackDrag } from './drag.js';
       if (opts.onSide) return opts.onSide();
       if (!R.sidebar) return;
       const p = sideParts();
-      R.sidebar.innerHTML = `<div class="dv-side">${p.title ? panel(p.title, kv(p.rows)) : ''}${p.panels.join('')}${p.actions}</div>`;
+      morph(R.sidebar, `<div class="dv-side">${p.title ? panel(p.title, kv(p.rows)) : ''}${p.panels.join('')}${p.actions}</div>`);
     }
     if (R.sidebar) {
+      if (!opts.onSide) keepFolds(R.sidebar);
       R.sidebar.addEventListener('click', e => {
         const pick = e.target.closest('[data-pick-edge]'); if (pick) return select({ type: 'edge', id: pick.dataset.pickEdge });
         const fix = e.target.closest('[data-fix]'); if (fix) { const i = checks()[Number(fix.dataset.fix)]; if (i && i.fix) mergePair(i.fix.a, i.fix.b); return; }
         const seg = e.target.closest('[data-q] [data-val]');
         if (seg && sel && sel.type === 'edge') return setQuality(sel.id, seg.closest('[data-q]').dataset.q, seg.dataset.val);
+        const oq = e.target.closest('[data-openq]'); if (oq) { openQ = openQ === oq.dataset.openq ? null : oq.dataset.openq; return side(); }
+        const mq = e.target.closest('[data-moveq]'); if (mq) return moveQuality(openQ, Number(mq.dataset.moveq));
+        const ac = e.target.closest('[data-autocolor]'); if (ac) return setLook(['node', 'colors', ac.dataset.autocolor]);
+        const ug = e.target.closest('[data-ungroup]'); if (ug && sel && sel.type === 'node') return setGroups(sel.id, groupsOf(sel.id).filter((_, i) => i !== Number(ug.dataset.ungroup)));
+        const lseg = e.target.closest('[data-look] [data-val]'); if (lseg) return setLook(JSON.parse(lseg.closest('[data-look]').dataset.look), lseg.dataset.val);
         const b = e.target.closest('[data-act]'); if (!b) return;
         const v = s => R.sidebar.querySelector(s)?.value;
         ({
           own: () => toggleProgress(sel.id), tree: () => opts.onRep ? opts.onRep('tree') : setRep('tree'), delnode: () => removeNode(sel.id),
           deledge: () => removeEdge(sel.id), flip: () => flip(sel.id),
           req: () => { const ed = conns.find(x => x.id === sel.id), cid = v('.eg-reqsel'); setQuality(sel.id, 'requires', ed.requires.includes(cid) ? ed.requires.filter(r => r !== cid) : ed.requires.concat(cid)); },
-          addq: () => addQuality(v('.eg-qname'), v('.eg-qtype'), (v('.eg-qopts') || '').split(',').map(s => s.trim()).filter(Boolean), v('.eg-qenc'), !!R.sidebar.querySelector('.eg-qperway')?.checked),
+          newq: () => { draft = newDraft(); openQ = null; side(); R.sidebar.querySelector('[data-draft="label"]')?.focus(); },
+          cancelq: () => { draft = null; side(); },
+          addq: () => addQuality(draft.label, draft.type, optionsOf(draft.options), draft.encode, draft.perWay),
+          removeq: () => removeQuality(openQ),
           addnode: () => addNode(v('.eg-newname'), Number(v('.eg-newtier')) || 1, v('.eg-newgroup')),
         })[b.dataset.act]?.();
       });
       R.sidebar.addEventListener('change', e => {
         const t = e.target, k = t.dataset.q;
+        const val = () => t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) / 100 : t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value;
+        if (t.dataset.draft) { if (!draft) return; draft[t.dataset.draft] = val(); if (t.dataset.draft === 'type' && draft.encode === 'opacity') draft.encode = 'badge'; return side(); }
+        if (t.dataset.color !== undefined) { const c = t.value; if (before) S = before; before = null; return setLook(['node', 'colors', t.dataset.color], c); }
+        if (t.dataset.look) return changed(t, JSON.parse(t.dataset.look), val());
+        if (t.classList.contains('eg-addfield')) { const f = `{${t.value}}`; return setLook(['node', 'subtitle'], N().subtitle ? `${N().subtitle} ${f}` : f); }
+        if ((t.classList.contains('eg-addgroup') || t.classList.contains('eg-setgroup')) && sel && sel.type === 'node') {
+          const add = t.classList.contains('eg-addgroup'), g = groupValue(t.value, allGroups());
+          t.value = add ? '' : t.value;
+          return setGroups(sel.id, add ? [...new Set(groupsOf(sel.id).concat(g === '' ? [] : g))] : g === '' ? [] : [g]);
+        }
         if (t.classList.contains('eg-tiersel') && sel && sel.type === 'node') return setTier(sel.id, Number(t.value));
         if (!k || !sel || sel.type !== 'edge') return;
-        setQuality(sel.id, k, t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) / 100 : t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value);
+        setQuality(sel.id, k, val());
       });
-      R.sidebar.addEventListener('input', e => { if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + '%'; });
+      // What a field of the look was given: some cannot be empty, and go back to what they were.
+      function changed(t, path, value) {
+        const [a, b, c] = path;
+        if (typeof value === 'string') value = value.trim();
+        if (a === 'relations' && value === '') value = b;
+        if (a === 'node' && b === 'noun' && value === '') value = 'node';
+        if (a === 'progress' && value === '') value = b === 'label' ? 'Done' : undefined;
+        if (a === 'qualities') {
+          if (c === 'label' && value === '') value = S.qualities[b].key;
+          if (c === 'options') { value = optionsOf(value); if (!value.length) { t.value = t.getAttribute('value'); return toast('A choice needs something to choose from.', 'err'); } }
+          if (c === 'hideInProgressView' && !value) value = undefined;
+          if (c === 'default' && value === '' && t.type === 'number') value = 0;
+        }
+        setLook(path, value);
+        side();
+      }
+      // The colour shows while it is being picked, and is one change when it is.
+      let before = null;
+      R.sidebar.addEventListener('input', e => {
+        const t = e.target;
+        if (t.type === 'range') t.nextElementSibling.textContent = t.value + '%';
+        else if (t.dataset.draft === 'label' || t.dataset.draft === 'options') draft[t.dataset.draft] = t.value;
+        else if (t.dataset.color !== undefined) { before = before || S; previewColor(t.dataset.color, t.value); }
+      });
+      R.sidebar.addEventListener('focusout', () => { if (before) { S = before; before = null; syncNodes(); } });
+      // Enter is done with a field, Esc leaves it as it was, as in the rest of Properties. So Undo is the app's again.
+      R.sidebar.addEventListener('keydown', e => {
+        const t = e.target;
+        if (t.tagName !== 'INPUT' || t.dataset.draft || !t.matches('[data-look], [data-q], .eg-setgroup, .eg-addgroup')) return;
+        if (e.key === 'Escape') { t.value = t.getAttribute('value') ?? ''; e.stopPropagation(); }
+        if (e.key === 'Enter' || e.key === 'Escape') t.blur();
+      });
+      R.sidebar.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.draft && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); addQuality(draft.label, draft.type, optionsOf(draft.options), draft.encode, draft.perWay); } });
     }
     // The host's header picks the Representation; this slot only holds the graph's own view switch.
     function header() {
@@ -944,7 +1134,7 @@ import { track as trackDrag } from './drag.js';
       select(id, type = 'node') { select(id == null ? null : { type, id }); },
       selectQuiet(s) { select(s, true); },
       edgeId(rid) { const e = conns.find(x => String(x.rid) === String(rid)); return e && e.id; },
-      setData, setRep, setView, setTool, toggleProgress, addConnection, removeNode, removeEdge, addNode, addAfter, flip, runTrace, showTrace, stepSource, sideParts, checks, setQuality, addQuality, mergePair, serialize, snapshot,
+      setData, setRep, setView, setTool, toggleProgress, addConnection, removeNode, removeEdge, addNode, addAfter, flip, runTrace, showTrace, stepSource, sideParts, checks, setQuality, addQuality, removeQuality, setLook, mergePair, serialize, snapshot,
       freeze(t) { R.main.getAnimations({ subtree: true }).forEach(a => { const end = a.effect.getComputedTiming().endTime; a.pause(); a.currentTime = Math.min(end, t * end); }); },
       get rep() { return o.rep; }, get selection() { return sel; },
       get conns() { return conns; }, get nodes() { return nodes; }, get schema() { return S; }, get tiers() { return TIER; },

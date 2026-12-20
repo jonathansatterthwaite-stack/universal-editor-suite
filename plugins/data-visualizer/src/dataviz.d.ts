@@ -15,6 +15,8 @@ export interface VizHost {
   setLanguage(lang: Lang): void;
   /** What of the file is not shown, and why, if anything. */
   problem(): string | undefined;
+  /** Whether code besides the collections says this name. */
+  uses(name: string): boolean;
   select(id: string | null): void;
   undo(): void;
   redo(): void;

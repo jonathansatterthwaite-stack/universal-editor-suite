@@ -11,7 +11,9 @@ import { Motion } from './motion.js';
 import { Steps } from './steps.js';
 import { GraphView } from './graph.js';
 import { track } from './drag.js';
-import { isCode, readValue } from './code';
+import { isCode, nameFor, readValue } from './code';
+import { applyLook, lookChanges } from './look';
+import { keepFolds, morph, panel } from './panel';
 
 
   let UID = 0, INST = 0;
@@ -169,7 +171,7 @@ import { isCode, readValue } from './code';
     append: ['value'], insert: ['index', 'value'], removeAt: ['index'], pop: [], setAt: ['index', 'value'], reverse: [], sort: ['algorithm'], move: ['from', 'to'],
     sortSteps: ['algorithm'], toSet: [], tupleSet: ['index', 'value'], tupleNew: ['value'], add: ['value'], discard: ['value'], replace: ['value', 'with'], has: ['value'],
     put: ['key', 'value'], del: ['key'], get: ['key'], setField: ['key', 'value'], addField: ['key', 'value'],
-    insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], pin: [], unpin: [],
+    insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], rename: ['to'], rekey: ['key', 'to'], pin: [], unpin: [],
   };
   const callArgs = (op, a) => Object.fromEntries((OP_ARGS[op] || Object.keys(a)).filter(k => a[k] !== undefined && a[k] !== '').map(k => [k, toArg(a[k])]));
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -183,7 +185,7 @@ import { isCode, readValue } from './code';
       put(`${name}`, set); put(`${name}Unset`, unset); put(`${name}Removed`, Object.keys(a).filter(id => !(id in b)));
     };
     const byId = conns => Object.fromEntries(conns.map(c => [c.id, c.rec]));
-    if (!same(was.schema, now.schema)) out.schema = now.schema;
+    put('look', lookChanges(was.schema, now.schema));
     part('nodes', was.nodes, now.nodes);
     part('connections', byId(was.conns), byId(now.conns));
     put('progress', now.progress.filter(k => !was.progress.includes(k)));
@@ -200,7 +202,7 @@ import { isCode, readValue } from './code';
     };
     const conns = part('connections', Object.fromEntries(was.conns.map(x => [x.id, x.rec])));
     const gone = c.progressRemoved || [], more = (c.progress || []).filter(k => !was.progress.includes(k));
-    return { schema: c.schema || was.schema, nodes: part('nodes', was.nodes), conns: Object.entries(conns).map(([id, rec]) => ({ id, rec })), progress: was.progress.filter(k => !gone.includes(k)).concat(more) };
+    return { schema: applyLook(c.schema || was.schema, c.look || []), nodes: part('nodes', was.nodes), conns: Object.entries(conns).map(([id, rec]) => ({ id, rec })), progress: was.progress.filter(k => !gone.includes(k)).concat(more) };
   }
   function mk(name, kind, vals) {
     let c;
@@ -342,7 +344,7 @@ import { isCode, readValue } from './code';
       const len = v.kind === 'record' ? `${n} fields` : v.kind === 'dict' ? `${n} ${n === 1 ? 'key' : 'keys'}` : `len ${n}`;
       const title = pinned
         ? `<button class="dv-x" data-act="unpin" title="Back into its parent">${ICON.up}</button><span class="dv-name dv-crumb">${esc(pathOf(v))}</span>`
-        : `<span class="dv-name">${esc(v.name)}</span>`;
+        : `<span class="dv-name"${o.compact ? '' : ' title="Double-click to rename"'}>${esc(v.name)}</span>`;
       const acts = o.compact ? '' : `${pinned ? '' : `<button class="dv-x" data-act="quick" title="Add a value">${ICON.plus}</button>`}<button class="dv-x" data-act="${pinned ? 'unpin' : 'drop'}" title="${pinned ? 'Close this card' : 'Delete this collection'}">${pinned ? ICON.close : ICON.bin}</button>`;
       return `<div class="dv-card k-${v.kind}${pinned ? ' pinned' : ''}${sel && sel.varId === v.id && !sel.itemId ? ' sel' : ''}" data-key="card-${v.id}" data-var="${v.id}">
         <div class="dv-card-h">${title}<span class="dv-type">${esc(typeName(v, o.lang))}</span>${v.kind === 'tuple' ? `<span class="dv-lock" title="Immutable">${ICON.lock}</span>` : ''}<span class="dv-len">${len}</span><span class="dv-sp"></span>${acts}</div>
@@ -722,6 +724,30 @@ import { isCode, readValue } from './code';
             S.vars = S.vars.filter(x => x !== v);
             Object.keys(S.schemas).forEach(pk => { const b = S.schemas[pk].bind; if (b.nodes === v.name || b.connections === v.name) delete S.schemas[pk]; });
           });
+        // Its Graph settings follow (code.ts), and so does its place in the file.
+        case 'rename': {
+          const to = nameFor(String(a.to ?? '').trim(), codeLang(o.lang)), was = v.name;
+          if (!was || !String(a.to ?? '').trim() || to === was) return false;
+          if (S.vars.some(x => x.name === to)) return reject(C(`${to} = ${was}\n# there is a ${to} already`, `const ${to} = ${was};\n// there is a ${to} already`), `There is a collection called <b>${esc(to)}</b> already`, cardOf(v.id));
+          const used = host && host.uses(was);
+          return run(`rename ${was} to ${to}`, C(`${to} = ${was}\ndel ${was}`, `const ${to} = ${was};`), () => {
+            v.name = to;
+            if (direct) Object.keys(S.schemas).forEach(pk => { const s = S.schemas[pk], b = s.bind; if (b.nodes !== was && b.connections !== was) return; delete S.schemas[pk]; if (b.nodes === was) b.nodes = to; if (b.connections === was) b.connections = to; S.schemas[pairKey(s)] = s; });
+            if (target.table === was) target.table = to;
+            target.graph = target.graph && target.graph.split('|').map(n => n === was ? to : n).join('|');
+          }, () => { if (used) toast(`Other code in the file still says <b>${esc(was)}</b>. Change it there too.`, 'err'); });
+        }
+        case 'rekey': {
+          const ex = items.find(it => same(it.k, a.key)), to = v.kind === 'record' ? String(a.to ?? '') : a.to;
+          if (!ex || to === undefined || to === '' || same(to, ex.k)) return false;
+          if (v.type) return reject(C(`${P}.${a.key}\n# the fields of ${v.type} are set by its class`, `${J}.${a.key};\n// the fields of ${v.type} are set by its class`), `The fields of <b>${esc(v.type)}</b> come from its type: change them there, in a Text Editor`, cardOf(v.id));
+          if (items.some(it => it !== ex && same(it.k, to))) return reject(C(`${P}[${q(to, 'py')}]  # is there already`, `${J}.has(${q(to, 'js')});  // → true`), `<b>${esc(fmt(to))}</b> is there already`, cardOf(v.id));
+          const was = ex.k, dictJs = v.kind === 'dict';
+          return run(`rename ${fmt(was)} to ${fmt(to)} in ${P}`,
+            C(`${P} = {${q(to, 'py')} if k == ${q(was, 'py')} else k: v for k, v in ${P}.items()}`,
+              dictJs ? `${J} = new Map([...${J}].map(([k, v]) => [k === ${q(was, 'js')} ? ${q(to, 'js')} : k, v]));` : `${J} = Object.fromEntries(Object.entries(${J}).map(([k, v]) => [k === ${q(was, 'js')} ? ${q(to, 'js')} : k, v]));`),
+            () => { ex.k = to; sel = { varId: v.id, itemId: ex.id }; });
+        }
         case 'pin': if (v.name || S.pins.includes(v.id)) return false;   // a Binding already has a card
           return run(`open ${pathOf(v)}`, null, () => { S.pins.push(v.id); sel = { varId: v.id }; }, () => toast(`<b>${esc(pathOf(v))}</b> opened as its own card. It is the same Value, not a copy.`));
         case 'unpin': if (!S.pins.includes(v.id)) return false;
@@ -905,7 +931,7 @@ import { isCode, readValue } from './code';
         case 'tuple': return doOp(v, 'tupleNew', { value: pick(POOL.num) });
         case 'set': return doOp(v, 'add', { value: pick(POOL.word, vals) });
         case 'dict': return doOp(v, 'put', { key: pick(POOL.key, v.items.map(x => x.k)), value: pick(POOL.num) });
-        case 'record': return doOp(v, 'addField', { key: 'nickname', value: 'Sprout' });
+        case 'record': { let k = 'field', n = 2; while (v.items.some(x => x.k === k)) k = 'field' + n++; return doOp(v, 'addField', { key: k, value: 'new' }); }
         case 'linked': return doOp(v, 'insertAfter', { value: pick(POOL.node, vals), after: vals.length ? vals[vals.length - 1] : undefined });
       }
     }
@@ -952,7 +978,7 @@ import { isCode, readValue } from './code';
         el.contentEditable = 'false'; el.classList.remove('editing');
         const nv = parse(txt);
         if (!commit || txt === '' || nv === it.v) { render(); refresh(); return; }
-        if (!(apply ? apply(nv) : editValue(v, it, nv))) render();
+        if (!(apply ? apply(nv, txt) : editValue(v, it, nv))) render();
       };
       el.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') finish(false); });
       el.addEventListener('blur', () => finish(true), { once: true });
@@ -993,10 +1019,25 @@ import { isCode, readValue } from './code';
     });
     canvas.addEventListener('dblclick', e => {
       if (busy || tool !== 'select') return;
+      const head = e.target.closest('.dv-card-h');
+      if (head) { const v = getVar(head.closest('[data-var]').dataset.var); if (e.target.closest('.dv-name') && v && v.name) renameColl(v); return; }
+      const key = e.target.closest('.dv-k, .dv-f');
+      if (key) return renameKey(key.closest('[data-item]'));
       const el = e.target.closest('.dv-cell, .dv-chip, .dv-v, .dv-nv');
       if (!el || el.querySelector('.dv-nest, .dv-sum') || e.target.closest('.dv-nest-h')) return;
       editItem(el.closest('[data-item]'), el);
     });
+    function renameColl(v) {
+      const el = cardOf(v.id)?.querySelector(':scope > .dv-card-h .dv-name');
+      if (el && v.name) startEdit(el, v, { v: v.name }, (_, text) => doOp(v, 'rename', { to: text }));
+    }
+    function renameKey(itemEl) {
+      const v = getVar(itemEl.parentElement.closest('[data-var]').dataset.var), it = v.items.find(x => x.id === itemEl.dataset.item);
+      const el = itemEl.querySelector(':scope > .dv-k, :scope > .dv-f');
+      if (!el || !it) return;
+      if (isColl(it.k)) return toast('This key is a collection. Change it in a <b>Text Editor</b>.', 'err');
+      startEdit(el, v, { v: it.k }, (nv, text) => doOp(v, 'rekey', { key: it.k, to: v.kind === 'record' || typeof it.k === 'string' ? text.replace(/^(['"])(.*)\1$/, '$2') : nv }));
+    }
     function editItem(itemEl, el = [itemEl, ...itemEl.querySelectorAll('.dv-cell, .dv-chip, .dv-v, .dv-nv')].filter(x => x.matches('.dv-cell, .dv-chip, .dv-v, .dv-nv')).pop()) {
       const v = getVar(itemEl.parentElement.closest('[data-var]').dataset.var), it = v.items.find(x => x.id === itemEl.dataset.item);
       if (!el || !it || isColl(it.v)) return;
@@ -1018,13 +1059,14 @@ import { isCode, readValue } from './code';
         ...(it ? [
           { header: 'Value' },
           ...(isColl(it.v) ? [] : [{ label: 'Edit', detail: 'Enter', run: () => { const el = elOf(it.id); if (el) editItem(el); } }]),
+          ...(v.kind === 'dict' || (v.kind === 'record' && !v.type) ? [{ label: v.kind === 'dict' ? 'Rename Key' : 'Rename Field', run: () => { const el = elOf(it.id); if (el) renameKey(el); } }] : []),
           { label: 'Insert Another Here', run: () => toolAct(v, it, 'insert') },
           { label: 'Delete', detail: 'Delete', run: () => toolAct(v, it, 'delete') },
           'separator',
         ] : []),
         { header: pathOf(v) },
         { label: 'Add a Value', run: () => quick(v) },
-        ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Delete Collection', run: () => doOp(v, 'drop') }] : []),
+        ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Rename Collection', detail: 'F2', run: () => renameColl(v) }, { label: 'Delete Collection', detail: it ? '' : 'Delete', run: () => doOp(v, 'drop') }] : []),
       ]);
     });
     canvas.addEventListener('pointerdown', e => {
@@ -1080,6 +1122,9 @@ import { isCode, readValue } from './code';
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.itemId && !GRAPHISH.has(o.rep)) {
         const v = getVar(sel.varId); toolAct(v, v.items.find(x => x.id === sel.itemId), 'delete');
       }
+      // A whole card: the same keys, for the collection.
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !sel.itemId && o.rep === 'cards') { const v = getVar(sel.varId); if (v && v.name) doOp(v, 'drop'); }
+      else if (e.key === 'F2' && !busy && sel && !sel.itemId && o.rep === 'cards') { const v = getVar(sel.varId); if (v && v.name) { e.preventDefault(); renameColl(v); } }
       // The arrows go to the next value, and Enter edits it, as in a list or a spreadsheet.
       else if (!busy && !e.ctrlKey && !e.metaKey && !e.altKey && sel && sel.itemId && !GRAPHISH.has(o.rep) && t.tagName !== 'BUTTON' && /^(Enter|F2|Arrow(Left|Right|Up|Down))$/.test(e.key)) {
         const v = getVar(sel.varId), el = elOf(sel.itemId);
@@ -1194,7 +1239,7 @@ import { isCode, readValue } from './code';
     function fits() {
       const out = [];
       detectGraphs().forEach(c => out.push({ rep: 'graph', target: c.pk, score: .9, btn: 'Show as Graph',
-        why: S.schemas[c.pk] ? `<b>${esc(c.nodes)}</b> and <b>${esc(c.connections)}</b> have a saved <b>Graph schema</b>, so they can be drawn as a graph.`
+        why: S.schemas[c.pk] ? `<b>${esc(c.nodes)}</b> and <b>${esc(c.connections)}</b> are set up to be drawn as a graph.`
           : `<b>${esc(c.nodes)}</b> and <b>${esc(c.connections)}</b> look like a graph: each record in <b>${esc(c.connections)}</b> links two ${c.nodeKey ? `<code>${esc(c.nodeKey)}</code>s` : 'keys'} of <b>${esc(c.nodes)}</b> through <code>${esc(c.from)}</code> → <code>${esc(c.to)}</code>.` }));
       tableCands().forEach(c => out.push({ rep: 'table', target: c.v.name, score: c.v.kind === 'dict' ? .55 : .6, btn: 'Show as Table',
         why: `<b>${esc(c.v.name)}</b> holds ${c.v.items.length} records with the same fields (${c.shared.slice(0, 3).map(f => `<code>${esc(f)}</code>`).join(', ')}${c.shared.length > 3 ? '…' : ''}): a Table shows one row each.` }));
@@ -1292,13 +1337,12 @@ import { isCode, readValue } from './code';
       const box = document.createElement('div');
       box.className = 'dv-gsetup';
       box.innerHTML = `<div class="dv-gs-card">
-        <div class="dv-gs-h">Show as Graph <span class="dv-dim">· a Graph schema proposed from the data. Correct anything that’s wrong; it is saved with the data.</span></div>
+        <div class="dv-gs-h">${S.schemas[cand.pk] ? 'Set Up Graph' : 'Show as Graph'} <span class="dv-dim">· ${S.schemas[cand.pk] ? 'which fields it is drawn from. Colours and words are in Properties.' : 'worked out from the data. Correct anything that’s wrong; colours and words can be changed afterwards, in Properties.'}</span></div>
         <div class="dv-gs-grid">
           <div class="dv-gs-col"><div class="dv-sub">Where the graph is</div>
             <div class="row"><label>Data</label>${pick('cand', cands.map(c => [c.pk, `${c.nodes} + ${c.connections}`]), cand.pk)}</div>
             <div class="row"><label>From field</label>${pick('from', cand.refs.map(f => [f, f]), sch.bind.from)}</div>
-            <div class="row"><label>To field</label>${pick('to', cand.refs.map(f => [f, f]), sch.bind.to)}</div>
-            <div class="row"><label>A node is a</label><input class="field dv-in" data-gs="noun" value="${esc(sch.node.noun)}"></div></div>
+            <div class="row"><label>To field</label>${pick('to', cand.refs.map(f => [f, f]), sch.bind.to)}</div></div>
           <div class="dv-gs-col"><div class="dv-sub">How nodes are drawn</div>
             <div class="row"><label>Label</label>${pick('label', nf.map(f => [f, f]), sch.node.label)}</div>
             <div class="row"><label>Tier</label>${pick('tier', [['', '— derive from connections'], ...nf.map(f => [f, f])], sch.node.tier || '')}</div>
@@ -1308,9 +1352,9 @@ import { isCode, readValue } from './code';
         <div class="dv-sub">Found in the data</div>
         <div class="dv-gs-found">
           <div><b>${nodeKeys(cand).length}</b> ${esc(plural(sch.node.noun))}${cand.nodeKey ? ` keyed by <code>${esc(cand.nodeKey)}</code>` : ''} · <b>${varNamed(cand.connections).items.length}</b> connections${sch.node.tier ? '' : ' · tiers will be <i>derived</i>'}${pc.length ? ` · progress already in <code>${esc(pc[0])}</code>` : ''}</div>
-          <div><span class="dv-gs-k">Qualities</span>${sch.qualities.map(q => `<span class="eg-qchip${q.perWay ? ' way' : ''}" title="${q.perWay ? 'Found inside when / whenBack: each direction has its own value' : 'A field on every connection record'}">${esc(q.key)} · ${q.type} → ${q.perWay ? 'per way' : q.encode}</span>`).join(' ') || '<span class="dv-dim">none</span>'}</div>
+          ${S.schemas[cand.pk] || !sch.qualities.length ? '' : `<div><span class="dv-gs-k">Connections</span>${sch.qualities.map(q => `<span class="eg-qchip" title="${q.perWay ? 'Each direction has its own' : 'One for each connection'}. How it is drawn can be changed afterwards, in Properties.">${esc(q.label)}</span>`).join(' ')}</div>`}
         </div>
-        <div class="dv-gs-btns"><button class="dv-op" data-gs-act="cancel">Cancel</button><button class="dv-op primary" data-gs-act="open">Open as Graph</button></div></div>`;
+        <div class="dv-gs-btns"><button class="dv-op" data-gs-act="cancel">Cancel</button><button class="dv-op primary" data-gs-act="open">${S.schemas[cand.pk] ? 'OK' : 'Open as Graph'}</button></div></div>`;
       main.scrollTop = 0;
       main.appendChild(box);
       if (animate) M.enter(box.firstElementChild, { style: 'rise', duration: D() * .7 });
@@ -1507,7 +1551,7 @@ import { isCode, readValue } from './code';
       if (!same(oldS, snap.schema)) {
         const added = snap.schema.qualities.filter(q => !oldS.qualities.some(x => x.key === q.key));
         if (added.length) added.forEach(q => out(`schema['qualities'].append(${L1(fromJS(q), 'py')})`, `schema.qualities.push(${JSON.stringify(q)});`));
-        else out('# the Graph schema changed', '// the Graph schema changed');
+        else out('# only how the graph looks changed, not the data', '// only how the graph looks changed, not the data');
         S.schemas[pk] = clone(snap.schema);
       }
       // Nodes.
@@ -1620,7 +1664,6 @@ import { isCode, readValue } from './code';
       if (v.kind === 'set') return js ? `${pathOf(v)}.has(${fmt(it.v)})` : `${fmt(it.v)} in ${pathOf(v)}`;
       return pathOf(v) + accessor(v, it, o.lang);
     }
-    const panel = (title, inner, cls = '') => `<div class="panel${cls ? ' ' + cls : ''}"><div class="panel-h">${ICON.chev}${title}</div>${inner}</div>`;
     const kv = rows => `<dl class="dv-kv">${rows.map(([a, b, cls]) => `<dt>${a}</dt><dd class="${cls || ''}">${b}</dd>`).join('')}</dl>`;
     const codePanel = () => panel(`Code <span class="dv-dim">· ${LANG[codeLang(o.lang)].label}</span>`, `<pre class="dv-code">${lastCode ? hl(lastCode[codeLang(o.lang)]) : '<span class="dv-dim">Run an operation to see its code.</span>'}</pre>`, 'dv-codepanel');
     // What is stored at an Item, written as code: an assignment where the Notation has one.
@@ -1676,9 +1719,10 @@ import { isCode, readValue } from './code';
       if (v && !rp) h += opsPanel(v);
       h += stepPanel();
       if (rp) h += rp.actions;
-      (rp ? gvSide : R.sidebar).innerHTML = `<div class="dv-side">${h}</div>`;
+      morph(rp ? gvSide : R.sidebar, `<div class="dv-side">${h}</div>`);
     }
     if (R.sidebar) {
+      keepFolds(R.sidebar);
       R.sidebar.addEventListener('input', e => { const f = e.target.dataset.field; if (f) fields[f] = e.target.value; });
       R.sidebar.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.field) { const b = R.sidebar.querySelector('.dv-op'); if (b) b.click(); } });
       R.sidebar.addEventListener('change', e => { if (e.target.matches('[data-stepalg]')) stepAlg[e.target.dataset.stepalg] = e.target.value; });
@@ -1694,10 +1738,10 @@ import { isCode, readValue } from './code';
       lastAvail = [...avail].join();
       const sw = `<div class="dv-seg dv-repsw" title="Representation">${REPS.filter(([k]) => avail.has(k) || k === o.rep).map(([k, l]) => `<button data-rep="${k}" class="${o.rep === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       let tgt = '';
-      if (o.rep === 'table') { const cs = tableCands(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="table" title="Which Binding">${cs.map(c => `<option${c.v.name === target.table ? ' selected' : ''}>${esc(c.v.name)}</option>`).join('')}</select>`; }
-      if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which Bindings">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
+      if (o.rep === 'table') { const cs = tableCands(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="table" title="Which collection">${cs.map(c => `<option${c.v.name === target.table ? ' selected' : ''}>${esc(c.v.name)}</option>`).join('')}</select>`; }
+      if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which collections">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
       R.header.innerHTML = `<div class="dv-hdr">
-        ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Edit the Graph schema: which fields are the nodes, connections, label, tier and colour">Schema…</button><span class="dv-ghdr-slot"></span>' : ''}
+        ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Which fields are the nodes, the connections, the name, the tier and the colour. Colours and words are in Properties.">Set Up…</button><span class="dv-ghdr-slot"></span>' : ''}
         ${host ? `<select class="dv-speed" data-file title="What the file is written in: the same values in another language, and another ending">${Object.entries(host.languages).map(([l, t]) => `<option value="${l}"${l === host.language() ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
           : `<div class="dv-seg" title="Notation">${['py', 'js'].map(l => `<button data-lang="${l}" class="${o.lang === l ? 'on' : ''}">${LANG[l].label}</button>`).join('')}</div>`}
         <select class="dv-speed" title="Speed: animations and Step-through in this Area">${Motion.SPEEDS.map(s => `<option value="${s}"${s === o.speed ? ' selected' : ''}>${Motion.speedLabel(s)}</option>`).join('')}</select>

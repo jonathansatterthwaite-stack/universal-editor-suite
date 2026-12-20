@@ -68,7 +68,15 @@
       {
         "id": "shapes.delete",
         "title": "Delete Shapes"
+      },
+      {
+        "id": "shapes.order",
+        "title": "Change What Is in Front"
       }
+    ],
+    "keymap": [
+      { "key": "Mod+]", "command": "shapes.order", "args": { "to": "forward" }, "when": "editor == shapes" },
+      { "key": "Mod+[", "command": "shapes.order", "args": { "to": "backward" }, "when": "editor == shapes" }
     ],
     "menus": [
       {
@@ -78,7 +86,11 @@
       {
         "menu": "search",
         "command": "shapes.delete"
-      }
+      },
+      { "menu": "search", "command": "shapes.order", "args": { "to": "front" }, "label": "Drawing: Bring to Front" },
+      { "menu": "search", "command": "shapes.order", "args": { "to": "forward" }, "label": "Drawing: Bring Forward" },
+      { "menu": "search", "command": "shapes.order", "args": { "to": "backward" }, "label": "Drawing: Send Backward" },
+      { "menu": "search", "command": "shapes.order", "args": { "to": "back" }, "label": "Drawing: Send to Back" }
     ]
   }
 }

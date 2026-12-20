@@ -27,7 +27,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 1. **The first try.** Do the task without the guide, starting from an empty Project. Where did you stop to look for something? An empty Area has to say what to do next, with the button for it.
 2. **The usual gestures.** For anything that can be selected: click, double-click, right-click, drag, Delete, Enter, F2, Esc, arrows, Ctrl+A, Ctrl+C, X, V and D. Each does the usual thing, or there is a reason why not. Nothing is worse than a gesture that does something else.
-3. **Missing controls.** If something can be made, can it be renamed, copied, moved and deleted, and from where people look: on the thing itself, in its right-click menu, in the menu bar and in Command Search? If something can be switched on, can it be switched off in the same place?
+3. **Missing controls.** If something can be made, can it be renamed, copied, moved and deleted, and from where people look: on the thing itself, in its right-click menu, in the menu bar and in Command Search? If something can be switched on, can it be switched off in the same place? Go through what the file holds and what is drawn (colours, words, order, sizes): each has a control, or a reason why not. Example files show best what has none.
 4. **The same everywhere.** One gesture, one key, one icon and one word mean the same in every editor. A bin deletes and a cross closes.
 5. **One way in.** Do two editors, buttons or menus do one job? Combine them, with a switch if there are two ways to see it. More than one *route* to the same Command is fine.
 6. **The right target.** Keys act only in the Area being used. Try each key with the pointer, the Selection and the text caret in three different Areas.
@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. I9, I13–I17, I26–I30 and I37–I39 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied. I9, I13–I17, I26–I30, I37–I39 and I47–I49 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -279,3 +279,76 @@ without asking (since I32).
 | A refused change puts the old value back, with a message | Leaving the typed value on screen would show something that is not in the file. |
 | The language in the header drops comments | They cannot be translated. The app says so at once, and Ctrl+Z brings them back. |
 | A value that is code cannot be edited in a card | Typing over `len(scores)` by mistake would lose it. The message says where to change it. |
+
+
+# Sixth review: what had no control (2026-12-20)
+
+Found by the user: the example graphs have colours, and there is nowhere to change them. So for every kind of Document, everything its file can hold was compared with
+what can be changed in the app. Then tried in a browser with real clicks and keys.
+
+| Kind | What had no control |
+|---|---|
+| Graph | Colours, the small text, every word it uses, the names of its rows, and anything about a Quality once it was made |
+| Data | The name of a collection, a key or a field |
+| Drawing | Which shape is in front |
+| Rich Text | The number a list starts at |
+| Text, Theme, Preferences, Keymap, Workspaces | Nothing |
+
+## I40. Colours and words of a graph (applied)
+**Found:** they were in the examples' files, with no way to see that they could be changed.
+
+**Applied:** Properties has them when nothing is selected, with the colours first. A colour shows while it is picked. Right-clicking a node offers its colour too, since that is where
+one looks first.
+
+## I41. Qualities could be added, and then not changed (applied)
+**Found:** not even a spelling mistake in the name could be put right, except with Undo.
+
+**Applied:** each one opens to edit, move or remove it. A removed one leaves its values in the data, and the message says how to get them back.
+
+## I42. The group of a node (applied)
+**Found:** shown, but not editable where a node has several.
+
+**Applied:** at the top of Properties, with the groups there are to choose from.
+
+## I43. An edit to a graph lost fields (applied)
+**Found:** a connection in the data with a field that the graph did not know, such as one added in the text later, lost it with the next change to the graph. This was there before.
+
+**Applied:** what the graph does not know stays as it is.
+
+## I44. Another name (applied)
+**Found:** a double-click on the name of a collection or a key did nothing.
+
+**Applied:** it renames, as do F2 on a card, the right-click menu and Properties. If other code in the file uses the old name, a message says so. Delete on a selected card deletes it.
+
+## I45. Panels that only looked as if they fold (applied)
+**Found:** the Data Visualizer's panels in Properties have the same arrow as the others, and a click did nothing.
+
+**Applied:** they fold, and stay so for the next thing that is selected. After Tab the focus goes on to the next field.
+
+## I46. What is in front in a Drawing (applied)
+**Found:** a shape added later covered the others, for good.
+
+**Applied:** Bring to Front, Bring Forward, Send Backward and Send to Back, in the right-click menu and Command Search, with Ctrl+] and Ctrl+[ for one step.
+
+## I47. The number a list starts at (open)
+**Found:** typing `5.` in an empty paragraph starts a list at 5. A list that is there already cannot be changed, except as Markdown.
+
+**Proposed:** lists as something Properties can show, as it does headings and images.
+
+## I48. The colours of the connection lines (open)
+**Found:** down is grey, up is green and across is purple, in every graph.
+
+**Proposed:** swatches beside the three words. The lines also use colour for what is selected and locked, so those have to stay apart from what is picked.
+
+## I49. The order of the cards (open)
+**Found:** cards stand in the order of the file, and can be put in another order only in the text.
+
+**Proposed:** drag a card by its header. The name a collection is made from has to stay above it in the file.
+
+## Checked and kept
+
+| What | Why it stays |
+|---|---|
+| The fields of a typed record cannot be renamed in a card | They come from the class in the file, and every record has them. The message says so. |
+| A suggestion that was closed does not come back | The same choice is always in the header. |
+| The type of a Quality cannot be changed | Its values would not fit. Remove it and add another. |

@@ -175,6 +175,25 @@
 .eg-n-sub { overflow: hidden; }
 .eg-lbl.empty { display: none; }
 .eg-band span i { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--text-dim); margin-left: 4px; }
+.eg-sw { appearance: none; flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--field-border); border-radius: 4px; background: none; cursor: pointer; overflow: hidden; }
+.eg-sw::-webkit-color-swatch-wrapper { padding: 0; }
+.eg-sw::-webkit-color-swatch { border: 0; border-radius: 0; }
+.eg-sw::-moz-color-swatch { border: 0; border-radius: 0; }
+.eg-pick { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.eg-color { min-height: 24px; }
+.eg-color .eg-cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eg-color .eg-sw { margin-left: 4px; }
+.eg-groups { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.eg-groups .field { flex: 1 1 60px; }
+.eg-gchip { display: inline-flex; align-items: center; gap: 4px; }
+.dv-scope .eg-addfield { flex: none; width: 82px; }
+.eg-q { border-top: 1px solid var(--border); }
+.eg-q.open { padding-bottom: 4px; }
+.eg-qhead { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.eg-qhead:hover { background: var(--button-bg); }
+.eg-qhead .ic { color: var(--text-dim); transform: rotate(-90deg); }
+.eg-qhead[aria-expanded=true] .ic { transform: none; }
+.eg-qhead .dv-dim { margin-left: auto; }
 .eg-enc { font-size: 9.5px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; flex: none; }
 /* Tools (the host's Toolbar): Insert adds, Delete removes what is clicked. */
 .eg-wrap[data-tool="insert"] .eg-canvas, .eg-wrap[data-tool="insert"] .eg-node, .eg-wrap[data-tool="insert"] .eg-mx td:not(.has) { cursor: copy; }
