@@ -288,7 +288,8 @@ export const imageEdit = (pictures: Picture[]): Edit => {
       if (!s.selection.empty) tr.deleteSelection();
       const $p = tr.selection.$from;
       if ($p.parent.inlineContent && $p.parent.canReplaceWith($p.index(), $p.index(), N.image!)) tr.insert($p.pos, Fragment.from(nodes));
-      else tr.insert($p.after(), N.paragraph!.create(null, nodes));
+      // With no text left there, what is selected is a whole block, such as a rule.
+      else tr.insert($p.parent.isTextblock ? $p.after() : tr.selection.to, N.paragraph!.create(null, nodes));
       d!(tr);
       return true;
     });

@@ -52,6 +52,10 @@ describe('pictures', () => {
     expect(go(rich(p('one'), p('two')), 2, 8, imageEdit([{ src: moon }])).content).toHaveLength(1);
     const code = { type: 'codeblock', content: [{ type: 'text', text: 'x = 1' }] };
     expect(go(rich(code), 3, 3, imageEdit([{ src: moon }]))).toEqual(rich(code, { type: 'paragraph', content: [pic(moon)] }));
+    // Lists selected with nothing after them but a rule: what is selected then is the rule, not a place in text.
+    const inner = { type: 'bullets', content: [{ type: 'item', content: [p('b')] }] }, rule = { type: 'rule' };
+    const nested = rich(p('a'), { type: 'bullets', content: [{ type: 'item', content: [p('a'), inner] }] }, rule);
+    for (let from = 3; from < 12; from++) for (let to = from; to <= 18; to++) expect(JSON.stringify(go(nested, from, to, imageEdit([{ src: moon }])))).toContain(JSON.stringify(pic(moon)));
     expect(go(rich(p('x')), 1, 1, imageEdit([]))).toEqual(rich(p('x')));
     expect(() => imageEdit([{ src: 'https://x.y/a.png' }])).toThrow(/attachment/);
   });
