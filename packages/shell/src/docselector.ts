@@ -26,7 +26,7 @@ export interface SelectorDeps {
 const ICON =
   '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/></svg>';
 
-export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
+export function mountSelector(el: HTMLElement, o: { kind: string | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
   const doc = el.ownerDocument;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, title = '') => {
     const e = doc.createElement(tag);
@@ -35,31 +35,37 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
     return e;
   };
   const root = make('span', 'ck-docsel');
-  const title = d.title(o.kind);
-  const browse = make('button', 'ck-docsel-browse', `Browse ${title} Documents`);
+  const kinds = typeof o.kind === 'string' ? [o.kind] : o.kind;
+  /** The kind of the Document shown, else the one to offer first. */
+  const kind = () => (cur => (cur && d.store.info(cur)?.kind) || kinds[0]!)(d.current());
+  const all = kinds.map(d.title).join(' or ');
+  const browse = make('button', 'ck-docsel-browse', `Browse ${all} Documents`);
   browse.type = 'button';
   browse.innerHTML = `${ICON}<span class="chev">▾</span>`;
-  const name = make('input', 'ck-docsel-name', `The ${title}'s name: type to rename it`);
+  const name = make('input', 'ck-docsel-name', 'Its name: type to rename it');
   name.spellcheck = false;
-  const add = make('button', 'ck-docsel-btn', `New ${title}`);
+  const add = make('button', 'ck-docsel-btn');
   add.type = 'button';
   add.textContent = '+';
-  const del = make('button', 'ck-docsel-btn end', `Delete this ${title} (Undo brings it back)`);
+  const del = make('button', 'ck-docsel-btn end');
   del.type = 'button';
-  del.textContent = '×';
-  const newBtn = make('button', 'ck-docsel-new', `New ${title}`);
+  // A bin: a cross would say it only closes.
+  del.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg>';
+  const newBtn = make('button', 'ck-docsel-new', `New ${d.title(kinds[0]!)}`);
   newBtn.type = 'button';
-  newBtn.textContent = `+ New ${title}`;
+  newBtn.textContent = `+ New ${d.title(kinds[0]!)}`;
   root.append(browse, name, add, del, newBtn);
   el.append(root);
 
-  const ofKind = () => d.store.documents().filter(x => x.kind === o.kind);
+  const of = (k: string) => d.store.documents().filter(x => x.kind === k);
+  const ofKind = () => kinds.flatMap(of);
   // `data.new` answers later when the kind's code has to load first.
   const picked = (id: unknown) => void Promise.resolve(id).then(x => typeof x === 'string' && o.pick(x));
-  const create = () => picked(d.run('data.new', { kind: o.kind }));
+  const create = (k = kind()) => picked(d.run('data.new', { kind: k }));
   const duplicate = (from: string) => picked(d.run('data.duplicate', { doc: from }));
-  const canImport = () => d.formats(o.kind).some(f => f.import);
+  const canImport = () => kinds.some(k => d.formats(k).some(f => f.import));
   const importFile = () => picked(d.run('data.import', { kind: o.kind }));
+  const templatesOf = () => kinds.flatMap(d.templates);
   const fromTemplate = (id: string) => picked(d.run('data.new', { template: id }));
   // While the editor shows none: say so where its content goes, and offer a new one, empty or from a template.
   // Drawn each time, since the templates come and go with their Plugins.
@@ -72,27 +78,34 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
     return b;
   };
   function fillBlank() {
-    const templates = d.templates(o.kind);
-    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${title} Document is open.` }), button(`New ${title}`, `A new, empty ${title}`, create));
-    if (canImport()) blank.append(button('Import…', `A ${title} from a file of another app`, importFile));
+    const templates = templatesOf();
+    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${all} Document is open.` }), ...kinds.map(k => button(`New ${d.title(k)}`, `A new, empty ${d.title(k)}`, () => create(k))));
+    if (canImport()) blank.append(button('Import…', `A ${all} from a file of another app`, importFile));
     if (!templates.length) return;
     const row = make('div', 'ck-docempty-templates');
-    row.append(Object.assign(doc.createElement('span'), { textContent: 'Or start from' }), ...templates.map(t => button(t.title, `A new ${title} from the template “${t.title}”`, () => fromTemplate(t.id))));
+    row.append(Object.assign(doc.createElement('span'), { textContent: 'Or start from' }), ...templates.map(t => button(t.title, `A new Document from the template “${t.title}”`, () => fromTemplate(t.id))));
     blank.append(row);
   }
 
   let shown: string | undefined;
+  /** The kind of the Document shown last: when it is deleted, another of its kind comes before the others. */
+  let last = kinds[0]!;
   function draw() {
     const cur = d.current();
     const info = cur ? d.store.info(cur) : undefined;
     // The Document it showed is gone (deleted here or elsewhere): show the next one of its kind.
     if (shown && cur === shown && !info) {
       shown = undefined;
-      return o.pick(ofKind()[0]?.id);
+      return o.pick((of(last)[0] ?? ofKind()[0])?.id);
     }
     // It shows none, and one of its kind is there now (made elsewhere, or brought back by Undo): show that.
     if (!cur && ofKind()[0]) return o.pick(ofKind()[0]!.id);
     shown = cur;
+    if (info) {
+      last = info.kind;
+      add.title = `New ${d.title(last)}`;
+      del.title = `Delete this ${d.title(last)} (Undo brings it back)`;
+    }
     if (o.empty && !info) {
       fillBlank();
       o.empty.append(blank);
@@ -105,22 +118,21 @@ export function mountSelector(el: HTMLElement, o: { kind: string; pick(doc: stri
 
   browse.addEventListener('click', () => {
     const cur = d.current();
-    const templates = d.templates(o.kind);
+    const templates = templatesOf();
     d.popup(browse, [
-      { header: `${title} Documents` },
-      ...ofKind().map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) })),
+      ...kinds.flatMap((k): MenuItem[] => (of(k).length ? [{ header: `${d.title(k)} Documents` }, ...of(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
       'sep',
-      { label: `New ${title}`, run: create },
+      ...kinds.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },
       { label: 'Delete', disabled: !cur, run: () => cur && d.run('data.delete', { doc: cur }) },
-      ...(d.formats(o.kind).length ? ['sep' as const] : []),
+      ...(d.formats(kind()).length || canImport() ? ['sep' as const] : []),
       ...(canImport() ? [{ label: 'Import…', run: importFile }] : []),
-      ...d.formats(o.kind).filter(f => f.export).map((f): MenuItem => ({ label: `Export as ${f.title}…`, disabled: !cur, run: () => cur && d.run('data.export', { doc: cur, format: f.id }) })),
+      ...d.formats(kind()).filter(f => f.export).map((f): MenuItem => ({ label: `Export as ${f.title}…`, disabled: !cur, run: () => cur && d.run('data.export', { doc: cur, format: f.id }) })),
       ...(templates.length ? ['sep' as const, { header: 'New from template' }, ...templates.map((t): MenuItem => ({ label: t.title, run: () => fromTemplate(t.id) }))] : []),
     ]);
   });
-  add.addEventListener('click', create);
-  newBtn.addEventListener('click', create);
+  add.addEventListener('click', () => create());
+  newBtn.addEventListener('click', () => create());
   del.addEventListener('click', () => {
     const cur = d.current();
     if (cur) d.run('data.delete', { doc: cur });

@@ -136,6 +136,7 @@ import { track } from './drag.js';
     select: svg('<path d="M4 2.5l8 5.5-3.5.8 2 3.7-1.6.9-2-3.7L4 12z"/>', 16),
     insert: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5v6M5 8h6"/>', 16),
     trash: svg('<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/>', 16),
+    bin: svg('<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/>', 13),
     newcol: svg('<path d="M8 2l6 3-6 3-6-3zM2 8l6 3 3-1.5"/><path d="M12.5 9.5v4M10.5 11.5h4"/>', 16),
     undo: svg('<path d="M5.5 4L2.5 7l3 3"/><path d="M2.5 7h7a3.5 3.5 0 010 7H7"/>', 13),
     redo: svg('<path d="M10.5 4l3 3-3 3"/><path d="M13.5 7h-7a3.5 3.5 0 000 7H9"/>', 13),
@@ -351,7 +352,7 @@ import { track } from './drag.js';
       const title = pinned
         ? `<button class="dv-x" data-act="unpin" title="Back into its parent">${ICON.up}</button><span class="dv-name dv-crumb">${esc(pathOf(v))}</span>`
         : `<span class="dv-name">${esc(v.name)}</span>`;
-      const acts = o.compact ? '' : `${pinned ? '' : `<button class="dv-x" data-act="quick" title="Quick add">${ICON.plus}</button>`}<button class="dv-x" data-act="${pinned ? 'unpin' : 'drop'}" title="${pinned ? 'Close this card' : 'Delete this binding'}">${ICON.close}</button>`;
+      const acts = o.compact ? '' : `${pinned ? '' : `<button class="dv-x" data-act="quick" title="Add a value">${ICON.plus}</button>`}<button class="dv-x" data-act="${pinned ? 'unpin' : 'drop'}" title="${pinned ? 'Close this card' : 'Delete this collection'}">${pinned ? ICON.close : ICON.bin}</button>`;
       return `<div class="dv-card k-${v.kind}${pinned ? ' pinned' : ''}${sel && sel.varId === v.id && !sel.itemId ? ' sel' : ''}" data-key="card-${v.id}" data-var="${v.id}"${!o.compact && v.area && !pinned ? ` style="grid-area:${v.area}"` : ''}>
         <div class="dv-card-h">${title}<span class="dv-type">${esc(typeName(v, o.lang))}</span>${v.kind === 'tuple' ? `<span class="dv-lock" title="Immutable">${ICON.lock}</span>` : ''}<span class="dv-len">${len}</span><span class="dv-sp"></span>${acts}</div>
         <div class="dv-body">${body(v, pinned ? depthOf(v) : 0)}</div><div class="dv-note">${esc(KIND[v.kind].caption)}</div></div>`;
@@ -975,11 +976,37 @@ import { track } from './drag.js';
       if (busy || tool !== 'select') return;
       const el = e.target.closest('.dv-cell, .dv-chip, .dv-v, .dv-nv');
       if (!el || el.querySelector('.dv-nest, .dv-sum') || e.target.closest('.dv-nest-h')) return;
-      const itemEl = el.closest('[data-item]');
+      editItem(el.closest('[data-item]'), el);
+    });
+    function editItem(itemEl, el = [itemEl, ...itemEl.querySelectorAll('.dv-cell, .dv-chip, .dv-v, .dv-nv')].filter(x => x.matches('.dv-cell, .dv-chip, .dv-v, .dv-nv')).pop()) {
       const v = getVar(itemEl.parentElement.closest('[data-var]').dataset.var), it = v.items.find(x => x.id === itemEl.dataset.item);
-      if (!it || isColl(it.v)) return;
+      if (!el || !it || isColl(it.v)) return;
       if (v.kind === 'tuple') return doOp(v, 'tupleSet', { index: v.items.indexOf(it), value: it.v });
       startEdit(el, v, it);
+    }
+    // A right-click selects what is under it, and offers what the tools and the card's buttons do.
+    if (host) canvas.addEventListener('contextmenu', e => {
+      if (busy || o.compact || GRAPHISH.has(o.rep) || e.target.isContentEditable) return;
+      const cardEl = e.target.closest('[data-var]');
+      let itemEl = e.target.closest('[data-item]');
+      if (itemEl && cardEl && itemEl.contains(cardEl)) itemEl = null;
+      const v = cardEl && getVar(itemEl ? itemEl.parentElement.closest('[data-var]').dataset.var : cardEl.dataset.var);
+      if (!v) return;
+      e.preventDefault();
+      const it = itemEl && v.items.find(x => x.id === itemEl.dataset.item);
+      select(it ? { varId: v.id, itemId: it.id } : { varId: v.id });
+      host.menu({ x: e.clientX, y: e.clientY }, [
+        ...(it ? [
+          { header: 'Value' },
+          ...(isColl(it.v) ? [] : [{ label: 'Edit', detail: 'Enter', run: () => { const el = elOf(it.id); if (el) editItem(el); } }]),
+          { label: 'Insert Another Here', run: () => toolAct(v, it, 'insert') },
+          { label: 'Delete', detail: 'Delete', run: () => toolAct(v, it, 'delete') },
+          'separator',
+        ] : []),
+        { header: pathOf(v) },
+        { label: 'Add a Value', run: () => quick(v) },
+        ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Delete Collection', run: () => doOp(v, 'drop') }] : []),
+      ]);
     });
     canvas.addEventListener('pointerdown', e => {
       if (busy || e.button !== 0 || tool !== 'select') return;
@@ -1033,6 +1060,15 @@ import { track } from './drag.js';
       else if (!host && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); jumpTo(cur + 1); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.itemId && !GRAPHISH.has(o.rep)) {
         const v = getVar(sel.varId); toolAct(v, v.items.find(x => x.id === sel.itemId), 'delete');
+      }
+      // The arrows go to the next value, and Enter edits it, as in a list or a spreadsheet.
+      else if (!busy && !e.ctrlKey && !e.metaKey && !e.altKey && sel && sel.itemId && !GRAPHISH.has(o.rep) && t.tagName !== 'BUTTON' && /^(Enter|F2|Arrow(Left|Right|Up|Down))$/.test(e.key)) {
+        const v = getVar(sel.varId), el = elOf(sel.itemId);
+        if (!v || !el) return;
+        e.preventDefault();
+        if (!e.key.startsWith('Arrow')) return editItem(el);
+        const next = v.items[v.items.findIndex(x => x.id === sel.itemId) + (/Right|Down/.test(e.key) ? 1 : -1)];
+        if (next) { select({ varId: v.id, itemId: next.id }); elOf(next.id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -1345,6 +1381,8 @@ import { track } from './drag.js';
         dataset: graphData(s), rep: o.rep, notation: graphNotation, notify: (h, k) => toast(h, k), stepper,
         motion: { reduced, speed: () => o.speed },   // the host's motion setting and speed, read live
         tool,
+        // In the app, keys pressed in another Area are not for this one.
+        focused: () => !host || host.focused(), menu: host && host.menu,
         onEdit: graphEdit,
         onSelect: g => { sel = selFromGraph(g); if (host) syncSel(); },
         onInfo: code => { lastCode = code; },

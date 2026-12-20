@@ -201,6 +201,32 @@ export function uniqueName(base: string, taken: string[]): string {
   }
 }
 
+/** The same Layouts, wherever they are in `v`, with Editor types under their new ids. */
+export function renameEditors<T>(v: T, to: ReadonlyMap<string, string>): T {
+  const layout = (l: Layout): Layout => ({
+    ...l,
+    areas: Object.fromEntries(Object.entries(l.areas).map(([id, a]) => {
+      const editorHistory: Record<string, unknown> = {};
+      for (const [t, s] of Object.entries(a.editorHistory ?? {})) {
+        const now = to.get(t) ?? t;
+        // Where the Area had both, the state of the one that is still there counts.
+        if (now !== a.editor.type && (now === t || !(now in a.editorHistory))) editorHistory[now] = s;
+      }
+      return [id, { ...a, editor: { ...a.editor, type: to.get(a.editor.type) ?? a.editor.type }, editorHistory }];
+    })),
+    ...(l.maximized ? { maximized: { ...l.maximized, saved: layout(l.maximized.saved) } } : {}),
+  });
+  const walk = (x: any): any => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (!isObj(x)) return x;
+    if (isObj(x.areas)) return layout(x as Layout);
+    const o: Record<string, any> = { ...x };
+    for (const k of ['workspaces', 'windows', 'layout']) if (k in o) o[k] = walk(o[k]);
+    return o;
+  };
+  return walk(v);
+}
+
 /** Every Editor type a Layout uses, including maximized and remembered ones. */
 export function editorTypes(l: Layout): string[] {
   const out = new Set<string>();

@@ -7,17 +7,19 @@ A **Document** is one thing you work on. There are four kinds:
 | **Flow** | Flow: text with headings, lists and pictures | `.flow.json` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.data.json` |
 | **Scene** | Shapes: simple drawings | `.scene.json` |
-| **Text** | Text Editor: plain text | `.text.json` |
+| **Text** | Flow, too: plain text | `.text.json` |
 
 ## Make, switch and delete Documents
 
 Editors that show a Document have a **Document selector** in the header, after the editor's name:
 
-- the **document button** lists the open Documents of that kind, so you can switch between them or duplicate one. For Flows and Texts it also imports and
+- the **document button** lists the open Documents that editor can show, so you can switch between them or duplicate one. For Flows and Texts it also imports and
   exports.
 - the **name** can be changed: click it and type
 - **+** makes a new Document
-- **×** deletes it. Ctrl+Z brings it back.
+- the **bin** deletes it. Ctrl+Z brings it back.
+
+**New** in the File menu makes a Document of any kind.
 
 The [Outliner](editors.md#the-outliner) lists every open Document of every kind. Clicking one there selects it, so that
 Properties and the File menu use it. To see it in an editor, press **Enter**, or right-click it and choose **Show in Editor**.

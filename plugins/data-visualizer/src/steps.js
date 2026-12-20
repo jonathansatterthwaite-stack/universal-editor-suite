@@ -299,7 +299,7 @@ import { Motion } from './motion.js';
     let unplace = () => {};
     function unmount() { unplace(); if (el) { el.parentElement && el.parentElement.classList.remove('ui-stepping'); el.remove(); el = null; } }
     function onKey(e) {
-      if (!running || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      if (!running || e.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;   // text being written keeps its keys
       const k = { ' ': () => paused ? p.resume() : p.pause(), ArrowRight: p.next, Escape: p.stop }[e.key];
       if (k) { e.preventDefault(); e.stopImmediatePropagation(); k(); }
     }

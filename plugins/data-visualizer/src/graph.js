@@ -779,6 +779,17 @@ import { track as trackDrag } from './drag.js';
       else select(null);
     });
     canvas.addEventListener('dblclick', e => { const n = e.target.closest('.eg-node'); if (n && (o.tool || 'select') === 'select') toggleProgress(n.dataset.id); });
+    // A right-click selects what is under it, and offers what the tools do.
+    if (o.menu) canvas.addEventListener('contextmenu', e => {
+      if (busy) return;
+      const n = e.target.closest('.eg-node'), edge = e.target.closest('.eg-lbl, .eg-edge')?.dataset.id;
+      e.preventDefault();
+      if (n) select({ type: 'node', id: n.dataset.id }); else if (edge) select({ type: 'edge', id: edge });
+      o.menu({ x: e.clientX, y: e.clientY }, n ? [
+        { label: 'Add a Connected Node', run: () => addAfter(n.dataset.id) },
+        { label: 'Delete Node', detail: 'Delete', run: () => removeNode(n.dataset.id) },
+      ] : edge ? [{ label: 'Delete Connection', detail: 'Delete', run: () => removeEdge(edge) }] : [{ label: 'Add a Node', run: () => addNodeAt(e) }]);
+    });
     // In the Matrix a cell is a possible connection: Insert connects its row to its column, Delete removes it.
     alt.addEventListener('click', e => {
       if (busy) return;
@@ -795,7 +806,8 @@ import { track as trackDrag } from './drag.js';
     });
     document.addEventListener('keydown', e => {
       // Only while this Representation is the one on screen.
-      if (!R.main.isConnected || !R.main.offsetParent || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+      if (!R.main.isConnected || !R.main.offsetParent || e.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+      if (o.focused && !o.focused()) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { sel.type === 'edge' ? removeEdge(sel.id) : removeNode(sel.id); }
       if (e.key === 'Escape') select(null);
     });

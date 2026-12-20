@@ -50,10 +50,27 @@ In a list, **Tab** moves an item in and **Shift+Tab** moves it out. Press Enter 
 
 Tables. Links are kept in the text, but clicking one does not open it.
 
-## The Text Editor
+## Rich Text or Markdown
 
-The Text Editor holds plain text with no formatting. **Wrap** in the header folds long lines to fit the Area, or lets
-them run on.
+![The same text as Markdown on the left and as rich text on the right](images/markdown.png)
+
+**Rich Text** and **Markdown** in the header, or **Ctrl+/**, switch between two ways to see the same text. Markdown shows how
+it is written: `#` for a heading, `**` around bold text, `-` for a list item. The formatting buttons and keys work in both.
+
+To see both at once, [split the Area](window.md) and choose another one in each. Each follows the other shortly after you
+stop typing.
+
+- What you do not touch stays as it is. What you do edit may be tidied when you come back to it: a list started with `*`
+  shows `-`, for example.
+- Pictures show as `<img …>` or `![…](…)`. Add them with the **Image** button. One from a web address comes in as a link.
+- Tables come in as plain text.
+
+## Plain text
+
+For text with no formatting, such as notes or code, choose **New Text** from the document button. It opens in the same
+editor and keeps every character as you type it. The header counts lines and characters.
+
+**Wrap**, there and in Markdown, folds long lines to fit the Area, or lets them run on.
 
 ## Find and Replace
 
@@ -65,4 +82,4 @@ them run on.
 - **Replace All** is one step, so one Ctrl+Z undoes all of it.
 - **Esc** closes the bar.
 
-Find works in the Flow editor and the Text Editor, one Document at a time.
+Find works on one Document at a time, in Rich Text, Markdown and plain text.

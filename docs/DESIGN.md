@@ -34,6 +34,8 @@ The **Built** column says how much of each mockup the app has today. Where a moc
 
 ---
 
+> The mockups show a Text Editor of its own. Since 2026-12-20 the Flow editor shows plain Texts too.
+
 ## 01 · Window anatomy
 ![Window anatomy: top bar with the project name, workspace tabs, a Canvas with its Document selector and toolbar, the Outliner in Documents mode, Properties, a Text Editor and the Undo History, each numbered](images/01-window-anatomy.png)
 

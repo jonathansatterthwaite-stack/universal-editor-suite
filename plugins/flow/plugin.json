@@ -2,23 +2,28 @@
   "id": "core.flow",
   "name": "Flow",
   "version": "0.1.0",
-  "apiVersion": "^0.10.11",
-  "description": "The word processor: flowing text with headings, lists, quotes, code, links and images.",
+  "apiVersion": "^0.10.13",
+  "description": "The word processor: flowing text with headings, lists, quotes, code, links and images, as rich text or Markdown. Plain text too.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
-      { "id": "flow", "title": "Flow", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 } }
+      { "id": "flow", "title": "Flow", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["text"] }
     ],
-    "documentKinds": [{ "id": "flow", "title": "Flow", "extension": ".flow.json" }],
+    "documentKinds": [
+      { "id": "flow", "title": "Flow", "extension": ".flow.json" },
+      { "id": "text", "title": "Text", "extension": ".text.json" }
+    ],
     "formats": [
       { "id": "flow.markdown", "kind": "flow", "title": "Markdown", "extensions": [".md", ".markdown"], "import": true, "export": true },
       { "id": "flow.html", "kind": "flow", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true, "print": true },
-      { "id": "flow.text", "kind": "flow", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true }
+      { "id": "flow.text", "kind": "flow", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true },
+      { "id": "text.plain", "kind": "text", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true, "print": true }
     ],
     "commands": [
       { "id": "flow.mark", "title": "Flow: Format Text" },
       { "id": "flow.style", "title": "Flow: Set Style" },
       { "id": "flow.wrap", "title": "Flow: List or Quote" },
+      { "id": "flow.view", "title": "Flow: Rich Text or Markdown", "when": "open.flow" },
       { "id": "flow.link", "title": "Flow: Link…", "when": "open.flow" },
       { "id": "flow.image", "title": "Flow: Image…", "when": "open.flow" },
       { "id": "flow.replace", "title": "Flow: Replace Text" },
@@ -29,7 +34,8 @@
       { "key": "Mod+I", "command": "flow.mark", "args": { "mark": "italic" }, "when": "editor == flow" },
       { "key": "Mod+U", "command": "flow.mark", "args": { "mark": "underline" }, "when": "editor == flow" },
       { "key": "Mod+Shift+X", "command": "flow.mark", "args": { "mark": "strike" }, "when": "editor == flow" },
-      { "key": "Mod+K", "command": "flow.link", "when": "editor == flow" }
+      { "key": "Mod+K", "command": "flow.link", "when": "editor == flow" },
+      { "key": "Mod+/", "command": "flow.view", "when": "editor == flow" }
     ],
     "menus": [
       { "menu": "search", "command": "flow.mark", "args": { "mark": "bold" }, "label": "Flow: Bold" },
@@ -37,6 +43,7 @@
       { "menu": "search", "command": "flow.mark", "args": { "mark": "underline" }, "label": "Flow: Underline" },
       { "menu": "search", "command": "flow.mark", "args": { "mark": "strike" }, "label": "Flow: Strikethrough" },
       { "menu": "search", "command": "flow.mark", "args": { "mark": "code" }, "label": "Flow: Code" },
+      { "menu": "search", "command": "flow.view" },
       { "menu": "search", "command": "flow.link" },
       { "menu": "search", "command": "flow.image" },
       { "menu": "search", "command": "flow.style", "args": { "style": "paragraph" }, "label": "Flow: Paragraph" },

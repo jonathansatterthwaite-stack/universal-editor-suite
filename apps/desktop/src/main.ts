@@ -68,7 +68,7 @@ const LAYOUTS: Record<string, () => Layout> = {
       l => switchEditor(l, 'a3', 'properties'),
     ]),
   shapes: () =>
-    build('text', [
+    build('flow', [
       l => splitArea(l, 'a1', 'vertical', 0.7),
       l => splitArea(l, 'a1', 'horizontal', 0.72),
       l => splitArea(l, 'a2', 'horizontal', 0.6),

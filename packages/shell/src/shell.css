@@ -258,6 +258,7 @@
 .ck-docsel-btn { width: 22px; height: 22px; display: grid; place-items: center; color: var(--text-dim) !important; font-size: 14px; line-height: 1; }
 .ck-docsel-btn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .ck-docsel-btn.end { border-radius: 0 4px 4px 0; }
+.ck-docsel-btn.end svg { display: block; }
 .ck-docsel-new { height: 22px; padding: 0 8px; border-radius: 0 4px 4px 0; color: var(--text) !important; background: var(--button-bg) !important; white-space: nowrap; }
 .ck-docsel-new:hover { background: var(--button-hover) !important; }
 .ck-docsel [hidden] { display: none !important; }

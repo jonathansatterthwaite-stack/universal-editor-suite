@@ -1224,3 +1224,31 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 | `data.show` vs `ctx.data.show` | The Command asks the app to show a Document somewhere. The call is an editor saying what it shows. |
 | `data.show` vs `ctx.data.setActive` | A click in a list makes a Document active for Properties, without changing what is on screen. Browsing a list would otherwise replace the user's work with every key press. |
 | `show: true` vs always showing | A Plugin or a replayed call may make Documents in the background. The caller says which it is. |
+
+
+# Thirty-eighth review: one editor for writing, and a second review (2026-12-20)
+
+## 134. The Flow and Text editors (applied)
+**Found:** the twenty-fifth and twenty-seventh reviews kept them apart: "one edits plain text as it is, the other a structured Document". That is true of the Documents, but not of the editors. Seeing a Flow as Markdown needs the same field, Find, wrapping and Undo that the Text Editor had, so there would have been three.
+
+**Applied:** one editor with one text field (`source.ts`), used for a Flow's Markdown and for a Text. The kinds **Flow** and **Text** stay: a Text must keep every character, and reading a log file or code as Markdown would change it. The Text kind moved to the Flow Plugin, so it no longer goes with the Demo Editors.
+
+## 135. An editor for several kinds, and an editor that took another's place (applied)
+**Found:** the Document selector, `data.show`, Import and a dropped file all took an editor to have one kind.
+
+**Applied:** `kind` may be a list, and they ask the editor which kinds it shows. Nothing in it is about text: a Page editor could show Pages and Scenes. A manifest's `was` says which Editor types one replaced, so saved Workspaces open in it. It is general because the suite will merge editors again.
+
+## 136. The interaction review (applied)
+**Found:** asked for as part of this review, or as one of its own.
+
+**Applied:** its own, [INTERACTION-REVIEW.md](INTERACTION-REVIEW.md), because it is done differently: in the running app, not by reading. Its "one way in" is this review's rule 2 seen from the outside, and findings go to the one that can judge them.
+
+**Also fixed:** two lists with only an empty line between them became one when written as Markdown. A test with random Documents found it.
+
+## Checked and kept (thirty-eighth review)
+
+| Pair | Why they stay |
+|---|---|
+| Rich Text and Markdown vs the Data Visualizer's views | Both switch how one Document is drawn. The Data Visualizer's depend on the data and come from a list; a switch for every editor can come with the third one that needs it. |
+| A right-click menu in each editor vs one from the host | The host opens it (`ctx.menu`) and handles what nobody answers. What can be done to an Item, only its editor knows. Finding I9 (one clipboard) may move Copy, Paste and Delete into the host. |
+| Flow vs Text | See 134. |

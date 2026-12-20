@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLayout, splitArea, type Layout } from '@chimerikal/layout-core';
-import { editorTypes, readDefaults, readSession, readWorkspaceFile, uniqueName, workspaceFile } from '../src/session';
+import { createLayout, splitArea, switchEditor, type Layout } from '@chimerikal/layout-core';
+import { editorTypes, readDefaults, readSession, readWorkspaceFile, renameEditors, uniqueName, workspaceFile } from '../src/session';
 
 const two = (): Layout => {
   const l = splitArea(createLayout({ type: 'outliner', state: { folder: 'f1' } }), 'a1', 'vertical', 0.5);
@@ -89,6 +89,18 @@ describe('names and types', () => {
     expect(uniqueName('Data', ['Shapes'])).toBe('Data');
     expect(uniqueName('Data', ['Data'])).toBe('Data.001');
     expect(uniqueName('Data.001', ['Data', 'Data.001'])).toBe('Data.002');
+  });
+  it('opens what was saved with an old Editor type in the one that took its place', () => {
+    const old = switchEditor(createLayout({ type: 'text', state: { doc: 'd1' } }), 'a1', 'shapes') as Layout;
+    const was = new Map([['text', 'flow']]);
+    const s = renameEditors({ version: 1, workspaces: [{ id: 'w', name: 'W', layout: old }], windows: [{ main: false, layout: createLayout({ type: 'text', state: { doc: 'd2' } }) }], documents: [{ kind: 'text' }] }, was);
+    expect(s.workspaces[0]!.layout.areas.a1!.editorHistory).toEqual({ flow: { doc: 'd1' } });
+    expect(s.windows[0]!.layout.areas.a1!.editor).toMatchObject({ type: 'flow', state: { doc: 'd2' } });
+    expect(s.documents).toEqual([{ kind: 'text' }]);
+    // Where both were used in an Area, the one that is still there keeps its state.
+    const both = switchEditor(old, 'a1', 'flow') as Layout;
+    expect(renameEditors(both, was).areas.a1!.editorHistory).not.toHaveProperty('flow');
+    expect(renameEditors(undefined, was)).toBeUndefined();
   });
   it('lists every Editor type a Layout uses', () => {
     expect(editorTypes(two()).sort()).toEqual(['outliner']);

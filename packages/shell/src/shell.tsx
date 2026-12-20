@@ -29,7 +29,7 @@ import { createFindBar, type FindBar, type FindMemory } from './findbar';
 import { installTooltips, setTooltip, type TipOptions } from './tooltip';
 import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
-import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
+import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, renameEditors, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs';
 import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
@@ -325,8 +325,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   };
   const [prefsSaved, sessionSaved, startupSaved, themeSaved, keysSaved] = await Promise.all(['userprefs.json', 'session.json', 'startup.json', 'theme.json', 'keymap.json'].map(readFile));
   const pluginState = readFile('plugins.json');
-  const session = opts.restore === false ? undefined : readSession(sessionSaved, problems);
-  let userDefaults = readDefaults(startupSaved, problems);
+  /** Editor types that took the place of others (a manifest's `was`): what was saved with an old one opens the new. */
+  const was = new Map((opts.plugins ?? []).flatMap(p => (p.manifest.contributes?.editors ?? []).flatMap(e => (e.was ?? []).map(id => [id, e.id] as const))));
+  const renamed = <T,>(v: T): T => (was.size ? renameEditors(v, was) : v);
+  const session = opts.restore === false ? undefined : renamed(readSession(sessionSaved, problems));
+  let userDefaults = renamed(readDefaults(startupSaved, problems));
   const writeFile = (name: string, text: string) =>
     storage.write(name, text).catch(e => {
       const m = `${name} could not be saved: ${e instanceof Error ? e.message : String(e)}`;
@@ -499,12 +502,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   };
   const formatsOf = (kind: string) =>
     allFormats(kind).map(f => ({ id: f.id, title: f.title, ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}) }));
-  /** The File menu's Import, and an Export for each format the active Document can be written in. */
+  /** The File menu's New, one for each kind of Document, then Import, and an Export for each format the active Document can be written in. */
   function formatEntries(): MenuEntry[] {
     const doc = store.active();
     const kind = doc && store.info(doc)?.kind;
     const at = { menu: 'file', group: 'format' } as const;
     return [
+      ...[...registry.kinds().values()].map((k, i): MenuEntry => ({ menu: 'file', group: 'new', command: 'data.new', args: { kind: k.id, show: true }, label: `New ${k.title}`, order: 1 + i / 100 })),
       { ...at, command: 'data.import', order: 17 },
       ...allFormats(kind).filter(f => f.export).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
       { ...at, command: 'data.print', order: 19 },
@@ -665,11 +669,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     await registry.activate(f.plugin);
     return registry.format(f.id);
   };
-  command<W & { kind?: string; format?: string }>({
+  command<W & { kind?: string | string[]; format?: string }>({
     id: 'data.import', title: 'Import Document…', when: 'data.canImport',
     run: async a => {
       const w = winOf(a);
-      const offered = registry.formats().filter(f => f.import && (a?.kind === undefined || f.kind === a.kind) && (a?.format === undefined || f.id === a.format));
+      const offered = registry.formats().filter(f => f.import && (a?.kind === undefined || [a.kind].flat().includes(f.kind)) && (a?.format === undefined || f.id === a.format));
       if (!w) return false;
       if (!offered.length) return w.notify('No plugin here can import that.', { kind: 'error' }), false;
       // One that takes them all first: two kinds of Document can read the same files.
@@ -1442,7 +1446,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (!a?.from && !a?.template && !a?.layout) return run('workspace.add', { from: w?.workspaceId() ?? workspaces[0]!.id, ...(a?.window ? { window: a.window } : {}) });
       let src: { name: string; layout: Layout } | undefined;
       if (a.layout) {
-        const l = readLayout(a.layout);
+        const l = renamed(readLayout(a.layout));
         if (typeof l === 'string') throw new Error(`The Workspace cannot be added: ${l}`);
         src = { name: a.name ?? 'Imported', layout: l };
       } else if (a.template) src = factory().find(t => t.name === a.template);
@@ -1506,7 +1510,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     },
   });
   async function importWorkspace(w: Win, f: File) {
-    const r = readWorkspaceFile(await f.text());
+    const r = renamed(readWorkspaceFile(await f.text()));
     if (typeof r === 'string') return w.notify(`${f.name} cannot be imported: ${r}`, { kind: 'error' });
     run('workspace.add', withWin(w, { layout: r.layout, name: r.name }));
   }
@@ -1787,7 +1791,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })));
       /** The editors with a Document selector, by key: how the host shows one of them a Document. */
-      const pickers = new Map<string, { kind: string; pick(doc: string | undefined): void }>();
+      const pickers = new Map<string, { kind: string | readonly string[]; pick(doc: string | undefined): void }>();
+      const picks = (key: string, kind: string | undefined) => kind !== undefined && [pickers.get(key)?.kind ?? []].flat().includes(kind);
       const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
@@ -1806,7 +1811,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
             pickers.set(key, o);
             // One asked for before there was an editor for it. Not at once: this editor is still being set up.
-            if (awaited && store.info(awaited)?.kind === o.kind) {
+            if (awaited && picks(key, store.info(awaited)?.kind)) {
               const doc = awaited;
               awaited = undefined;
               queueMicrotask(() => store.info(doc) && pickers.get(key) === o && o.pick(doc));
@@ -2150,6 +2155,23 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ];
         setMenu({ x: e.clientX, y: e.clientY, items });
       }
+      /** A right-click nothing else answered. The browser's own menu (Back, Reload…) is only for text: copying, spelling. */
+      function anyMenu(e: MouseEvent) {
+        const el = e.target as Element, sel = view.getSelection();
+        if (e.defaultPrevented || e.shiftKey || isTextInput(el) || el.closest('[contenteditable="true"], a[href]') || (sel && !sel.isCollapsed && sel.containsNode(el, true))) return;
+        e.preventDefault();
+        const id = el.closest('.ck-area-header') && el.closest<HTMLElement>('[data-area]')?.dataset.area;
+        if (!id || !current.areas[id]) return;
+        // An Area's header: what can be done to the Area, as in the View menu.
+        const to = (command: string, label: string, sub?: string): MenuItem => ({ label, sub, run: () => wrun(command, { area: id }) });
+        setMenu({ x: e.clientX, y: e.clientY, items: [
+          { header: typeTitle(current.areas[id]!.editor.type) },
+          to('screen.area.maximize', current.maximized ? 'Restore Area' : 'Maximize Area', keyLabel(keymap.chordsFor('screen.area.maximize')[0])),
+          { label: 'Vertical Split', run: () => wrun('screen.area.split.interactive', { dir: 'vertical' }) },
+          { label: 'Horizontal Split', run: () => wrun('screen.area.split.interactive', { dir: 'horizontal' }) },
+          to('screen.area.window', 'Duplicate Area into New Window'),
+        ] });
+      }
       function editorMenu(id: string, el: HTMLElement) {
         if (menu()?.owner === id) return setMenu(null);
         const b = el.getBoundingClientRect();
@@ -2185,10 +2207,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           run(b.command, b.args);
         };
         view.addEventListener('keydown', onKey);
+        view.addEventListener('contextmenu', anyMenu);
         return () => {
           ro.disconnect();
           offUndo();
           view.removeEventListener('keydown', onKey);
+          view.removeEventListener('contextmenu', anyMenu);
           endGesture?.();
           wsSubs.delete(onWs);
           offProj();
@@ -2253,8 +2277,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           e.preventDefault();
           const p = norm(e);
           const at = p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 ? areaAt(current, p.x, p.y) : undefined;
-          const kind = win.shows(at ?? undefined);
-          const area = registry.formats().some(f => f.import && f.kind === kind) ? (at ?? undefined) : undefined;
+          const area = at && registry.formats().some(f => f.import && picks(current.areas[at]!.editor.key, f.kind)) ? at : undefined;
           const take = maybeDocuments(e.dataTransfer);
           if (e.type === 'drop') {
             clear();
@@ -2267,10 +2290,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           // Some browsers do not say when the drag is given up (Escape). While it goes on, this comes all the time.
           dragEnd = view.setTimeout(clear, 800);
         },
-        shows: area => pickers.get(current.areas[area ?? '']?.editor.key ?? '')?.kind,
+        shows: area => {
+          const key = current.areas[area ?? '']?.editor.key ?? '';
+          return store.info(shownDoc.get(key) ?? '')?.kind ?? [pickers.get(key)?.kind ?? []].flat()[0];
+        },
         show(doc, area) {
           const kind = store.info(doc)?.kind;
-          const at = Object.values(current.areas).filter(a => pickers.get(a.editor.key)?.kind === kind);
+          const at = Object.values(current.areas).filter(a => picks(a.editor.key, kind));
           const a = [area, ...lastUsed].map(id => at.find(x => x.id === id)).find(x => x) ?? at[0];
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
@@ -2442,6 +2468,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           el.addEventListener('pointerdown', () => {
             if (activeId === p.id) return;
             const old = activeId && current.areas[activeId]?.editor.key;
+            // An editor that drags stops the press from moving the keyboard here: keys would still go to the text left behind.
+            const held = view.document.activeElement as HTMLElement | null;
+            if (held?.closest('[data-area]') && !el.contains(held)) held.blur();
             activeId = p.id;
             lastUsed = [p.id, ...lastUsed.filter(x => x !== p.id && current.areas[x])];
             setActive(p.id);

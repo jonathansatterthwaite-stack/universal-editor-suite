@@ -3,7 +3,7 @@
   "name": "Demo Editors",
   "version": "0.1.0",
   "apiVersion": "^0.10.10",
-  "description": "Small editors that show what the framework does: Shapes, a text editor, a canvas, Info and a crash test.",
+  "description": "Small editors that show what the framework does: Shapes, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
@@ -18,19 +18,6 @@
         "minSize": {
           "w": 160,
           "h": 90
-        }
-      },
-      {
-        "id": "text",
-        "title": "Text Editor",
-        "regions": [
-          {
-            "id": "header"
-          }
-        ],
-        "minSize": {
-          "w": 120,
-          "h": 60
         }
       },
       {
@@ -67,22 +54,6 @@
         "id": "scene",
         "title": "Scene",
         "extension": ".scene.json"
-      },
-      {
-        "id": "text",
-        "title": "Text",
-        "extension": ".text.json"
-      }
-    ],
-    "formats": [
-      {
-        "id": "text.plain",
-        "kind": "text",
-        "title": "Plain Text",
-        "extensions": [".txt"],
-        "import": true,
-        "export": true,
-        "print": true
       }
     ],
     "commands": [

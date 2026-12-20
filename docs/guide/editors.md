@@ -42,7 +42,7 @@ Under each step is the Command behind it, which is mainly useful for people writ
 
 Shapes is a small drawing editor, and mostly an example of what the app can do.
 
-- **+ Add** adds a shape, and **Delete** removes the selected ones.
+- **+ Add** adds a shape. **Delete**, the button or the key, removes the selected ones. Ctrl+A selects all.
 - Drag a shape to move it. Hold Shift or Ctrl and click to select several.
 - Change a shape's name, kind, position, size and colour in Properties.
 - Set the size and background of the canvas in Properties, with **Document** chosen.
@@ -50,4 +50,4 @@ Shapes is a small drawing editor, and mostly an example of what the app can do.
 ## For testing
 
 The editor menu also has **Canvas Demo**, **Info** and **Crash Test**. They are for people building the app. You can hide them
-by turning off **Demo Editors** in Preferences, but Shapes and the Text Editor go with them.
+by turning off **Demo Editors** in Preferences, but Shapes goes with them.

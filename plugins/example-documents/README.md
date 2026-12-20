@@ -1,6 +1,6 @@
 # Example Documents
 
-Example Documents for trying the editors: Data Visualizer data, a Scene for Shapes, and Notes for the Text Editor.
+Example Documents for trying the editors: Data Visualizer data, a Scene for Shapes, and a Flow and a Text for the Flow editor.
 
 - They are offered under **New** (the Document selector's menu, the Outliner's **+** and right-click menu), and the
   ones marked `open` in `plugin.json` are opened when the app starts with no saved session (a first run, or `?fresh`).

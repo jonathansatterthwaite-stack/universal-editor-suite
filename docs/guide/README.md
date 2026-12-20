@@ -36,7 +36,7 @@ If you get lost, press **F3** and type what you want to do. Command Search finds
 
 1. [The window](window.md): Areas, Workspaces and extra windows
 2. [Documents and saving](documents.md): making, saving, undoing, importing, exporting and printing
-3. [Writing](writing.md): the Flow editor, the Text Editor, and Find and Replace
+3. [Writing](writing.md): the Flow editor, Markdown, plain text, and Find and Replace
 4. [The Data Visualizer](data-visualizer.md): see and edit data structures, graphs and algorithms
 5. [The other editors](editors.md): the Outliner, Properties, Undo History and Shapes
 6. [Making it yours](customizing.md): Preferences, themes, shortcuts and Plugins

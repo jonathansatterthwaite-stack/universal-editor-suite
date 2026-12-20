@@ -22,7 +22,8 @@ If an Area is too narrow for its header, **»** appears at the end. Click it to 
 | **Swap** two Areas | Right-click the line between them and choose **Swap Areas**. |
 | **Fill the window** with one Area | Point at it and press **Ctrl+Space**. Press it again to go back. The **⤢** button does the same. |
 
-Right-clicking a line offers splitting, joining and swapping together.
+Right-clicking a line offers splitting, joining and swapping together. Right-clicking an Area's header offers maximizing and
+splitting it, or showing it in a window of its own.
 
 ![Joining: the Area that stays is blue, the one that goes is red](images/join.png)
 

@@ -35,6 +35,7 @@ Enter and Shift+Enter work while you are in the Find bar.
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+X | Strikethrough |
 | Ctrl+K | Link |
+| Ctrl+/ | Rich Text or Markdown |
 | Tab, Shift+Tab | Move a list item in or out |
 | Shift+Enter | New line in the same paragraph |
 
@@ -55,10 +56,19 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 
 | Keys | What they do |
 |---|---|
+| Arrows | Go to the next value |
+| Enter or F2 | Edit the selected value |
 | Delete | Remove the selected item |
 | Space | Pause or go on, in a step-through |
 | → | One step on |
 | Esc | Stop a step-through and put the data back |
+
+## Shapes
+
+| Keys | What they do |
+|---|---|
+| Delete | Remove the selected shapes |
+| Ctrl+A | Select all |
 
 ## Undo History
 

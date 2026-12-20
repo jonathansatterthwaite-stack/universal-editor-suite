@@ -95,7 +95,7 @@ _Avoid_: Section, group box; never use "panel" to mean an Area or a Region
 ### Editors and tools
 
 **Editor type**:
-A kind of view that a Plugin contributes, such as Text Editor or Outliner.
+A kind of view that a Plugin contributes, such as Flow or Outliner.
 _Avoid_: View type, panel type, tool window
 
 **Editor**:
@@ -205,11 +205,15 @@ A unit of the user's data, such as a file, a canvas or a dataset, that Editors s
 _Avoid_: Data-block, model, asset
 
 **Flow**:
-A Document of running text: headings, paragraphs, lists, quotes and code, without pages. Its Editor type has the same name.
+A Document of running text: headings, paragraphs, lists, quotes and code, without pages. Its Editor type has the same name, and shows it as **Rich Text** or as **Markdown**: two views of one Document.
 _Avoid_: Rich text, word document, article
 
+**Text**:
+A Document of plain characters with no formatting. The Flow editor shows it, always as it is written.
+_Avoid_: Note, plain-text file
+
 **Document selector**:
-The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind, the name (type to rename), **+** (New) and **×** (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
+The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind (or kinds), the name (type to rename), **+** (New) and a bin (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
 _Avoid_: Data-block browser, file picker
 
 **Template**:

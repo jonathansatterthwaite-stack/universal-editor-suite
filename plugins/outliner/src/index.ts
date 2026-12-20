@@ -589,7 +589,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
           e.preventDefault();
           return void ctx.commands.run('data.delete', { doc: r.doc });
         }
-        if (e.key === 'F2' && r) {
+        if (e.key === 'F2' && r?.item === undefined && r) {
           e.preventDefault();
           return startRename(r.doc);
         }

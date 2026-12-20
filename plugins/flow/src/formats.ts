@@ -10,7 +10,7 @@ import MarkdownIt from 'markdown-it';
 import { MarkdownSerializer, defaultMarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
 import { DOMParser as BlockParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
 import { IMAGE_TYPES } from './image';
-import { isAttachment, parse, safeHref, schema } from './model';
+import { changedBlocks, isAttachment, parse, safeHref, schema } from './model';
 
 const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -63,6 +63,17 @@ async function picturesOf(doc: PMNode, host: FormatHost, again = false): Promise
 
 // ---- reading ----
 
+/** What stands in the place of a picture that cannot be had: a link to it, or its description. */
+function without(dom: Document, img: Element) {
+  const src = img.getAttribute('src') ?? '';
+  const text = (img.getAttribute('alt') ?? '').trim() || (/^data:/i.test(src) ? '' : src.split(/[?#]/)[0]!.split('/').pop()) || 'image';
+  const href = /^data:/i.test(src) || img.closest('a') ? undefined : safeHref(src);
+  const instead = dom.createElement(href ? 'a' : 'span');
+  if (href) instead.setAttribute('href', href);
+  instead.textContent = text;
+  img.replaceWith(instead);
+}
+
 async function bringPictures(dom: Document, host: FormatHost) {
   let left = 0, near = false;
   for (const img of dom.querySelectorAll('img')) {
@@ -78,19 +89,14 @@ async function bringPictures(dom: Document, host: FormatHost) {
     }
     left++;
     near ||= !!src && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
-    const text = alt || (/^data:/i.test(src) ? '' : src.split(/[?#]/)[0]!.split('/').pop()) || 'image';
-    const href = /^data:/i.test(src) || img.closest('a') ? undefined : safeHref(src);
-    const instead = dom.createElement(href ? 'a' : 'span');
-    if (href) instead.setAttribute('href', href);
-    instead.textContent = text;
-    img.replaceWith(instead);
+    without(dom, img);
   }
   if (left) host.warn(`${many(left, 'image is', 'images are')} not inside the file, so ${left === 1 ? 'a link stands in its place' : 'links stand in their place'}.`);
   if (near) host.warn('Images beside a file come along when they are dropped with it, or in the same folder.');
 }
 
 /** Tables of data become text in columns, until a Flow can hold grids. One that only lays out a page is left to fall apart. */
-function tablesAsText(dom: Document, host: FormatHost) {
+function tablesAsText(dom: Document, host?: FormatHost) {
   let kept = 0;
   for (const table of dom.querySelectorAll('table')) {
     if (table.querySelector('table, ul, ol, pre, blockquote') || table.parentElement?.closest('table')) continue;
@@ -106,7 +112,7 @@ function tablesAsText(dom: Document, host: FormatHost) {
     table.replaceWith(pre);
     kept++;
   }
-  if (kept) host.warn(`${many(kept, 'table is', 'tables are')} there as plain text.`);
+  if (kept) host?.warn(`${many(kept, 'table is', 'tables are')} there as plain text.`);
 }
 
 /** A list item of a Flow starts with a paragraph. Give one that starts with something else an empty one, so that it stays where it is. */
@@ -132,17 +138,19 @@ md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 // Addresses are checked once, when the HTML is read (`safeHref`, `pictureIn`).
 md.validateLink = () => true;
 const normalize = md.normalizeLink;
-md.normalizeLink = url => (/^data:/i.test(url) ? url : normalize(url));
+md.normalizeLink = url => (/^(data|attachment):/i.test(url) ? url : normalize(url));
 // The last line break of a code block is not part of the code.
 const code = (text: string) => `<pre><code>${escapeHtml(text.replace(/\n$/, ''))}</code></pre>\n`;
 md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, i) => code(tokens[i]!.content);
 
-export async function readMarkdown(file: Blob, host: FormatHost): Promise<Json> {
-  const text = (await host.text(file)).replace(/\r\n?/g, '\n');
-  // The block of settings some apps put first (YAML) is not Markdown: keep it as it is.
-  const front = /^---\n((?:[\w-]+:.*\n|[ \t]+.*\n|- .*\n|#.*\n)+)---\n/.exec(text);
-  return fromHtml((front ? code(front[1]!) : '') + md.render(front ? text.slice(front[0].length) : text), host);
+/** The block of settings some apps put first (YAML) is not Markdown: keep it as it is. */
+const FRONT = /^---\n((?:[\w-]+:.*\n|[ \t]+.*\n|- .*\n|#.*\n)+)---\n/;
+function markdownToHtml(text: string) {
+  const front = FRONT.exec(text);
+  return (front ? code(front[1]!) : '') + md.render(front ? text.slice(front[0].length) : text);
 }
+
+export const readMarkdown = async (file: Blob, host: FormatHost): Promise<Json> => fromHtml(markdownToHtml((await host.text(file)).replace(/\r\n?/g, '\n')), host);
 
 export const readHtml = async (file: Blob, host: FormatHost): Promise<Json> => fromHtml(await host.text(file), host);
 
@@ -162,10 +170,15 @@ export async function readText(file: Blob, host: FormatHost): Promise<Json> {
 
 // ---- writing ----
 
+/** A paragraph with nothing to see: Markdown has none. */
+const unseen = (n: PMNode) => n.type.name === 'paragraph' && n.children.every(c => c.type.name === 'break' || (c.isText && !c.text!.trim()));
 /** What is written for a list, so that two lists in a row stay two: every other one gets another sign. */
 const everyOther = (node: PMNode, parent: PMNode, index: number) => {
   let n = 0;
-  while (index > n && parent.child(index - n - 1).type === node.type) n++;
+  for (let i = index - 1; i >= 0; i--) {
+    if (parent.child(i).type === node.type) n++;
+    else if (!unseen(parent.child(i))) break;
+  }
   return n % 2 === 1;
 };
 const blank = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && !n.childCount;
@@ -198,8 +211,11 @@ export function escapeText(text: string, o: { start?: boolean; heading?: boolean
   return o.heading ? t.replace(/(^|\s)(#+\s*)$/, '$1\\$2') : t;
 }
 
+const attribute = (s: string) => escapeHtml(String(s).replace(/\s+/g, ' ')).replace(/"/g, '&quot;');
+
 class Writer extends MarkdownSerializer {
-  constructor(private pictures: Map<string, string>, readonly used: string[] = []) {
+  /** `pictures`: their addresses by reference. Without it they are written with the references themselves. */
+  constructor(private pictures?: Map<string, string>, readonly used: string[] = []) {
     const ours = defaultMarkdownSerializer;
     super(
       {
@@ -225,6 +241,11 @@ class Writer extends MarkdownSerializer {
         rule(s, n, parent) { s.write(parent.type.name === 'item' ? '___' : '---'); s.closeBlock(n); },
         image: (s, n) => {
           const alt = escapeText(String(n.attrs.alt).replace(/\s+/g, ' '));
+          if (!this.pictures) {
+            // Markdown has no word for a width, but it may hold HTML.
+            if (!n.attrs.width) return s.write(`![${alt}](<${n.attrs.src}>)`);
+            return s.write(`<img src="${attribute(n.attrs.src)}" alt="${attribute(n.attrs.alt)}" width="${n.attrs.width}">`);
+          }
           const url = this.pictures.get(n.attrs.src);
           if (!url) return s.write(isAttachment(n.attrs.src) ? alt : `![${alt}](${href(n.attrs.src)})`);
           // The picture itself goes at the end of the file, where it is not in the way of reading.
@@ -265,6 +286,47 @@ export async function writeMarkdown(doc: { data: Json }, host: FormatHost): Prom
   const w = new Writer(await picturesOf(root, host));
   const text = w.serialize(root, { tightLists: true }).trimEnd();
   return `${text}\n${w.used.length ? `\n${w.used.map((url, i) => `[image${i + 1}]: <${url}>`).join('\n')}\n` : ''}`;
+}
+
+// ---- editing a Flow as Markdown: the text of the Document itself, with its pictures by reference ----
+
+export const toSource = (doc: PMNode): string => `${new Writer().serialize(doc, { tightLists: true }).trimEnd()}\n`;
+
+function readSource(text: string): PMNode {
+  const dom = new DOMParser().parseFromString(markdownToHtml(text), 'text/html');
+  tablesAsText(dom);
+  startItems(dom);
+  for (const img of dom.querySelectorAll('img')) {
+    const src = img.getAttribute('src');
+    if (isAttachment(src)) img.setAttribute('data-attachment', src);
+    else without(dom, img);
+  }
+  return BlockParser.fromSchema(schema).parse(dom.body);
+}
+
+/**
+ * The Document after its Markdown was edited. Markdown cannot say everything a Flow holds (an empty paragraph), so only
+ * the blocks whose Markdown says something else now are read from it: the others stay as they are in `was`.
+ */
+export function fromSource(text: string, was: PMNode): PMNode {
+  const next = readSource(text), before = readSource(toSource(was));
+  const diff = changedBlocks(before, next);
+  if (!diff) return was;
+  // Which of its blocks each one read back is.
+  const at = was.children.flatMap((n, i) => (unseen(n) ? [] : [i]));
+  if (at.length !== before.childCount) return next;
+  const from = diff.remove ? at[diff.at]! : diff.at ? at[diff.at - 1]! + 1 : 0;
+  const end = diff.remove ? at[diff.at + diff.remove - 1]! + 1 : from;
+  const blocks = [...was.children.slice(0, from), ...next.children.slice(diff.at, diff.at + diff.insert.length), ...was.children.slice(end)];
+  return schema.node('doc', null, blocks.length ? blocks : [schema.node('paragraph')]);
+}
+
+/** Where each heading that is not inside something else starts in the text, in order, as in the Document. */
+export function headingsIn(text: string): number[] {
+  const skip = FRONT.exec(text)?.[0].length ?? 0;
+  const starts = [skip];
+  for (let i = text.indexOf('\n', skip); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return md.parse(text.slice(skip), {}).flatMap(k => (k.type === 'heading_open' && k.level === 0 && k.map ? [starts[k.map[0]]!] : []));
 }
 
 const PAGE = `

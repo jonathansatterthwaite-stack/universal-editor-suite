@@ -1,7 +1,14 @@
 /** The text follows the theme: its own sizes and spacing, the app's colours. */
 const CSS = `
 .fl { position: absolute; inset: 0; overflow: auto; container-type: inline-size; background: var(--area-bg); }
-.fl[hidden], .fl-hbtn[hidden], .fl-words[hidden] { display: none; }
+.fl[hidden], .fl-hbtn[hidden], .fl-words[hidden], .fl-views[hidden], .fl-src[hidden] { display: none; }
+.fl-src { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; padding: 12px 16px;
+  background: transparent; color: var(--text); font: 12.5px/19px var(--mono); tab-size: 4; user-select: text; -webkit-user-select: text; }
+/* A text field cannot mark parts of its text: the same text lies behind it, unseen but for the marks. */
+.fl-src-found { color: transparent; overflow: hidden; pointer-events: none; user-select: none; overflow-wrap: break-word; }
+.fl-src-found mark { color: transparent; background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
+.fl-src-found mark.now { background: color-mix(in srgb, var(--warn) 70%, transparent); }
+.fl-views { display: inline-flex; gap: 1px; padding: 1px; border-radius: 5px; background: var(--field-bg); }
 .fl-doc { box-sizing: border-box; max-width: 760px; min-height: 100%; margin: 0 auto; padding: 28px clamp(12px, 6cqw, 48px) 40vh;
   outline: none; color: var(--text); font: 15px/1.6 var(--font); white-space: break-spaces; overflow-wrap: break-word;
   user-select: text; -webkit-user-select: text; font-variant-ligatures: none; caret-color: var(--text); }

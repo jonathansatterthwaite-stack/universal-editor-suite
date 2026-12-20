@@ -1,0 +1,132 @@
+# Interaction review
+
+Does the app do what a person expects, who has not read the guide? This review looks for what is surprising, missing or done in two ways.
+
+It is kept apart from the [generality review](GENERALITY-REVIEW.md). That one is about the design: are features too special, or the same under two names? It can be done by reading. This one is about use, and **can only be done in the running app**, by hand or by a script that clicks and types. A finding can belong to both: the merged Flow and Text editors came up here (one job, two places to do it) and were judged there (is the merge real?).
+
+**When:** before a feature that people see or use is called done, for what it touches; and over the whole app after each phase of [SUITE.md](SUITE.md).
+
+## Checklist
+
+Try each of these, and write down what happened, not what the code should do.
+
+1. **The first try.** Do the task without the guide, starting from an empty Project. Where did you stop to look for something? An empty Area has to say what to do next, with the button for it.
+2. **The usual gestures.** For anything that can be selected: click, double-click, right-click, drag, Delete, Enter, F2, Esc, arrows, Ctrl+A, Ctrl+C, X, V and D. Each does the usual thing, or there is a reason why not. Nothing is worse than a gesture that does something else.
+3. **Missing controls.** If something can be made, can it be renamed, copied, moved and deleted, and from where people look: on the thing itself, in its right-click menu, in the menu bar and in Command Search? If something can be switched on, can it be switched off in the same place?
+4. **The same everywhere.** One gesture, one key, one icon and one word mean the same in every editor. A bin deletes and a cross closes.
+5. **One way in.** Do two editors, buttons or menus do one job? Combine them, with a switch if there are two ways to see it. More than one *route* to the same Command is fine.
+6. **The right target.** Keys act only in the Area being used. Try each key with the pointer, the Selection and the text caret in three different Areas.
+7. **Being told.** Every action shows its result or says why it did nothing, next to where it was done. What is refused says what to do instead, and the app can do that thing.
+8. **No harm.** Everything that changes data can be undone, in one step, and what would lose work asks first.
+9. **Words.** Names say what a thing is for, in the user's words. No terms from the code in the interface.
+10. **Reach.** It works by keyboard alone, with a narrow Area, with Reduced Motion, and every control has a name and a tooltip.
+
+**Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
+
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied, I9–I17 are open.
+
+# First review: the whole app (2026-12-20)
+
+Done in the browser version with a script that clicks, right-clicks and presses keys in each editor, and by looking at pictures of the result.
+
+**Not covered:** the desktop window, a Mac, a touch screen, a screen reader, and people other than the author. Watching someone use the app for ten minutes would find more than this list.
+
+| # | Finding | Status |
+|---|---|---|
+| I1 | Two editors for writing | Applied |
+| I2 | Keys pressed in one Area acted in another, and lost data | Applied |
+| I3 | A right-click showed the browser's menu | Applied |
+| I4 | The File menu had no New | Applied |
+| I5 | Delete did nothing in Shapes | Applied |
+| I6 | Values could not be reached or edited by keyboard | Applied |
+| I7 | A cross that deletes | Applied |
+| I8 | Terms from the code in tooltips | Applied |
+| I9 | No copy, paste or duplicate, except for text and whole Documents | **Open**, next |
+| I10 | Names that do not say what a thing is for | **Open**, needs a decision |
+| I11 | A double-click on a Document renames it, or opens it | **Open**, needs a decision |
+| I12 | A Text cannot become a Flow | **Open** |
+| I13 | No recent Projects, and no way to close one | **Open** |
+| I14 | Links in text cannot be opened | **Open** |
+| I15 | The Outliner renames and deletes only Documents | **Open** |
+| I16 | Shapes cannot be resized or nudged on the canvas | Waits for the Page editor |
+| I17 | No check by keyboard alone or with a screen reader | **Open** |
+
+## I1. Two editors for writing (applied)
+**Found:** Flow and the Text Editor did one job in two places, and what was written as Markdown could only be seen as text by exporting it.
+
+**Applied:** one editor. A Flow has **Rich Text** and **Markdown**, two views of the same text (Ctrl+/). Two Areas can show one of each, side by side. The formatting buttons and keys work in both. Plain Texts open in the same editor. Only what is edited in Markdown is written again: the rest of the Document stays exactly as it was. What was saved with the Text Editor opens in the new one.
+
+## I2. Keys pressed in one Area acted in another (applied)
+**Found:** with a node selected in a graph, **Backspace while writing in another Area deleted the node**, out of sight. While a Step-through ran, text in another Area lost its spaces, → and Esc. After clicking a node, Delete went to the text left behind instead.
+
+**Applied:** the graph acts only on keys in its own Area. A Step-through is started from Properties, so it still takes its keys from anywhere, except from text being written. And for every editor, pressing in an Area takes the keyboard from the one left behind.
+
+## I3. A right-click showed the browser's menu (applied)
+**Found:** only the Outliner, Undo History, Workspace tabs and the edges of Areas had a menu. Everywhere else the browser's came up, with Back and Reload.
+
+**Applied:** values, collections, nodes, connections and shapes have a menu of what can be done to them. An Area's header has one for the Area. Anywhere else nothing comes up, except over text and links, where the browser's menu has copying and spelling (and with Shift held, for developers).
+
+## I4. The File menu had no New (applied)
+**Applied:** New Data, New Flow, New Text and New Scene come first in the File menu, from the kinds the Plugins add. There is no Ctrl+N: browsers keep it for a new window.
+
+## I5. Delete did nothing in Shapes (applied)
+**Applied:** Delete, Backspace and Ctrl+A, only while the canvas has the keyboard.
+
+## I6. Values could not be reached or edited by keyboard (applied)
+**Applied:** in the Data Visualizer the arrows go to the next value, and Enter or F2 edits it. Table and Matrix still need the mouse.
+
+## I7. A cross that deletes (applied)
+**Found:** the **×** beside a Document's name, where a tab has its close button, deleted the Document, and its file at the next save.
+
+**Applied:** it is a bin, here and on the Data Visualizer's collections. A cross now only closes.
+
+## I8. Terms from the code in tooltips (applied)
+**Applied:** "Delete this binding" is "Delete this collection", and "Quick add" is "Add a value".
+
+## I9. No copy, paste or duplicate (open, next)
+**Found:** Ctrl+C, X, V and D do nothing for shapes, values, collections and nodes, and the Edit menu has no Cut, Copy, Paste, Duplicate, Delete or Select All. This is what people miss first.
+
+**Proposed:** one clipboard in the host, as Find is. An editor says what is selected and takes what is pasted; the host has the keys and the Edit menu. Text keeps the browser's own. A Document kind decides what it can take, so a list could be pasted into a Flow later.
+
+## I10. Names that do not say what a thing is for (open, needs a decision)
+**Found:** **Flow** comes from the design, not from what people do with it. The editor **Shapes** edits a **Scene**.
+
+**Proposed:** show the editor as **Writer**, keep **Flow** for the Document and the file name, and show the Scene kind as **Drawing**, the editor too.
+
+## I11. A double-click on a Document (open, needs a decision)
+**Found:** in the Outliner it renames in Documents and opens in Files.
+
+**Proposed:** it opens in both, and F2 renames in both, as in a file manager. Blender renames on a double-click, which is why it does now.
+
+## I12. A Text cannot become a Flow (open)
+**Found:** Ctrl+B in a Text says "Make a Flow for that", but there is no way to do it except by copying the text (rule 7).
+
+**Proposed:** **Convert to Flow** in the Document selector's menu and in that message, reading the text as Markdown, and the other way round.
+
+## I13. Projects (open)
+**Found:** the File menu can open a folder but not one used before, and cannot go back to an empty Project.
+
+**Proposed:** Open Recent, and New Project, which asks about unsaved work as Open Folder does.
+
+## I14. Links in text cannot be opened (open)
+**Proposed:** Ctrl+click opens one in the browser, and its tooltip says so and shows the address.
+
+## I15. The Outliner renames and deletes only Documents (open)
+**Found:** with a shape or a heading selected, Delete does nothing, and F2 renamed the whole Document instead. F2 now does nothing there.
+
+**Proposed:** a Document kind says which Items can be renamed and deleted, and the Outliner does it.
+
+## I16. Shapes (waits)
+No handles to resize, no arrows to nudge, no zoom. Shapes is an example; the Page editor needs all of these and should bring them for both.
+
+## I17. By keyboard alone (open)
+Every control the script found has a name, but nobody has used the whole app without a mouse yet. Splitting and joining Areas may not be possible that way.
+
+## Checked and kept
+
+| What | Why it stays |
+|---|---|
+| A Delete tool, the Delete key and Delete in the menu, in the Data Visualizer | Three routes to one Command. The tool removes several with one click each, and shows that it is possible. |
+| Preferences in an Area, not in a window of its own | It is an editor like the others, as in Blender, so the result of a change can be seen beside it. |
+| Undo in one history for all Documents | Surprising at first, but every step says what it was and where, and the Undo History shows them all. |
+| Deleting a Document without a question | Ctrl+Z brings it back, with its file. A question each time would be clicked away. |

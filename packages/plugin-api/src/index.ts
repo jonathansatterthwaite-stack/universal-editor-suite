@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.12';
+export const API_VERSION = '0.10.13';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -220,8 +220,10 @@ export interface DataService {
    * selector. Picking another Document calls `pick`; the editor then shows it. When the Document shown is deleted,
    * `pick` gets the next one of its kind, or undefined. While it shows none, the selector says so in `empty` (the
    * editor's main element), with New and the kind's templates. Returns a function that takes it out. Since 0.10.1.
+   *
+   * `kind` may be a list, for an editor that shows several kinds; the first is the one to offer first. Since 0.10.13.
    */
-  selector(el: HTMLElement, o: { kind: string; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
+  selector(el: HTMLElement, o: { kind: string | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
 }
 
 /** What a template's Document holds. `data` is called for each Document made from it. */
@@ -617,7 +619,11 @@ export interface SettingsService {
  * the Plugin's code. The code is loaded when one of them is first needed (docs/PLAN.md §6.3).
  */
 export interface PluginContributions {
-  editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number } }[];
+  /**
+   * `was`: ids this Editor type has taken the place of. An Area saved with one opens this, with the state it had then.
+   * For Plugins the app starts with. Since 0.10.13.
+   */
+  editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number }; was?: string[] }[];
   /**
    * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
    * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the

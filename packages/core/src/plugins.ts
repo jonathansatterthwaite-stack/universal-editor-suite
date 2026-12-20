@@ -138,7 +138,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
     });
   };
   const idTitle = (x: Record<string, unknown>) => (!str(x.id) ? 'has no id' : !str(x.title) ? 'has no title' : undefined);
-  list('editors', x => idTitle(x) ?? (x.minSize !== undefined && !(isObj(x.minSize) && typeof x.minSize.w === 'number' && typeof x.minSize.h === 'number') ? 'has a minSize without w and h' : undefined));
+  list('editors', x => idTitle(x) ?? (x.was !== undefined && !(Array.isArray(x.was) && x.was.every(str)) ? 'has a was that is not a list of ids' : x.minSize !== undefined && !(isObj(x.minSize) && typeof x.minSize.w === 'number' && typeof x.minSize.h === 'number') ? 'has a minSize without w and h' : undefined));
   list(
     'documentKinds',
     x =>

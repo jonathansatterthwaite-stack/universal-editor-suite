@@ -26,12 +26,14 @@ prerequisites.
 
 | To | Do this |
 |---|---|
-| **Edit a value** | Double-click it, type, and press Enter. Esc cancels. |
+| **Edit a value** | Double-click it, type, and press Enter. Esc cancels. With a value selected, Enter edits it and the arrow keys go to the next one. |
 | **Add a value** | Click **+** on the card. It adds a sample value, which you can then edit. |
 | **Add one somewhere else** | Pick the **Insert** tool and click the item to add next to. |
 | **Reorder a list** | Drag its items. |
 | **Remove a value** | Click it and press Delete, or use the **Delete** tool. |
-| **Remove the whole collection** | Click **×** on the card. |
+| **Remove the whole collection** | Click the **bin** on the card. |
+
+Right-clicking a value, a card, or a node in a graph also shows what you can do with it.
 
 You can type values inside values, such as `[1, 2]` or `{'hp': 9}`. Nested values fold with **▸**, and **⤢** opens one as
 a card of its own.
