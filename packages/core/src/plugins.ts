@@ -458,6 +458,7 @@ export class PluginRegistry {
           return track(this.host.commands.register({ id: c.id, title: c.title ?? d?.title ?? c.id, module: m.name, when: c.when ?? d?.when, run: (a: unknown) => c.run(a as never) }));
         },
         run: (id, a) => this.host.commands.run(id, a).ran,
+        call: (id, a) => this.host.commands.run(id, a).result,
       },
     };
     const off = mod?.activate?.(ctx);

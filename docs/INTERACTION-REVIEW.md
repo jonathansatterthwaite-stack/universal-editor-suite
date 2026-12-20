@@ -112,10 +112,10 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 
 **Applied:** the editor is the **Text Editor**, and its kinds are **Text** and **Rich Text**, in the code and the files too. The views of a Rich Text are **Formatted** and **Markdown**. Scene is shown as **Drawing** and Shapes as **Drawing Editor**.
 
-## I11. A double-click on a Document (open, needs a decision)
-**Found:** in the Outliner it renames in Documents and opens in Files.
+## I11. A double-click on a Document (applied)
+**Found:** in the Outliner it renamed in Documents and opened in Files.
 
-**Proposed:** it opens in both, and F2 renames in both, as in a file manager. Blender renames on a double-click, which is why it does now.
+**Applied:** there is one tree now. A double-click opens, and F2 renames, as in a file manager.
 
 ## I12. A Text cannot become a Flow (applied)
 **Found:** Ctrl+B in a Text says "Make a Flow for that", but there is no way to do it except by copying the text (rule 7).
@@ -130,8 +130,8 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 ## I14. Links in text cannot be opened (open)
 **Proposed:** Ctrl+click opens one in the browser, and its tooltip says so and shows the address.
 
-## I15. The Outliner renames and deletes only Documents (open)
-**Found:** with a shape or a heading selected, Delete does nothing, and F2 renamed the whole Document instead. F2 now does nothing there.
+## I15. The Outliner renames and deletes only whole things (open)
+**Found:** with a shape or a heading selected, Delete and F2 do nothing. Documents, files and folders can be renamed, moved and deleted there since 2026-12-20.
 
 **Proposed:** a Document kind says which Items can be renamed and deleted, and the Outliner does it.
 
@@ -159,6 +159,41 @@ Every control the script found has a name, but nobody has used the whole app wit
 ## I21. New Folder in the File menu (applied)
 **Found:** it made an empty Document for a folder that is not there. Kinds that only mirror something outside the app are no longer offered.
 
+## I22. Two lists for one thing (applied)
+**Found:** by the author. The Outliner showed the Documents or the folder, and a button switched between them. A new Document was in one and not yet in the other, and the folder could only be looked at.
+
+**Applied:** one tree. It shows the folder as it will be after Save, with everything in it that is not saved yet, and it follows the Document being worked in.
+
+## I23. What Save will do to the folder (applied)
+**Found:** once changes wait for Save, the user has to see that they are waiting, and know what will happen.
+
+**Applied:** a dot or a crossed-out name on each, a faint dot on a closed folder that holds some, the same words in the tooltip and in Properties, and one question at Save before files are deleted for good.
+
+## I24. After deleting, where are you? (applied)
+**Found:** with the next row selected, a second press of Delete would remove that too (standard 2).
+
+**Applied:** the cursor stays on the crossed-out row, or nowhere, and the arrow keys go on from there.
+
+## I25. Moved things lost their selection (applied)
+**Found:** after a move or a rename, Properties still showed the old place.
+
+**Applied:** what was moved stays selected where it is now.
+
+## I26. Deleted files do not go to the recycle bin (open)
+**Found:** Save deletes for good. It asks first, but every file manager and VS Code use the bin.
+
+**Proposed:** the desktop app uses the system's bin (a Rust crate, to be vetted). A browser cannot.
+
+## I27. Bringing back one deleted file (open)
+**Found:** Undo brings it back, with everything done since. The crossed-out row's menu only says so.
+
+**Proposed:** **Don't Delete** in that menu, which is a step of its own.
+
+## I28. Finding something in a big folder (open)
+**Found:** the tree has no search. Blender's Outliner and VS Code's explorer both have one.
+
+**Proposed:** with search in every Document (item 112 of the generality review), since both answer "where is it".
+
 ## Checked and kept
 
 | What | Why it stays |
@@ -166,4 +201,6 @@ Every control the script found has a name, but nobody has used the whole app wit
 | A Delete tool, the Delete key and Delete in the menu, in the Data Visualizer | Three routes to one Command. The tool removes several with one click each, and shows that it is possible. |
 | Preferences in an Area, not in a window of its own | It is an editor like the others, as in Blender, so the result of a change can be seen beside it. |
 | Undo in one history for all Documents | Surprising at first, but every step says what it was and where, and the Undo History shows them all. |
+| Clicking a folder opens or closes it | As in VS Code. A file manager needs a double-click, but has a second pane to show what is inside. |
+| Other files are listed but do not open yet | Plain files are the next step ([PLAN.md §8.3](PLAN.md)). A double-click says so. |
 | Deleting a Document without a question | Ctrl+Z brings it back, with its file. A question each time would be clicked away. |

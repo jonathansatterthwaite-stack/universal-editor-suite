@@ -1,38 +1,29 @@
 /**
- * The Outliner: a tree of what is in the app, like Blender's Outliner. Its Display mode says what the tree is
- * of. **Documents** (the default) lists every open Document and, under each, its Items as its kind lists them
- * (`ctx.data.items`): click one to select it everywhere, press Enter to show its Document in an editor, double-click a
- * Document to rename it, right-click for New, Duplicate and Delete. **Files** shows the Project's folder on disk (ctx.project), drawn like the explorer in VS Code.
- * Files that hold the app's Documents are marked, with a dot while they have unsaved changes, and clicking one
- * makes its Document the active one (a double-click or Enter also shows it in an editor); Documents not saved yet are listed above the files. The listing is a Document
- * (kind `files.folder`) whose Items are the files, so the Selection is shared and Properties describes the
- * selected file. The Outliner keeps only its view: which mode, and which folders are expanded.
+ * The Outliner: one tree of what is in the app. It is the Project's folder (ctx.project), drawn like the explorer in VS
+ * Code, with each open Document in its place and, under it, its Items as its kind lists them (`ctx.data.items`), like
+ * Blender's Outliner. With no folder open it is just the Documents. It follows the Document being worked in: that one
+ * is opened and scrolled to, and nothing else moves.
+ *
+ * Folders and files are made, renamed, moved and deleted here with the app's own Commands (`project.*`), which the disk
+ * follows at the next Save. Until then a row says what will happen to it.
+ *
+ * The listing is a Document (kind `files.folder`) whose Items are the files, so Properties describes the one selected.
+ * The Outliner keeps only its view: what is open, and which rows are picked.
  */
 import type { DocumentKind, EditorType, FolderInfo, MenuItemSpec, PluginContext } from '@chimerikal/plugin-api';
-import { asFolder, baseName, describe, emptyFolder, extOf, keyMove, loadedFolders, rangeBetween, rows, withListing, type FolderData, type Row } from './tree';
+import { asFolder, baseName, describe, emptyFolder, extOf, join, loadedFolders, parentOf, withListing, type FolderData } from './tree';
 import { ROW, createRowList, places, type RowLook } from './rowlist';
-import { docKey, docKeyMove, docRows, itemRange, type DocRow } from './docs';
+import { busyFolders, canDrop, docKey, dropDir, hasPlace, pathKey, rowRange, treeKeyMove, treeRows, type Row } from './rows';
 
 export const FOLDER_KIND = 'files.folder';
 
-type Mode = 'documents' | 'files';
 export interface OutlinerState {
-  /** The Display mode the user picked. (`mode` was written before there was a choice, so it is not read.) */
-  display?: Mode;
-  /** No longer used: the Outliner shows the Project's folder. Kept so old saved state still reads. */
-  folder?: string;
-  /** Files mode: the open folders. */
+  /** The folders that are open, by path. */
   expanded?: string[];
-  /** Documents mode: the open Items, and the Documents closed by hand. */
+  /** The Documents and Items that are open, and the Documents closed by hand: those stay closed when worked in. */
   open?: string[];
   closed?: string[];
 }
-
-/** Display modes: one Editor type, several trees, as in Blender. Workspaces and others can join the same way. */
-const MODES: { id: Mode; label: string; detail: string }[] = [
-  { id: 'documents', label: 'Documents', detail: 'Every open Document and its Items' },
-  { id: 'files', label: 'Files', detail: 'The Project’s folder on disk' },
-];
 
 const svg = (d: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
@@ -78,21 +69,26 @@ const CSS = `
 .ol-link:hover { background: var(--hover-bg) !important; }
 .ol-btn { height: 24px; padding: 0 12px; border-radius: 4px; background: var(--accent) !important; color: var(--on-accent) !important; font-weight: 600; }
 .ol-btn:hover { filter: brightness(1.1); }
-.ol-mode { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 8px; border-radius: 4px; white-space: nowrap; background: var(--button-bg) !important; color: var(--text) !important; }
-.ol-mode:hover { background: var(--button-hover) !important; }
-.ol-mode .chev { color: var(--text-dim); font-size: 10px; }
 .ol-hbtn { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 4px; color: var(--text-dim) !important; }
 .ol-hbtn:not(:disabled):hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .ol-hbtn:disabled { opacity: .35; }
 .ol-gap { flex: 1; }
 .ol-ic.doc { color: var(--accent); }
 .ol-row.doc .ol-name { color: var(--text); }
-.ol-row.new .ol-name { font-style: italic; }
 .ol-row.current { background: color-mix(in srgb, var(--accent) 16%, var(--area-bg)); }
 .ol-row.current.sel { background: color-mix(in srgb, var(--accent) 38%, var(--area-bg)); }
 .ol-dot { color: var(--warn); font-size: 9px; margin-left: 4px; flex: none; }
 .ol-note { color: var(--text-faint); margin-left: 6px; flex: none; }
-.ol-row.after-new::before { content: ''; position: absolute; top: 0; left: 8px; right: 8px; height: 1px; background: var(--border); }
+.ol-row.gone .ol-name { text-decoration: line-through; color: var(--text-faint); }
+.ol-row.gone .ol-ic { opacity: .5; }
+.ol-row.in .ol-dot { opacity: .5; }
+.ol-row.drop { box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--area-bg)); }
+.ol-tree.drop { box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--area-bg)); }
+.ol-root.dragging, .ol-root.dragging * { cursor: grabbing !important; }
+.ol-ghost { position: absolute; z-index: 5; pointer-events: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
+.ol-ghost.no { background: var(--button-bg); color: var(--text-dim); }
+.ol-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text-dim); line-height: 1.35; }
+.ol-bar .ol-btn { flex: none; }
 .ol-row.dr .ol-name { font-weight: 600; color: var(--text); }
 .ol-ic.it { color: var(--text-dim); }
 .ol-ic.grp { color: #c9a26b; }
@@ -113,23 +109,24 @@ export const folderKind: DocumentKind = {
 export const outlinerEditor: EditorType<OutlinerState> = {
   id: 'outliner',
   create(ctx, initial) {
-    let mode: Mode = initial?.display === 'files' ? 'files' : 'documents';
+    /** The Project's folder, and the Folder Document of its listing, once it can be read. */
     let folder: string | undefined;
     let doc: string | undefined;
-    const expanded = new Set(initial?.expanded ?? []);
-    // ---- Documents mode ----
-    const opened = new Set(initial?.open ?? []);
+    const open = new Set([...(initial?.expanded ?? []).map(pathKey), ...(initial?.open ?? [])]);
     const closed = new Set(initial?.closed ?? []);
-    let docList: DocRow[] = [];
-    /** The row the keys move from. */
-    let cursor: string | undefined;
-    let itemAnchor: string | undefined;
-    let renaming: string | undefined;
-    /** The row the keys move from when the rows were last drawn: only a new one is scrolled to. */
-    let revealed: string | undefined;
     let list: Row[] = [];
+    /** The row the keys move from, and where it was when last drawn. */
+    let cursor: string | undefined;
+    let cursorAt = -1;
+    /** Documents, folders and files picked to be moved or deleted. An Item that is picked is the Selection of its Document. */
+    const picked = new Set<string>();
+    /** Where Shift+click counts from. */
     let anchor: string | undefined;
-    let busy = false;
+    let renaming: string | undefined;
+    /** The row the keys moved from when the rows were last drawn: only a new one is scrolled to. */
+    let revealed: string | undefined;
+    /** Rows being dragged, and the folder they would go in: undefined where they cannot. */
+    let drag: { rows: Row[]; to?: string } | undefined;
 
     /** `html` is our own: icons and fixed words. A name goes in as text. */
     const icons = new Map<string, HTMLTemplateElement>();
@@ -149,6 +146,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       return e;
     };
     const root = el('div', 'ol-root');
+    const bar = el('div', 'ol-bar');
     const tree = el('div', 'ol-tree');
     tree.tabIndex = 0;
     tree.setAttribute('role', 'tree');
@@ -162,17 +160,18 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       b.addEventListener('click', () => void run());
       return b;
     };
-    const modeBtn = button('ol-mode', '', 'Display mode: what the Outliner shows', () =>
-      ctx.menu.open(modeBtn, [{ header: 'Display mode' }, ...MODES.map(m => ({ label: m.label, detail: m.detail, checked: m.id === mode, run: () => setMode(m.id) }))]),
-    );
-    const newBtn = button('ol-hbtn', svg(ICON.plus), 'New Document', () => newMenu(newBtn));
+    const newBtn = button('ol-hbtn', svg(ICON.plus), 'New Document or folder', () => ctx.menu.open(newBtn, newItems(here())));
     const openBtn = button('ol-hbtn', svg(ICON.open), 'Open Folder… (Ctrl+O): the folder the Documents are saved in', () => openFolder());
     const refreshBtn = button('ol-hbtn', svg(ICON.refresh), 'Refresh', () => refresh());
-    const collapseBtn = button('ol-hbtn', svg(ICON.collapse), 'Collapse Folders', () => collapseAll());
+    const collapseBtn = button('ol-hbtn', svg(ICON.collapse), 'Collapse All', () => collapseAll());
 
     const info = (): FolderInfo | undefined => ctx.files.folders().find(f => f.id === folder);
-    const data = (): FolderData | undefined => (doc ? asFolder(ctx.data.get(doc)) : undefined);
+    const ready = () => !!info()?.ready;
+    const data = (): FolderData | undefined => (doc && ready() ? asFolder(ctx.data.get(doc)) : undefined);
+    const docs = () => ctx.data.documents().filter(d => d.kind !== FOLDER_KIND);
     const report = (e: unknown) => ctx.notify(e instanceof Error ? e.message : String(e), { kind: 'error', area: true });
+    const rowOf = (key: string | undefined) => list.find(r => r.key === key);
+    const run = (id: string, args: object) => ctx.commands.call(id, args);
     /** Draw once after a burst of changes. */
     let queued = false;
     const later = () => {
@@ -184,361 +183,298 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       });
     };
 
+    // ---- The folder ----
+
     /** The Folder Document for `folder`: the one another Outliner made, or a new one. */
     function attach() {
       const f = info();
       if (!f) return;
       doc = ctx.data.documents().find(d => d.kind === FOLDER_KIND && asFolder(ctx.data.get(d.id))?.folder === f.id)?.id;
       doc ??= ctx.data.add({ kind: FOLDER_KIND, name: f.name }, emptyFolder(f.id, f.name) as never);
-      ctx.data.show(doc);
-      ctx.area.setTitle(f.name);
+    }
+    let reading: Promise<void> | undefined, again = false;
+    /** Read every open folder again, and those that were read before. One reading at a time: another one waits for it. */
+    function refresh(): Promise<void> {
+      if (reading) {
+        again = true;
+        return reading;
+      }
+      return (reading = (async () => {
+        do {
+          again = false;
+          await readAll().catch(report);
+        } while (again);
+        reading = undefined;
+        draw();
+      })());
+    }
+    async function readAll() {
+      const start = data();
+      if (!start || !doc) return;
+      const exclude = hiddenNames(ctx.settings.get<string>('outliner.exclude'));
+      const want = new Set(['', ...loadedFolders(start), ...[...open].flatMap(k => (k.startsWith('f:') ? [k.slice(2)] : []))]);
+      // All at once, and put in from the top down: a folder that is gone takes what was in it along.
+      const order = [...want].sort((a, b) => a.split('/').length - b.split('/').length || a.length - b.length);
+      const read = await Promise.all(order.map(async path => [path, await ctx.project.list(path).catch(e => (path ? undefined : Promise.reject(e)))] as const));
+      const now = data();
+      if (!now || !doc || now.folder !== start.folder) return;
+      let next = now;
+      for (const [path, entries] of read) if (entries && next.items[path]?.kind === 'folder') next = withListing(next, path, entries, exclude);
+      ctx.data.reload(doc, next as never);
+    }
+    const openFolder = () => ctx.project.open().catch(report);
+
+    /** What `list` last said: another number means that the folder is to be read again. */
+    let revision = -1;
+    function followProject() {
+      const f = ctx.project.folder();
+      if (f?.id !== folder || (f?.ready && !doc)) {
+        // The folders open in another Project mean nothing in this one.
+        if (f?.id !== folder && folder) for (const k of [...open]) if (k.startsWith('f:')) open.delete(k);
+        folder = f?.id;
+        doc = undefined;
+        if (f?.ready) attach();
+        revision = ctx.project.revision();
+        ctx.area.setTitle(f?.name ?? '');
+        return void refresh();
+      }
+      const now = ctx.project.revision();
+      if (now === revision) return later();
+      revision = now;
+      // Drawn once the folder was read: until then a deleted Document's file would look like any other.
+      void refresh();
     }
 
-    async function read(path: string) {
-      const f = info(), d = data();
-      if (!f?.ready || !doc || !d) return;
-      const entries = await ctx.files.list(f.id, path);
-      const now = data();
-      if (now) ctx.data.reload(doc, withListing(now, path, entries, hiddenNames(ctx.settings.get<string>('outliner.exclude'))) as never);
-    }
-    /** Read every folder that has been read before again, top down, dropping those that are gone. */
-    async function refresh() {
-      if (busy || !info()?.ready || !data()) return;
-      busy = true;
-      try {
-        for (const p of loadedFolders(data()!)) if (data()?.items[p]) await read(p).catch(() => undefined);
-        for (const p of expanded) if (!data()?.items[p]) expanded.delete(p);
-      } finally {
-        busy = false;
-        draw();
-      }
-    }
-    async function toggle(path: string) {
-      if (expanded.has(path)) expanded.delete(path);
-      else {
-        expanded.add(path);
-        if (!data()?.items[path]?.children) await read(path).catch(report);
+    // ---- What is open ----
+
+    function toggle(key: string) {
+      const r = rowOf(key);
+      if (!r?.hasChildren) return;
+      if (r.expanded) {
+        open.delete(key);
+        if (r.kind === 'doc') closed.add(key);
+      } else {
+        open.add(key);
+        closed.delete(key);
+        if (r.kind === 'folder' && !data()?.items[r.path!]?.children) return void refresh();
       }
       draw();
     }
     function collapseAll() {
-      if (mode === 'documents') {
-        opened.clear();
-        for (const d of docs()) closed.add(docKey(d.id));
-      } else expanded.clear();
+      open.clear();
+      for (const d of docs()) closed.add(docKey(d.id));
       draw();
     }
-    /** Opening a folder opens it as the Project; the Project's change brings the Outliner to it. */
-    const openFolder = () => ctx.project.open().catch(report);
-    const reopen = (id: string) => ctx.project.open(id).catch(report);
-    /** Where the Project's Documents are: when that changes (a save, a rename), the folder is read again. */
-    let placed = '';
-    function followProject() {
-      if (mode !== 'files') return later();
-      const f = ctx.project.folder();
-      if (f?.id !== folder || (f && f.ready && !doc)) {
-        if (f?.ready) show(f.id);
-        else {
-          folder = f?.id;
-          doc = undefined;
-          draw();
-        }
-        return;
+    /** Another Document is worked in now: show it and what it holds, unless the user closed it here. */
+    function follow(d: string | undefined) {
+      const at = d && ctx.data.info(d);
+      if (!at || at.kind === FOLDER_KIND || rowOf(cursor)?.doc === d) return;
+      const key = docKey(d);
+      if (!closed.has(key)) open.add(key);
+      cursor = key;
+      picked.clear();
+      showDir(ctx.project.dirOf(d));
+    }
+    /** Open a folder and those it is in. */
+    function showDir(dir: string) {
+      let unread = false;
+      for (let p = dir; p; p = parentOf(p)) {
+        open.add(pathKey(p));
+        unread ||= !data()?.items[p]?.children;
       }
-      const now = ctx.data.documents().map(x => `${x.id}=${ctx.project.pathOf(x.id) ?? ''}`).join('|');
-      if (now !== placed) {
-        placed = now;
-        void refresh();
-      } else later();
-    }
-    function show(id: string) {
-      if (id !== folder) expanded.clear();
-      folder = id;
-      attach();
-      draw();
-      void read('').then(refresh, report);
+      if (unread && ready()) void refresh();
+      else later();
     }
 
-    // ---- Selection: shared through the Folder Document ----
-    const selection = () => (doc ? ctx.data.selection(doc) : { items: [] as string[] });
-    function pick(path: string, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
-      if (!doc) return;
-      // A Document's file: its Document becomes the active one, for Properties and the other editors.
-      const owner = ctx.project.docAt(path);
-      if (owner && !e?.shiftKey && !e?.ctrlKey && !e?.metaKey) ctx.data.setActive(owner);
-      const sel = selection();
-      if (e?.shiftKey) ctx.data.select(doc, rangeBetween(list, anchor ?? sel.active, path), path);
-      else if (e?.ctrlKey || e?.metaKey) {
-        anchor = path;
-        ctx.data.select(doc, sel.items.includes(path) ? sel.items.filter(p => p !== path) : [...sel.items, path], path);
-      } else {
-        anchor = path;
-        ctx.data.select(doc, [path]);
+    // ---- Picking ----
+
+    type Keys = { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean };
+    /** Click a row: an Item is selected everywhere, a Document becomes the active one, and Properties shows a file or folder. */
+    function pick(key: string, e: Keys = {}) {
+      const r = rowOf(key);
+      if (!r) return;
+      const add = !!(e.ctrlKey || e.metaKey);
+      const from = e.shiftKey ? (anchor ?? cursor) : undefined;
+      cursor = key;
+      if (!e.shiftKey) anchor = key;
+      if (r.doc) {
+        ctx.data.show(r.doc);
+        ctx.data.setActive(r.doc);
       }
+      if (r.item !== undefined) {
+        picked.clear();
+        const sel = ctx.data.selection(r.doc!).items;
+        ctx.data.select(r.doc!, e.shiftKey ? rowRange(list, from, key).map(x => x.item!) : add ? (sel.includes(r.item) ? sel.filter(x => x !== r.item) : [...sel, r.item]) : [r.item], r.item);
+        return later();
+      }
+      if (e.shiftKey) {
+        picked.clear();
+        for (const x of rowRange(list, from, key)) picked.add(x.key);
+      } else if (add) {
+        if (!picked.delete(key)) picked.add(key);
+      } else {
+        picked.clear();
+        picked.add(key);
+      }
+      if (doc && r.path !== undefined) {
+        ctx.data.show(doc);
+        ctx.data.setActive(doc);
+        ctx.data.select(doc, [...picked].flatMap(k => (k.startsWith('f:') ? [k.slice(2)] : [])), r.path);
+        void statActive();
+      }
+      later();
     }
     /** Size and date are read when a file becomes the active Item, not for every file listed. */
     async function statActive() {
-      const f = info(), d = data(), act = selection().active;
-      if (!f?.ready || !doc || !d || !act || d.items[act]?.kind !== 'file' || d.items[act]?.size !== undefined) return;
+      const act = doc && ctx.data.selection(doc).active;
+      const node = act ? data()?.items[act] : undefined;
+      if (!act || node?.kind !== 'file' || node.size !== undefined || node.change === 'deleted') return;
       try {
-        const st = await ctx.files.stat(f.id, act);
+        const st = await ctx.project.stat(act);
         const now = data();
-        if (now?.items[act]) ctx.data.reload(doc, { ...now, items: { ...now.items, [act]: { ...now.items[act]!, size: st.size, modified: st.modified, ...(st.type ? { type: st.type } : {}) } } } as never);
+        if (doc && now?.items[act]) ctx.data.reload(doc, { ...now, items: { ...now.items, [act]: { ...now.items[act]!, size: st.size, modified: st.modified, ...(st.type ? { type: st.type } : {}) } } } as never);
       } catch {
         // Gone since it was listed: the next refresh drops it.
       }
     }
+    /** What a Command is for: every row picked, if this one is among them, else just this one. */
+    const chosen = (r: Row | undefined) => (r && picked.has(r.key) ? list.filter(x => picked.has(x.key)) : r ? [r] : []).filter(hasPlace);
+    /** The folder new things go in: the one the keys are at. */
+    const here = () => (ready() ? dropDir(rowOf(cursor)) : '');
 
-    // ---- Drawing ----
-    function empty(...parts: (string | HTMLElement)[]) {
-      const box = el('div', 'ol-empty');
-      for (const p of parts) box.append(typeof p === 'string' ? Object.assign(document.createElement('p'), { textContent: p }) : p);
-      tree.replaceChildren(box);
-    }
-    /** The Documents that are saved nowhere yet. */
-    const newRows = () => ctx.data.documents().filter(x => x.kind !== FOLDER_KIND && !ctx.project.pathOf(x.id) && ctx.project.unsaved(x.id));
-    /** Show rows, and the one the keys move from if it is another than before. */
-    function showRows(depths: number[], active: number, key: string | undefined, at: (i: number, among: { at: number; of: number }) => RowLook<any>) {
-      const among = places(depths);
-      rowList.draw(depths.length, i => at(i, among[i]!));
-      if (key === revealed) return;
-      revealed = key;
-      rowList.reveal(active);
-    }
-    /** What both modes' rows have: how deep it is, and its place among the others there. */
-    function treeRow(cls: string, o: { depth: number; among: { at: number; of: number }; sel?: boolean; open?: boolean }) {
-      const row = el('div', `ol-row${cls}`);
-      row.setAttribute('role', 'treeitem');
-      row.setAttribute('aria-level', String(o.depth + 1));
-      row.setAttribute('aria-posinset', String(o.among.at));
-      row.setAttribute('aria-setsize', String(o.among.of));
-      if (o.sel !== undefined) row.setAttribute('aria-selected', String(o.sel));
-      if (o.open !== undefined) row.setAttribute('aria-expanded', String(o.open));
-      row.style.paddingLeft = `${4 + o.depth * 12}px`;
-      for (let g = 0; g < o.depth; g++) {
-        const guide = el('span', 'ol-guide');
-        guide.style.left = `${12 + g * 12}px`;
-        row.append(guide);
-      }
-      return row;
-    }
-    /** A part of a row that says something: always as text, since it may come from a file. */
-    const words = (cls: string, text: string) => Object.assign(el('span', cls), { textContent: text });
-    function draw() {
-      modeBtn.innerHTML = `<span>${MODES.find(m => m.id === mode)!.label}</span><span class="chev">▾</span>`;
-      newBtn.hidden = mode !== 'documents';
-      openBtn.hidden = refreshBtn.hidden = mode !== 'files';
-      if (mode === 'documents') return drawDocs();
-      const f = info();
-      refreshBtn.disabled = collapseBtn.disabled = !f?.ready;
-      openBtn.disabled = !ctx.files.available;
-      if (!f) {
-        ctx.area.setTitle('');
-        const fresh = newRows();
-        const recent = ctx.files.folders();
-        const box = el('div', 'ol-recent');
-        if (recent.length) {
-          box.append(el('div', 'ol-recent-h', 'Recent'));
-          for (const r of recent.slice(0, 6)) {
-            const b = button('ol-link', '', r.ready ? `Open ${r.name}` : `Open ${r.name} (asks for access again)`, () => (r.ready ? show(r.id) : reopen(r.id)));
-            b.textContent = r.name;
-            box.append(b);
-          }
-        }
-        const unsavedNote = fresh.length ? [`${fresh.length === 1 ? '1 Document is' : `${fresh.length} Documents are`} not saved yet: Save (Ctrl+S) asks for a folder to keep them in.`] : [];
-        return ctx.files.available
-          ? empty('No folder is open. A folder is the Project: its Documents are saved in it as files.', ...unsavedNote, button('ol-btn', 'Open Folder…', 'Open Folder…', () => openFolder()), ...(recent.length ? [box] : []))
-          : empty('Opening folders needs Chrome or Edge, or the desktop app on Windows.', ...(recent.length ? [box] : []));
-      }
-      if (!f.ready) return empty(`“${f.name}” was open last time. The browser asks before it can be read again.`, button('ol-btn', `Open ${f.name}`, `Allow access to ${f.name}`, () => reopen(f.id)));
-      const d = data();
-      if (!d) return empty('Reading…');
-      list = rows(d, expanded);
-      if (!d.items['']?.children) return empty('Reading…');
-      const fresh = newRows();
-      if (!list.length && !fresh.length) return empty('This folder is empty.');
-      const sel = new Set(selection().items), act = selection().active;
-      const current = ctx.data.active();
-      // A row is made from its look alone, so one whose look is the same need not be made again.
-      type Among = { at: number; of: number };
-      // Documents with no file yet: Save puts them in the top folder.
-      const newRow = (n: (typeof fresh)[number], among: Among) => ({
-        key: `new:${n.id}`,
-        look: { doc: n.id, name: n.name, current: n.id === current, among },
-        make: (o: { doc: string; name: string; current: boolean; among: Among }) => {
-          const row = treeRow(` new doc${o.current ? ' current' : ''}`, { depth: 0, among: o.among });
-          row.dataset.doc = o.doc;
-          row.append(el('span', 'ol-tw'), el('span', 'ol-ic doc', svg(ICON.doc, 15)), words('ol-name', o.name), words('ol-note', 'not saved yet'));
-          row.title = `${o.name}: a new Document. Save (Ctrl+S) writes it to this folder.`;
-          return row;
-        },
-      });
-      const fileLook = (r: Row, among: Among) => {
-        const owner = r.kind === 'file' ? ctx.project.docAt(r.path) : undefined;
-        return {
-          ...r, among, sel: sel.has(r.path), active: r.path === act, afterNew: fresh.length > 0 && r === list[0],
-          ...(owner ? { owner: { name: ctx.data.info(owner)?.name, unsaved: ctx.project.unsaved(owner), current: owner === current } } : {}),
-        };
-      };
-      const fileRow = (r: Row, among: Among) => ({
-        key: `file:${r.path}`,
-        look: fileLook(r, among),
-        make: (o: ReturnType<typeof fileLook>) => {
-          const dir = o.kind === 'folder', owner = o.owner;
-          const row = treeRow(`${o.afterNew ? ' after-new' : ''}${o.sel ? ' sel' : ''}${o.active ? ' active' : ''}${owner ? ' doc' : ''}${owner?.current ? ' current' : ''}`, { depth: o.depth, among: o.among, sel: o.sel, ...(dir ? { open: o.expanded } : {}) });
-          row.dataset.path = o.path;
-          const ic = el('span', `ol-ic${dir ? ' dir' : owner ? ' doc' : ''}`, svg(dir ? (o.expanded ? ICON.folderOpen : ICON.folder) : owner ? ICON.doc : ICON.file, 15));
-          const tint = !dir && !owner && TINT[extOf(o.name)];
-          if (tint) ic.style.color = tint;
-          row.append(el('span', 'ol-tw', dir ? svg(o.expanded ? ICON.chev : ICON.chevr, 12) : ''), ic, words('ol-name', o.name));
-          if (owner) {
-            row.title = `${o.path}: the Document “${owner.name}”${owner.unsaved ? ', with unsaved changes' : ''}`;
-            if (owner.unsaved) row.append(words('ol-dot', '●'));
-          }
-          return row;
-        },
-      });
-      const here = list.findIndex(r => r.path === act);
-      showRows([...fresh.map(() => 0), ...list.map(r => r.depth)], here < 0 ? here : here + fresh.length, act, (i, among) => (i < fresh.length ? newRow(fresh[i]!, among) : fileRow(list[i - fresh.length]!, among)));
-    }
+    // ---- Doing things ----
 
-    // ---- Documents mode ----
-    const docs = () => ctx.data.documents().filter(d => d.kind !== FOLDER_KIND);
-    function setMode(m: Mode) {
-      if (m === mode) return;
-      mode = m;
-      if (mode === 'files') {
-        folder = ctx.project.folder()?.id;
-        if (folder && info()?.ready) return show(folder);
-      } else {
-        ctx.area.setTitle('');
-        ctx.data.show(ctx.data.active());
-      }
-      draw();
+    /** Put a Document in an editor of its kind: the host picks which, and says so if there is none. */
+    function openRow(r: Row) {
+      if (r.doc) run('data.show', { doc: r.doc });
+      else if (r.kind === 'file') ctx.notify(r.change === 'deleted' ? `“${r.name}” is deleted at the next Save. Undo brings it back.` : `No editor here opens “${r.name}” yet.`, { area: true });
+    }
+    const args = (rows: Row[]) => {
+      const paths = rows.flatMap(r => (r.path ? [r.path] : [])), ids = rows.flatMap(r => (r.doc ? [r.doc] : []));
+      return { ...(paths.length ? { paths } : {}), ...(ids.length ? { docs: ids } : {}) };
+    };
+    function remove(rows: Row[]) {
+      const [one] = rows;
+      if (!one) return;
+      picked.clear();
+      // Its row says that it is deleted from now on: the keys stay there.
+      const file = one.doc && ctx.project.pathOf(one.doc);
+      if (file && ready()) cursor = pathKey(file);
+      if (rows.length === 1 && one.doc) run('data.delete', { doc: one.doc });
+      else run('project.delete', args(rows));
+    }
+    function move(rows: Row[], to: string) {
+      if (!canDrop(rows, to) || !run('project.move', { ...args(rows), to })) return;
+      // What was open stays open where it is now. It is still open under its old name too, for Undo.
+      for (const r of rows) if (r.path) moveOpen(r.path, join(to, r.name));
+      showDir(to);
+      keep(rows.map(r => (r.path ? pathKey(join(to, r.name)) : r.key)));
+    }
+    /** Pick things again where they are now, once the folder was read again. */
+    function keep(keys: string[]) {
+      cursor = anchor = keys[0];
+      picked.clear();
+      void refresh().then(() => {
+        if (cursor !== keys[0]) return;
+        if (rowOf(cursor)) pick(cursor!);
+        for (const k of keys) if (rowOf(k)) picked.add(k);
+        later();
+      });
+    }
+    function moveOpen(from: string, to: string) {
+      for (const k of [...open]) if (k === pathKey(from) || k.startsWith(`${pathKey(from)}/`)) open.add(pathKey(to + k.slice(pathKey(from).length)));
+    }
+    async function newFolder(dir: string) {
+      const path = run('project.newFolder', { path: join(dir, 'New Folder') });
+      if (typeof path !== 'string') return;
+      cursor = pathKey(path);
+      picked.clear();
+      showDir(dir);
+      await refresh();
+      startRename(cursor);
     }
     /** New Document: an empty one of each kind, then the templates, with their kind beside them. */
-    const newItems = (): MenuItemSpec[] => {
+    const newItems = (dir: string): MenuItemSpec[] => {
       const kinds = ctx.data.kinds().filter(k => !k.transient);
-      const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: () => void ctx.commands.run('data.new', { template: t.id, show: true }) })));
+      const make = (a: object) => () => void run('data.new', { ...a, show: true, ...(dir ? { dir } : {}) });
+      const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: make({ template: t.id }) })));
       return [
-        { header: 'New Document' },
-        ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: () => void ctx.commands.run('data.new', { kind: k.id, show: true }) })),
+        { header: dir ? `New in “${baseName(dir)}”` : 'New' },
+        ...kinds.map(k => ({ label: k.title, detail: k.extension ?? '', run: make({ kind: k.id }) })),
+        ...(ready() ? [{ label: 'Folder', run: () => void newFolder(dir) }] : []),
         ...(templates.length ? ['separator' as const, { header: 'New from template' }, ...templates] : []),
         ...(kinds.some(k => k.formats.some(f => f.import)) ? ['separator' as const, { label: 'Import…', run: () => void ctx.commands.run('data.import') }] : []),
       ];
     };
-    const newMenu = (anchor: HTMLElement | { x: number; y: number }) => ctx.menu.open(anchor, newItems());
-    function toggleRow(key: string) {
-      const r = docList.find(x => x.key === key);
-      if (!r?.hasChildren) return;
-      // A Document is open unless closed by hand; an Item is closed unless opened.
-      const set = r.item === undefined ? closed : opened;
-      const add = r.item === undefined ? r.expanded : !r.expanded;
-      if (add) set.add(key);
-      else set.delete(key);
-      draw();
+    /** The folders opened before, but not this one. */
+    const recent = () => ctx.files.folders().filter(f => f.id !== folder).slice(0, 6);
+    const folderItems = (): MenuItemSpec[] =>
+      ctx.files.available
+        ? ['separator', { label: 'Open Folder…', detail: 'Ctrl+O', run: () => void openFolder() }, ...(recent().length ? [{ header: 'Recent folders' }, ...recent().map(f => ({ label: f.name, run: () => void ctx.project.open(f.id).catch(report) }))] : [])]
+        : [];
+    /** The folders that rows can go to, of those the tree has read. */
+    function moveMenu(at: { x: number; y: number }, rows: Row[]) {
+      const all = Object.entries(data()?.items ?? {}).flatMap(([p, n]) => (p && n.kind === 'folder' && n.change !== 'deleted' ? [p] : []));
+      const folders = ['', ...all.sort()].filter(p => canDrop(rows, p));
+      ctx.menu.open(at, [{ header: 'Move to' }, ...folders.slice(0, 40).map(p => ({ label: p || 'The top folder', run: () => move(rows, p) })), ...(folders.length ? [] : [{ label: 'There is no other folder', disabled: true }])]);
     }
-    /** Click a Document or an Item: its Document becomes the active one, and the Item is selected everywhere. */
-    function pickRow(key: string, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
-      const r = docList.find(x => x.key === key);
-      if (!r) return;
-      cursor = key;
-      ctx.data.show(r.doc);
-      ctx.data.setActive(r.doc);
-      if (r.item === undefined) return later();
-      const sel = ctx.data.selection(r.doc);
-      if (e?.shiftKey) ctx.data.select(r.doc, itemRange(docList, r.doc, itemAnchor ?? sel.active, r.item), r.item);
-      else if (e?.ctrlKey || e?.metaKey) {
-        itemAnchor = r.item;
-        ctx.data.select(r.doc, sel.items.includes(r.item) ? sel.items.filter(x => x !== r.item) : [...sel.items, r.item], r.item);
-      } else {
-        itemAnchor = r.item;
-        ctx.data.select(r.doc, [r.item]);
-      }
-    }
-    /** Put a Document in an editor of its kind: the host picks which, and says so if there is none. */
-    const showIn = (d: string) => void ctx.commands.run('data.show', { doc: d });
-    function docMenu(at: { x: number; y: number }, d?: string) {
-      const info = d ? ctx.data.info(d) : undefined;
-      const name = info?.name;
-      const formats = ctx.data.kinds().find(k => k.id === info?.kind)?.formats.filter(f => f.export) ?? [];
+    function rowMenu(at: { x: number; y: number }, r: Row | undefined) {
+      const rows = chosen(r);
+      const placed: MenuItemSpec[] = [
+        ...(ready() && rows.length ? [{ label: 'Move to Folder…', run: () => moveMenu(at, rows) }] : []),
+        ...(rows.length ? [{ label: 'Delete', detail: 'Delete', run: () => remove(rows) }] : []),
+      ];
+      if (rows.length > 1) return ctx.menu.open(at, [{ header: `${rows.length} picked` }, ...placed]);
+      const make = ['separator' as const, ...newItems(r && ready() ? dropDir(r) : '')];
+      if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
+      if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Deleted at the next Save; Undo brings it back', disabled: true }, ...make]);
+      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined;
+      const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
-        ...(d
-          ? [
-              { header: name ?? 'Document' },
-              { label: 'Show in Editor', detail: 'Enter', run: () => showIn(d) },
-              { label: 'Rename', detail: 'F2', run: () => startRename(d) },
-              { label: 'Duplicate', run: () => void ctx.commands.run('data.duplicate', { doc: d, show: true }) },
-              ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => void ctx.commands.run('data.export', { doc: d, format: f.id }) })),
-              { label: 'Delete', detail: 'Delete', run: () => void ctx.commands.run('data.delete', { doc: d }) },
-              'separator' as const,
-            ]
-          : []),
-        ...newItems(),
+        { header: about?.name ?? 'Document' },
+        { label: 'Show in Editor', detail: 'Enter', run: () => run('data.show', { doc: d }) },
+        // An Item is renamed and deleted in its editor; these are about the whole Document, and say so.
+        { label: isDoc ? 'Rename' : 'Rename Document', detail: isDoc ? 'F2' : '', run: () => startRename(docKey(d)) },
+        { label: 'Duplicate', run: () => run('data.duplicate', { doc: d, show: true }) },
+        ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => run('data.export', { doc: d, format: f.id }) })),
+        ...(isDoc ? placed : own ? [{ label: 'Delete Document', run: () => remove([own]) }] : []),
+        ...make,
       ]);
     }
-    function startRename(d: string) {
-      renaming = d;
+
+    function startRename(key: string) {
+      const at = list.findIndex(r => r.key === key);
+      if (!hasPlace(list[at])) return;
+      renaming = key;
+      cursor = key;
       draw();
-      rowList.reveal(docList.findIndex(r => r.key === docKey(d)));
+      rowList.reveal(at);
       const input = tree.querySelector<HTMLInputElement>('.ol-rename');
       input?.focus({ preventScroll: true });
-      input?.select();
+      // The name and not its ending, which says what kind of file it is.
+      const dot = list[at]!.kind === 'file' ? (input?.value.lastIndexOf('.') ?? 0) : 0;
+      if (dot > 0) input?.setSelectionRange(0, dot);
+      else input?.select();
     }
-    function drawDocs() {
-      ctx.area.setTitle('');
-      refreshBtn.disabled = true;
-      collapseBtn.disabled = !docs().length;
-      const list = docs();
-      if (!list.length) {
-        return empty('No Documents are open.', button('ol-btn', 'New Document…', 'New Document', () => newMenu(tree.querySelector('.ol-btn') as HTMLElement)));
-      }
-      const titles = new Map(ctx.data.kinds().map(k => [k.id, k.title]));
-      docList = docRows(list, d => ctx.data.items(d), opened, closed, k => titles.get(k) ?? k);
-      const current = ctx.data.active();
-      const look = (r: DocRow, among: { at: number; of: number }) => {
-        const isDoc = r.item === undefined;
-        const { key, doc, name, note, depth, hasChildren, expanded } = r;
-        const base = { key, doc, note, depth, hasChildren, expanded, isDoc, among, active: key === cursor };
-        if (!isDoc) return { ...base, name, sel: ctx.data.selection(doc).items.includes(r.item!) };
-        // The field for a new name stays as it is, whatever changes meanwhile.
-        if (renaming === doc) return { ...base, name: '', renaming: true };
-        return { ...base, name, current: doc === current, saved: ctx.project.pathOf(doc), unsaved: ctx.project.unsaved(doc) };
-      };
-      type Look = { sel?: boolean; current?: boolean; renaming?: boolean; saved?: string; unsaved?: boolean } & ReturnType<typeof look>;
-      showRows(docList.map(r => r.depth), docList.findIndex(r => r.key === cursor), cursor, (i, among) => ({ key: docList[i]!.key, look: look(docList[i]!, among), make: (o: Look) => docRow(o) }));
-
-      function docRow(o: Look) {
-        const row = treeRow(`${o.isDoc ? ' dr doc' : ''}${o.sel ? ' sel' : ''}${o.active ? ' active' : ''}${o.current ? ' current' : ''}`, { depth: o.depth, among: o.among, ...(o.isDoc ? {} : { sel: !!o.sel }), ...(o.hasChildren ? { open: o.expanded } : {}) });
-        row.dataset.key = o.key;
-        const tw = el('span', 'ol-tw', o.hasChildren ? svg(o.expanded ? ICON.chev : ICON.chevr, 12) : '');
-        tw.dataset.twisty = '1';
-        row.append(tw, o.isDoc ? el('span', 'ol-ic doc', svg(ICON.doc, 15)) : el('span', `ol-ic ${o.hasChildren ? 'grp' : 'it'}`, svg(o.hasChildren ? ICON.group : ICON.item, o.hasChildren ? 14 : 12)));
-        if (o.renaming) {
-          row.append(nameField(o.doc));
-          return row;
-        }
-        row.append(words('ol-name', o.name));
-        if (o.note) row.append(words('ol-note', o.note));
-        if (o.isDoc) {
-          row.title = `${o.name}: a ${o.note} Document${o.saved ? `, saved as ${o.saved}` : ', not saved in a folder yet'}. Enter shows it in an editor, double-click renames it, right-click for more.`;
-          if (o.unsaved) row.append(words('ol-dot', '●'));
-        }
-        return row;
-      }
-    }
-    /** The field a Document's new name is typed in. */
-    function nameField(d: string) {
+    /** The field a new name is typed in. */
+    function nameField(r: { key: string; name: string; doc?: string; path?: string }) {
       const input = el('input', 'ol-rename') as HTMLInputElement;
-      const was = ctx.data.info(d)?.name ?? '';
-      input.value = was;
+      input.value = r.name;
       input.setAttribute('aria-label', 'Name');
       const done = (ok: boolean, stay = true) => {
-        if (renaming !== d) return;
+        if (renaming !== r.key) return;
         renaming = undefined;
         const name = input.value.trim();
-        if (ok && name && name !== was && ctx.data.info(d)) ctx.commands.run('data.rename', { doc: d, name });
-        draw();
+        if (ok && name && name !== r.name) {
+          if (r.doc) run('data.rename', { doc: r.doc, name });
+          else if (r.path && run('project.rename', { path: r.path, name })) {
+            const to = join(parentOf(r.path), name);
+            moveOpen(r.path, to);
+            keep([pathKey(to)]);
+          }
+        }
+        later();
         if (stay) tree.focus({ preventScroll: true });
       };
       input.addEventListener('keydown', e => {
@@ -551,71 +487,303 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       return input;
     }
 
-    tree.addEventListener('contextmenu', e => {
-      if (mode !== 'documents') return;
-      e.preventDefault();
-      const key = (e.target as Element).closest<HTMLElement>('.ol-row')?.dataset.key;
-      const r = docList.find(x => x.key === key);
-      if (r) pickRow(r.key);
-      docMenu({ x: e.clientX, y: e.clientY }, r?.doc);
+    // ---- Drawing ----
+
+    function empty(...parts: (string | HTMLElement)[]) {
+      const box = el('div', 'ol-empty');
+      for (const p of parts) box.append(typeof p === 'string' ? Object.assign(document.createElement('p'), { textContent: p }) : p);
+      tree.replaceChildren(box);
+    }
+    /** A part of a row that says something: always as text, since it may come from a file. */
+    const words = (cls: string, text: string) => Object.assign(el('span', cls), { textContent: text });
+    function nothing() {
+      const make = button('ol-btn', 'New Document…', 'New Document', () => ctx.menu.open(make, newItems('')));
+      if (ready()) return data()?.items['']?.children ? empty('This folder is empty.', make) : empty('Reading…');
+      const box = el('div', 'ol-recent');
+      if (recent().length) box.append(words('ol-recent-h', 'Recent folders'));
+      for (const r of recent()) {
+        const b = button('ol-link', '', `Open ${r.name}`, () => ctx.project.open(r.id).catch(report));
+        b.textContent = r.name;
+        box.append(b);
+      }
+      empty(
+        'No Documents are open.',
+        make,
+        ...(ctx.files.available && !folder ? ['Or open a folder: Documents are saved in one, beside your other files.', button('ol-btn', 'Open Folder…', 'Open Folder…', () => openFolder())] : []),
+        ...(recent().length ? [box] : []),
+      );
+    }
+
+    type Among = { at: number; of: number };
+    /** All that a row shows, as plain data: one that looks the same need not be made again. */
+    interface Look {
+      key: string;
+      kind: Row['kind'];
+      name: string;
+      note?: string;
+      depth: number;
+      hasChildren: boolean;
+      expanded: boolean;
+      among: Among;
+      active: boolean;
+      sel: boolean;
+      drop: boolean;
+      renaming?: boolean;
+      doc?: string;
+      path?: string;
+      current?: boolean;
+      /** A Document's file. */
+      saved?: string;
+      change?: Row['change'];
+      was?: string;
+      /** Save has something to do for it, or for something in it. */
+      dot?: boolean;
+      holds?: boolean;
+    }
+    function look(r: Row, among: Among, about: { current?: string; busy: ReadonlySet<string>; titles: ReadonlyMap<string, string> }): Look {
+      const { key, kind, name, note, depth, hasChildren, expanded, change, was, path, doc: d } = r;
+      const base = { key, kind, name, depth, hasChildren, expanded, among, active: key === cursor, sel: picked.has(key), drop: !!drag?.to && path === drag.to, path, doc: d };
+      // The field for a new name stays as it is, whatever changes meanwhile.
+      if (renaming === key) return { ...base, renaming: true };
+      if (kind === 'item') return { ...base, note, sel: ctx.data.selection(d!).items.includes(r.item!) };
+      if (kind === 'doc') {
+        const saved = ready() ? ctx.project.pathOf(d!) : undefined;
+        const at = saved === undefined ? undefined : data()?.items[saved];
+        return { ...base, note: about.titles.get(note!) ?? note, current: d === about.current, saved, was: at?.was, dot: ctx.project.unsaved(d!) || at?.change === 'moved' };
+      }
+      return { ...base, change, was, dot: change === 'new' || change === 'moved', holds: kind === 'folder' && !expanded && about.busy.has(path!) };
+    }
+    const hint = (o: Look) => {
+      if (o.kind === 'item') return '';
+      if (o.kind === 'doc') {
+        const state = o.saved === undefined ? 'not saved yet' : `${o.was ? `moved from ${o.was}` : `saved as ${o.saved}`}${o.dot ? ', with changes that are not saved yet' : ''}`;
+        return `${o.name}: a ${o.note} Document, ${state}. A double-click shows it in an editor, right-click for more.`;
+      }
+      const will = o.change === 'deleted' ? 'is deleted' : o.change === 'new' ? 'is made' : o.change === 'moved' ? `is moved here from ${o.was}` : '';
+      return will ? `${o.path}: ${will} at the next Save` : o.holds ? `${o.path}: holds changes that are not saved yet` : o.path!;
+    };
+    function makeRow(o: Look) {
+      const cls = { 'dr doc': o.kind === 'doc', sel: o.sel, active: o.active, current: o.current, gone: o.change === 'deleted', drop: o.drop, in: o.holds && !o.dot };
+      const row = el('div', ['ol-row', ...Object.entries(cls).flatMap(([c, on]) => (on ? [c] : []))].join(' '));
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-level', String(o.depth + 1));
+      row.setAttribute('aria-posinset', String(o.among.at));
+      row.setAttribute('aria-setsize', String(o.among.of));
+      row.setAttribute('aria-selected', String(o.sel));
+      if (o.hasChildren) row.setAttribute('aria-expanded', String(o.expanded));
+      row.style.paddingLeft = `${4 + o.depth * 12}px`;
+      row.dataset.key = o.key;
+      row.title = hint(o);
+      for (let g = 0; g < o.depth; g++) {
+        const guide = el('span', 'ol-guide');
+        guide.style.left = `${12 + g * 12}px`;
+        row.append(guide);
+      }
+      const tw = el('span', 'ol-tw', o.hasChildren ? svg(o.expanded ? ICON.chev : ICON.chevr, 12) : '');
+      tw.dataset.twisty = '1';
+      const [ic, icon, size] =
+        o.kind === 'folder' ? ['dir', o.expanded ? ICON.folderOpen : ICON.folder, 15]
+        : o.kind === 'doc' ? ['doc', ICON.doc, 15]
+        : o.kind === 'file' ? ['', ICON.file, 15]
+        : o.hasChildren ? ['grp', ICON.group, 14] : ['it', ICON.item, 12];
+      const mark = el('span', `ol-ic ${ic}`, svg(icon as string, size as number));
+      const tint = o.kind === 'file' && TINT[extOf(o.name)];
+      if (tint) mark.style.color = tint;
+      row.append(tw, mark);
+      if (o.renaming) row.append(nameField(o));
+      else {
+        row.append(words('ol-name', o.name));
+        if (o.note) row.append(words('ol-note', o.note));
+        if (o.dot || o.holds) row.append(words('ol-dot', '●'));
+      }
+      return row;
+    }
+    /** A folder of the last session that the browser has to be asked for again. */
+    function drawBar() {
+      const f = info(), ask = !!f && !f.ready;
+      if (ask === !!bar.parentElement) return;
+      if (!ask) return bar.remove();
+      bar.replaceChildren(words('', `“${f.name}” was open last time. The browser asks before it can be read again.`), button('ol-btn', 'Allow', `Allow access to ${f.name}`, () => ctx.files.reopen(f.id).then(followProject, report)));
+      root.prepend(bar);
+    }
+    function draw() {
+      openBtn.disabled = !ctx.files.available;
+      refreshBtn.hidden = !ready();
+      drawBar();
+      const at = data(), all = docs();
+      const placed = (d: string) => {
+        const path = ctx.project.pathOf(d);
+        return { dir: ctx.project.dirOf(d), ...(path === undefined ? {} : { path }) };
+      };
+      list = treeRows(at, all.map(d => ({ id: d.id, name: d.name, note: d.kind, ...(at ? placed(d.id) : { dir: '' }) })), d => ctx.data.items(d), open);
+      collapseBtn.disabled = !list.some(r => r.expanded);
+      const there = new Set(list.map(r => r.key));
+      for (const k of picked) if (!there.has(k)) picked.delete(k);
+      if (!list.length) return nothing();
+      const current = ctx.data.active();
+      const about = {
+        ...(current ? { current } : {}),
+        titles: new Map(ctx.data.kinds().map(k => [k.id, k.title])),
+        busy: busyFolders(at, all.flatMap(d => (ctx.project.unsaved(d.id) ? [ctx.project.dirOf(d.id)] : []))),
+      };
+      const among = places(list.map(r => r.depth));
+      rowList.draw(list.length, (i): RowLook<Look> => ({ key: list[i]!.key, look: look(list[i]!, among[i]!, about), make: makeRow }));
+      const now = list.findIndex(r => r.key === cursor);
+      if (now >= 0) cursorAt = now;
+      // Not there yet if its folder is still being read: then it is scrolled to later.
+      if (cursor === revealed || now < 0) return;
+      revealed = cursor;
+      rowList.reveal(now);
+    }
+
+    // ---- Dragging rows to a folder ----
+
+    const ghost = el('div', 'ol-ghost');
+    /** A drag ends with a click on the row it ends at, which is not meant. */
+    let dragged = false;
+    let stopDrag = () => {};
+    function startDrag(rows: Row[], view: Window, id: number, start: { x: number; y: number }) {
+      drag = { rows };
+      ghost.textContent = rows.length === 1 ? rows[0]!.name : `${rows.length} things`;
+      root.append(ghost);
+      root.classList.add('dragging');
+      tree.setPointerCapture(id);
+      let { x, y } = start;
+      let over: string | undefined, since = 0;
+      const track = () => {
+        const box = tree.getBoundingClientRect();
+        const within = x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+        const key = within ? view.document.elementFromPoint(x, y)?.closest<HTMLElement>('.ol-row')?.dataset.key : undefined;
+        const r = rowOf(key);
+        const to = within ? dropDir(r) : undefined;
+        const ok = to !== undefined && canDrop(rows, to);
+        const was = drag?.to;
+        drag = ok ? { rows, to } : { rows };
+        const at = root.getBoundingClientRect();
+        ghost.style.left = `${Math.max(0, Math.min(x - at.left + 12, at.width - 60))}px`;
+        ghost.style.top = `${y - at.top + 10}px`;
+        ghost.classList.toggle('no', !ok);
+        tree.classList.toggle('drop', ok && to === '');
+        // Staying over a closed folder opens it.
+        if (key !== over) [over, since] = [key, Date.now()];
+        else if (r?.kind === 'folder' && !r.expanded && Date.now() - since > 700) toggle(r.key);
+        if (within && y < box.top + ROW) tree.scrollTop -= ROW / 2;
+        else if (within && y > box.bottom - ROW) tree.scrollTop += ROW / 2;
+        if (was !== drag.to) draw();
+      };
+      const timer = view.setInterval(track, 50);
+      const at = (e: PointerEvent) => {
+        x = e.clientX;
+        y = e.clientY;
+      };
+      const up = (e: PointerEvent) => {
+        at(e);
+        track();
+        const to = drag?.to;
+        dragged = true;
+        setTimeout(() => (dragged = false));
+        stopDrag();
+        if (to !== undefined) move(rows, to);
+      };
+      const key = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        stopDrag();
+      };
+      const cancel = () => stopDrag();
+      tree.addEventListener('pointermove', at);
+      tree.addEventListener('pointerup', up);
+      tree.addEventListener('pointercancel', cancel);
+      view.addEventListener('keydown', key, true);
+      stopDrag = () => {
+        stopDrag = () => {};
+        view.clearInterval(timer);
+        tree.removeEventListener('pointermove', at);
+        tree.removeEventListener('pointerup', up);
+        tree.removeEventListener('pointercancel', cancel);
+        view.removeEventListener('keydown', key, true);
+        if (tree.hasPointerCapture(id)) tree.releasePointerCapture(id);
+        drag = undefined;
+        ghost.remove();
+        root.classList.remove('dragging');
+        tree.classList.remove('drop');
+        draw();
+      };
+      track();
+    }
+    tree.addEventListener('pointerdown', e => {
+      // A finger scrolls; Move to Folder… is in the menu.
+      if (e.button !== 0 || e.pointerType === 'touch' || renaming || !ready()) return;
+      const r = rowOf((e.target as Element).closest<HTMLElement>('.ol-row')?.dataset.key);
+      if (!hasPlace(r)) return;
+      const view = tree.ownerDocument.defaultView!;
+      const off = () => {
+        view.removeEventListener('pointermove', far);
+        view.removeEventListener('pointerup', off);
+      };
+      const far = (m: PointerEvent) => {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return;
+        off();
+        startDrag(chosen(r), view, e.pointerId, { x: m.clientX, y: m.clientY });
+      };
+      view.addEventListener('pointermove', far);
+      view.addEventListener('pointerup', off);
     });
 
+    // ---- Mouse and keys ----
+
+    const rowAt = (e: Event) => rowOf((e.target as Element).closest<HTMLElement>('.ol-row')?.dataset.key);
+    tree.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const r = rowAt(e);
+      if (r && !picked.has(r.key)) pick(r.key);
+      rowMenu({ x: e.clientX, y: e.clientY }, r);
+    });
     tree.addEventListener('click', e => {
-      if (mode === 'documents') {
-        const row = (e.target as Element).closest<HTMLElement>('.ol-row');
-        if (!row?.dataset.key || renaming) return;
-        if ((e.target as Element).closest('[data-twisty]')) return toggleRow(row.dataset.key);
-        // A double-click on a Document renames it (the first click redrew the row, so no dblclick comes).
-        const r = docList.find(x => x.key === row.dataset.key);
-        if (e.detail === 2 && r && r.item === undefined) return startRename(r.doc);
-        return pickRow(row.dataset.key, e);
+      if (renaming || dragged) return;
+      const r = rowAt(e);
+      if (!r) {
+        picked.clear();
+        return later();
       }
-      const row = (e.target as Element).closest<HTMLElement>('.ol-row');
-      if (!row) return;
-      const path = row.dataset.path!;
-      // A double-click on a Document shows it: the first click redrew the row, so no dblclick comes.
-      const owner = row.dataset.doc ?? ctx.project.docAt(path);
-      if (e.detail === 2 && owner) return showIn(owner);
-      if (row.dataset.doc) return ctx.data.setActive(row.dataset.doc);
-      pick(path, e);
+      if (r.hasChildren && (e.target as Element).closest('[data-twisty]')) return toggle(r.key);
+      // The first click redrew the row, so no dblclick comes.
+      if (e.detail === 2 && r.kind !== 'folder') return openRow(r);
+      pick(r.key, e);
       // A plain click on a folder also opens or closes it, as in VS Code.
-      if (!e.shiftKey && !e.ctrlKey && !e.metaKey && list.find(r => r.path === path)?.kind === 'folder') void toggle(path);
+      if (r.kind === 'folder' && !e.shiftKey && !e.ctrlKey && !e.metaKey) toggle(r.key);
     });
     tree.addEventListener('keydown', e => {
       if (e.altKey) return;
-      if (mode === 'documents') {
-        const r = docList.find(x => x.key === cursor);
-        if ((e.key === 'Delete' || e.key === 'Backspace') && r?.item === undefined && r) {
-          e.preventDefault();
-          return void ctx.commands.run('data.delete', { doc: r.doc });
-        }
-        if (e.key === 'F2' && r?.item === undefined && r) {
-          e.preventDefault();
-          return startRename(r.doc);
-        }
-        const m = docKeyMove(docList, cursor, e.key);
-        if (!m) return;
-        e.preventDefault();
-        if (m.select) pickRow(m.select, { shiftKey: e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') });
-        if (m.toggle) toggleRow(m.toggle);
-        if (m.show) showIn(m.show);
-        return;
-      }
+      const r = rowOf(cursor);
       if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
         e.preventDefault();
-        if (doc) ctx.data.select(doc, list.map(r => r.path), selection().active);
-        return;
+        // All the Items of this Document, or everything that has a place.
+        if (r?.item !== undefined) ctx.data.select(r.doc!, list.filter(x => x.doc === r.doc && x.item !== undefined).map(x => x.item!), r.item);
+        else for (const x of list) if (hasPlace(x)) picked.add(x.key);
+        return later();
       }
-      const owner = e.key === 'Enter' && ctx.project.docAt(selection().active ?? '');
-      if (owner) {
+      if (e.ctrlKey || e.metaKey) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && hasPlace(r)) {
         e.preventDefault();
-        return showIn(owner);
+        return remove(chosen(r));
       }
-      const m = keyMove(list, selection().active, e.key);
+      if (e.key === 'F2' && hasPlace(r)) {
+        e.preventDefault();
+        return startRename(r.key);
+      }
+      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+        e.preventDefault();
+        const at = ([...tree.querySelectorAll<HTMLElement>('.ol-row')].find(x => x.dataset.key === cursor) ?? tree).getBoundingClientRect();
+        return rowMenu({ x: at.left + 24, y: at.top + ROW }, r);
+      }
+      const m = treeKeyMove(list, cursor, e.key, cursorAt);
       if (!m) return;
       e.preventDefault();
-      if (m.select) pick(m.select, { shiftKey: e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End') });
-      if (m.toggle) void toggle(m.toggle);
+      if (m.select) pick(m.select, { shiftKey: e.shiftKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) });
+      if (m.toggle) toggle(m.toggle);
+      if (m.open) openRow(rowOf(m.open)!);
     });
 
     // Coming back to the window may mean files changed: read the open folders again.
@@ -631,36 +799,36 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         }
         root.append(tree);
         r.main.append(root);
-        r.header?.append(modeBtn, el('span', 'ol-gap'), newBtn, openBtn, refreshBtn, collapseBtn);
+        r.header?.append(el('span', 'ol-gap'), newBtn, openBtn, refreshBtn, collapseBtn);
         live.push(self);
         const offs = [
+          // It hears of every change to a Document too, since that may be unsaved now.
           ctx.project.onChange(followProject),
-          ctx.data.onChange(e => (e.type === 'active' || (mode === 'documents' && (e.type === 'documents' || e.type === 'data' || e.type === 'selection'))) && later()),
+          ctx.files.onChange(followProject),
           ctx.data.onChange(e => {
-            if (mode === 'files' && (e.type === 'data' || e.type === 'selection') && e.doc === doc) {
-              later();
-              if (e.type === 'selection') void statActive();
-            }
+            if (e.type === 'active') follow(e.doc);
+            if (e.type === 'active' || e.type === 'selection' || (e.type === 'data' && e.doc === doc)) later();
           }),
           // The Hidden Files Preference changed: list the folders again without them.
           ctx.settings.onChange(k => k === 'outliner.exclude' && void refresh()),
         ];
         window.addEventListener('focus', onFocus);
         stop = () => {
+          stopDrag();
           offs.forEach(f => f());
           window.removeEventListener('focus', onFocus);
           live.splice(live.indexOf(self), 1);
         };
-        folder = ctx.project.folder()?.id;
-        placed = ctx.data.documents().map(x => `${x.id}=${ctx.project.pathOf(x.id) ?? ''}`).join('|');
-        if (mode === 'files' && folder && info()?.ready) show(folder);
-        else draw();
+        // First where the folder is, then the Document in it.
+        followProject();
+        follow(ctx.data.active());
+        draw();
       },
       resize: ({ h }) => rowList.resize(h),
       activate() {
         live.unshift(...live.splice(live.indexOf(self), 1));
       },
-      getState: () => ({ display: mode, expanded: [...expanded], open: [...opened], closed: [...closed] }),
+      getState: () => ({ expanded: [...open].flatMap(k => (k.startsWith('f:') ? [k.slice(2)] : [])), open: [...open].filter(k => !k.startsWith('f:')), closed: [...closed] }),
       dispose: () => stop(),
     };
   },

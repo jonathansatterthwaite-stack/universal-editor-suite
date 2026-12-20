@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.14';
+export const API_VERSION = '0.10.15';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -113,7 +113,10 @@ export interface CommandCall {
 export interface CommandService {
   /** Returns a function that removes the command. A later command with the same id hides this one until removed. */
   register<A>(cmd: CommandSpec<A>): () => void;
+  /** Whether it ran: there is such a Command, and its `when` is true. */
   run(id: string, args?: unknown): boolean;
+  /** Run one for what it returns; undefined if it did not run. Since 0.10.15. */
+  call(id: string, args?: unknown): unknown;
 }
 
 /**
@@ -408,8 +411,15 @@ export interface FilesService {
   readBlob(folder: string, path: string): Promise<Blob>;
   /** Write a whole file, making the folders on its path. Needs `allowWrite`. A Blob since 0.10.7. */
   write(folder: string, path: string, data: string | Blob): Promise<void>;
-  /** Delete a file; one that is already gone is no error. Needs `allowWrite`. */
-  remove(folder: string, path: string): Promise<void>;
+  /** Delete a file, or a folder with everything in it; one that is already gone is no error. Needs `allowWrite`. A folder since 0.10.15. */
+  remove(folder: string, path: string, kind?: FolderEntry['kind']): Promise<void>;
+  /** Make a folder, and those on its path; one that is there already is no error. Needs `allowWrite`. Since 0.10.15. */
+  makeFolder(folder: string, path: string): Promise<void>;
+  /**
+   * Move a file or a folder, or give it another name. The folder it goes to has to be there, and nothing at `to`: look
+   * first. Needs `allowWrite`. Since 0.10.15.
+   */
+  move(folder: string, from: string, to: string, kind: FolderEntry['kind']): Promise<void>;
   /** Folders opened in this session or earlier ones, newest first. */
   folders(): FolderInfo[];
   /** Ask the user again for access to a remembered folder. Call it from a click. */
@@ -426,10 +436,22 @@ export interface FilesService {
 
 // ---- The Project ----
 
+/** Something in the Project's folder, as it will be once everything is saved. Since 0.10.15. */
+export interface ProjectEntry extends FolderEntry {
+  /** What the next Save does to it. A deleted one is listed until then. */
+  change?: 'new' | 'moved' | 'deleted';
+  /** For one that was moved or renamed: where it is on the disk. */
+  was?: string;
+}
+
 /**
  * The Project is the folder on disk the app has open (File › Open Folder…). Each of its Documents is a file in it,
- * named after the Document, with its kind's extension; folders inside it are kept as the user made them. Save
- * writes every Document changed since it was opened or saved; a new Document goes in the Project's top folder.
+ * named after the Document, with its kind's extension; folders inside it are kept as the user made them. Only Save
+ * changes the folder: it writes every Document changed since it was opened or saved, and makes, moves and deletes what
+ * the user did. Until then every path here is where a thing will be, not where it is on the disk.
+ *
+ * Commands change it, each as one Undo step: `project.newFolder { path }`, `project.rename { path, name }`,
+ * `project.move { paths?, docs?, to }` and `project.delete { paths?, docs? }`.
  */
 export interface ProjectService {
   /** The open Project's folder, if any. */
@@ -438,6 +460,14 @@ export interface ProjectService {
   pathOf(doc: string): string | undefined;
   /** The Document saved at `path`, if it is open. */
   docAt(path: string): string | undefined;
+  /** The folder in the Project a Document is in, or will be saved in: '' for the top one. Since 0.10.15. */
+  dirOf(doc: string): string;
+  /** What is directly inside a folder of the Project ('' is the top one), in no particular order. Needs the `files` permission. Since 0.10.15. */
+  list(path: string): Promise<ProjectEntry[]>;
+  /** Another number than before once `list` may say something else: list again then. Since 0.10.15. */
+  revision(): number;
+  /** Size and date of a file in the Project. Needs the `files` permission. Since 0.10.15. */
+  stat(path: string): Promise<FileStat>;
   /** Changed since it was opened or last saved (a new Document is always unsaved). */
   unsaved(doc: string): boolean;
   /** Open a folder as the Project: a remembered one by id, or one the user picks. Call it from a click. */
@@ -469,8 +499,10 @@ export interface AttachmentsService {
 
 export interface HistoryStep {
   label: string;
-  /** The Document it changed; none for a layout change. */
+  /** The Document it changed; none for a change to the layout or to the Project's folder. */
   doc?: string;
+  /** It changed the Project's folder: files and folders made, moved or deleted. Since 0.10.15. */
+  project?: boolean;
   /** The Command call that made it; none if the data was changed outside a Command. */
   call?: CommandCall;
 }

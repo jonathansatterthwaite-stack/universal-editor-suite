@@ -6,8 +6,10 @@ import type { CommandCall, HistoryStep } from '@chimerikal/plugin-api';
 
 export interface UndoStep {
   label: string;
-  /** The Document it changed; none for a layout change. */
+  /** The Document it changed; none for a change to the layout or to the Project's folder. */
   doc?: string;
+  /** It changed the Project's folder. */
+  project?: boolean;
   /** The Command call that made the change. Filled in when the step is pushed while a Command runs. */
   call?: CommandCall;
   undo(): void;
@@ -42,8 +44,22 @@ export class UndoStack {
     this.emit();
   }
 
+  private gathered: UndoStep[] | undefined;
+  /** Every step `f` pushes becomes one. */
+  together<T>(label: string, f: () => T): T {
+    if (this.gathered) return f();
+    const steps: UndoStep[] = (this.gathered = []);
+    try {
+      return f();
+    } finally {
+      this.gathered = undefined;
+      if (steps.length) this.push({ label, ...(steps.some(s => s.project) ? { project: true } : {}), undo: () => [...steps].reverse().forEach(s => s.undo()), redo: () => steps.forEach(s => s.redo()) });
+    }
+  }
+
   /** Record a change that has already been applied. Clears the redo branch. */
   push(t: UndoStep) {
+    if (this.gathered) return void this.gathered.push(t);
     this.done.push({ ...t, call: t.call ?? this.running() });
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
@@ -76,7 +92,7 @@ export class UndoStack {
   }
   /** Every step, oldest first: the first `position` are applied, the rest can be redone. */
   steps(): HistoryStep[] {
-    return [...this.done, ...[...this.undone].reverse()].map(({ label, doc, call }) => ({ label, doc, call }));
+    return [...this.done, ...[...this.undone].reverse()].map(({ label, doc, project, call }) => ({ label, doc, ...(project ? { project } : {}), call }));
   }
   /** Undo or redo until `position` steps are applied. Listeners hear about it once. */
   goTo(position: number) {

@@ -255,18 +255,97 @@ fn write_in(app: &tauri::AppHandle, state: &State<Folders>, id: &str, path: &str
   write_whole(&p, bytes)
 }
 
-/// Delete a file. One that is already gone is no error.
-#[tauri::command]
-pub fn folder_remove(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<(), String> {
+/// Delete a file, or with `all` a folder and everything in it. One that is already gone is no error.
+#[tauri::command(async)]
+pub fn folder_remove(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String, all: bool) -> Result<(), String> {
   let (root, p) = resolve(&app, &state, &id, &path, false)?;
-  if root.is_dir() && fs::symlink_metadata(&p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+  remove_at(&root, &p, all)
+}
+
+fn remove_at(root: &Path, p: &Path, all: bool) -> Result<(), String> {
+  if !root.is_dir() {
+    return Err("The folder is not there any more.".into());
+  }
+  let Some(kind) = there(p)? else { return Ok(()) };
+  own_place(root, p)?;
+  if kind.is_symlink() {
+    // Only the link: what it leads to is not in the folder. Windows has links that are removed as folders are.
+    return fs::remove_file(p).or_else(|_| fs::remove_dir(p)).map_err(|e| e.to_string());
+  }
+  if !kind.is_dir() {
+    return fs::remove_file(p).map_err(|e| e.to_string());
+  }
+  if !all {
+    return Err(format!("“{}” is not a file.", name_of(p)));
+  }
+  // It does not follow links either.
+  fs::remove_dir_all(p).map_err(|e| e.to_string())
+}
+
+/// Make a folder, and those on its path.
+#[tauri::command(async)]
+pub fn folder_make(app: tauri::AppHandle, state: State<'_, Folders>, id: String, path: String) -> Result<(), String> {
+  let (root, p) = resolve(&app, &state, &id, &path, false)?;
+  if p == root {
     return Ok(());
   }
-  let (root, p) = resolve(&app, &state, &id, &path, true)?;
-  if p == root || p.is_dir() {
-    return Err(format!("“{path}” is not a file."));
+  // The nearest folder that is there, after links, must be inside, before anything is made in it.
+  let near = p.ancestors().skip(1).find(|a| a.exists()).ok_or("no folder")?;
+  inside(&root, near)?;
+  fs::create_dir_all(&p).map_err(|e| e.to_string())
+}
+
+/// Move a file or a folder inside the folder, or rename it. It never takes the place of something else.
+#[tauri::command(async)]
+pub fn folder_move(app: tauri::AppHandle, state: State<'_, Folders>, id: String, from: String, to: String) -> Result<(), String> {
+  let (root, a) = resolve(&app, &state, &id, &from, false)?;
+  let (_, b) = resolve(&app, &state, &id, &to, false)?;
+  move_at(&root, &a, &b)
+}
+
+fn move_at(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
+  own_place(root, from)?;
+  own_place(root, to)?;
+  if there(from)?.is_none() {
+    return Err(format!("“{}” is not there any more.", name_of(from)));
   }
-  fs::remove_file(&p).map_err(|e| e.to_string())
+  if to.starts_with(from) {
+    return Err(format!("“{}” cannot go inside itself.", name_of(from)));
+  }
+  if there(to)?.is_some() {
+    return Err(format!("There is already a “{}” there.", name_of(to)));
+  }
+  fs::rename(from, to).map_err(|e| e.to_string())
+}
+
+fn name_of(p: &Path) -> String {
+  p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// What is at a place, without following a link; None if nothing is.
+fn there(p: &Path) -> Result<Option<fs::FileType>, String> {
+  match fs::symlink_metadata(p) {
+    Ok(m) => Ok(Some(m.file_type())),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// `dir` must be inside the folder, after following links.
+fn inside(root: &Path, dir: &Path) -> Result<(), String> {
+  let real_root = fs::canonicalize(root).map_err(|_| "The folder is not there any more.".to_string())?;
+  if fs::canonicalize(dir).map_err(|e| e.to_string())?.starts_with(&real_root) {
+    return Ok(());
+  }
+  Err(format!("“{}” leads outside the folder.", name_of(dir)))
+}
+
+/// A place something can be moved from or to, or deleted at: not the folder itself, and in a folder that is inside it.
+fn own_place(root: &Path, p: &Path) -> Result<(), String> {
+  if p == root {
+    return Err("That is the folder itself.".into());
+  }
+  inside(root, p.parent().ok_or("no folder")?)
 }
 
 /// Save one file where the user says, with the system's Save dialog. False if they cancel. What it holds is the whole
@@ -304,7 +383,60 @@ pub async fn file_open(app: tauri::AppHandle, window: tauri::WebviewWindow, type
 
 #[cfg(test)]
 mod tests {
-  use super::decode;
+  use super::{decode, move_at, remove_at};
+  use std::{fs, path::PathBuf};
+
+  /// A new folder for one test, with a folder beside it that must stay as it is.
+  fn place(name: &str) -> (PathBuf, PathBuf) {
+    let base = std::env::temp_dir().join(format!("chimerikal-folders-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let (root, beside) = (base.join("root"), base.join("beside"));
+    for d in [root.join("art/in"), beside.clone()] {
+      fs::create_dir_all(d).unwrap();
+    }
+    fs::write(root.join("a.txt"), "a").unwrap();
+    fs::write(root.join("art/in/b.txt"), "b").unwrap();
+    fs::write(beside.join("keep.txt"), "keep").unwrap();
+    (root, beside)
+  }
+
+  #[test]
+  fn moves_without_taking_the_place_of_anything() {
+    let (root, beside) = place("move");
+    move_at(&root, &root.join("a.txt"), &root.join("art/c.txt")).unwrap();
+    assert_eq!(fs::read_to_string(root.join("art/c.txt")).unwrap(), "a");
+    fs::write(root.join("a.txt"), "new").unwrap();
+    assert!(move_at(&root, &root.join("a.txt"), &root.join("art/c.txt")).is_err());
+    assert_eq!(fs::read_to_string(root.join("art/c.txt")).unwrap(), "a");
+    assert!(move_at(&root, &root.join("art"), &root.join("art/in/art")).is_err());
+    assert!(move_at(&root, &root.join("no"), &root.join("yes")).is_err());
+    assert!(move_at(&root, &root, &root.join("x")).is_err());
+    assert!(move_at(&root, &root.join("a.txt"), &beside.join("a.txt")).is_err());
+    move_at(&root, &root.join("art"), &root.join("pictures")).unwrap();
+    assert_eq!(fs::read_to_string(root.join("pictures/in/b.txt")).unwrap(), "b");
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+  }
+
+  #[test]
+  fn deletes_only_what_it_is_told_to() {
+    let (root, beside) = place("remove");
+    assert!(remove_at(&root, &root.join("art"), false).is_err());
+    assert!(root.join("art/in/b.txt").exists());
+    remove_at(&root, &root.join("gone.txt"), false).unwrap();
+    assert!(remove_at(&root, &root, true).is_err());
+    assert!(remove_at(&root, &beside.join("keep.txt"), false).is_err());
+    // A link in it leads outside: the link goes, and what it leads to stays.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&beside, root.join("art/link")).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(root.join("art").join("link")).arg(&beside).status().unwrap().success());
+    assert!(remove_at(&root, &root.join("art/link/keep.txt"), false).is_err());
+    assert!(move_at(&root, &root.join("a.txt"), &root.join("art/link/a.txt")).is_err());
+    remove_at(&root, &root.join("art"), true).unwrap();
+    assert!(!root.join("art").exists() && root.join("a.txt").exists());
+    assert_eq!(fs::read_to_string(beside.join("keep.txt")).unwrap(), "keep");
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+  }
 
   #[test]
   fn decodes_paths() {

@@ -15,13 +15,13 @@ interface DirHandle {
   values(): AsyncIterable<{ kind: 'file' | 'directory'; name: string }>;
   getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DirHandle>;
   getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>;
-  removeEntry(name: string): Promise<void>;
+  removeEntry(name: string, o?: { recursive?: boolean }): Promise<void>;
   queryPermission?(d: { mode: Mode }): Promise<PermissionState>;
   requestPermission?(d: { mode: Mode }): Promise<PermissionState>;
 }
 interface FileHandle {
   getFile(): Promise<File>;
-  createWritable(): Promise<{ write(t: string | Blob): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{ write(t: string | Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
 }
 type Mode = 'read' | 'readwrite';
 interface Saved {
@@ -120,6 +120,33 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     return { dirPath: parts.join('/'), name };
   };
 
+  async function remove(folder: string, path: string, kind?: FolderEntry['kind']) {
+    const { dirPath, name } = split(path);
+    if (!writable.has(folder)) throw new Error('Changing files in this folder has not been allowed yet.');
+    await (async () => (await dir(folder, dirPath)).removeEntry(name, { recursive: kind === 'folder' }))().catch(e => {
+      if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e;
+    });
+  }
+  async function copyFile(from: DirHandle, name: string, to: DirHandle, as: string) {
+    const file = await (await from.getFileHandle(name)).getFile();
+    const target = await to.getFileHandle(as, { create: true });
+    const w = await target.createWritable();
+    try {
+      await w.write(file);
+      await w.close();
+    } catch (e) {
+      await w.abort().catch(() => {});
+      throw e;
+    }
+    if ((await target.getFile()).size !== file.size) throw new Error(`“${name}” could not be copied whole.`);
+  }
+  async function copyAll(from: DirHandle, to: DirHandle) {
+    for await (const e of from.values()) {
+      if (e.kind === 'directory') await copyAll(await from.getDirectoryHandle(e.name), await to.getDirectoryHandle(e.name, { create: true }));
+      else await copyFile(from, e.name, to, e.name);
+    }
+  }
+
   return {
     available: !!pickFolder,
     async pick(o) {
@@ -186,12 +213,18 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
       await w.write(data);
       await w.close();
     },
-    async remove(folder, path) {
-      const { dirPath, name } = split(path);
+    remove,
+    async makeFolder(folder, path) {
+      await dir(folder, path, true);
+    },
+    // The browser cannot move what is on the disk: copy it, then delete the old one once all of it is there.
+    async move(folder, from, to, kind) {
+      const a = split(from), b = split(to);
+      const source = await dir(folder, a.dirPath), target = await dir(folder, b.dirPath);
       if (!writable.has(folder)) throw new Error('Changing files in this folder has not been allowed yet.');
-      await (async () => (await dir(folder, dirPath)).removeEntry(name))().catch(e => {
-        if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e;
-      });
+      if (kind === 'folder') await copyAll(await source.getDirectoryHandle(a.name), await target.getDirectoryHandle(b.name, { create: true }));
+      else await copyFile(source, a.name, target, b.name);
+      await remove(folder, from, kind);
     },
     onChange(f) {
       subs.add(f);

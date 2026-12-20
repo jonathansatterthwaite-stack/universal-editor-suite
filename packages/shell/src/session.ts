@@ -13,6 +13,7 @@
  */
 import { deserialize, isError, type Layout } from '@chimerikal/layout-core';
 import type { Json, Selection } from '@chimerikal/plugin-api';
+import { readChanges } from './changes';
 import type { SavedProject } from './project';
 
 export const SESSION_VERSION = 1;
@@ -147,10 +148,11 @@ export function readSession(raw: unknown, problems: string[] = []): Session | un
     const docs: SavedProject['docs'] = {};
     if (isObj(data.project.docs))
       for (const [id, x] of Object.entries(data.project.docs))
-        if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}), ...Object.fromEntries((['to', 'dir', 'from'] as const).flatMap(k => (typeof x[k] === 'string' && x[k] ? [[k, x[k]]] : []))) };
+        if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}), ...Object.fromEntries((['to', 'dir', 'from', 'fromDir'] as const).flatMap(k => (typeof x[k] === 'string' && x[k] ? [[k, x[k]]] : []))) };
     project = {
       ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}),
       docs,
+      ...(readChanges(data.project.changes).length ? { changes: readChanges(data.project.changes) } : {}),
       ...(Array.isArray(data.project.removed) ? { removed: data.project.removed.filter((p): p is string => typeof p === 'string') } : {}),
     };
   }

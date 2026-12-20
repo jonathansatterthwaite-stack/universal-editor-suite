@@ -2,19 +2,31 @@
 
 ## The Outliner
 
-The Outliner lists what is open. The button beside its name switches between two views.
+The Outliner shows everything you are working on as one tree: your Project's folder, with each Document in its place in it.
+While no folder is open, it lists just the Documents.
 
-**Documents** shows every Document, with what is inside it: the headings of a Rich Text, the shapes of a Drawing, the collections in Data.
+![The Outliner with a Project open: three folders, two Documents and some other files. A dot marks the new folder and the photo moved into it, and a deleted file is crossed out](images/outliner.png)
 
-- Click something to select it. Hold Ctrl or Shift to select several things in the same Document.
-- Press **Enter** to show the selected Document in an editor. You can also right-click it and choose **Show in Editor**.
-- Double-click a Document, or press **F2**, to rename it.
-- Press **Delete** to delete a Document.
+It follows you. The Document you are working in is highlighted and opened, so you see what is inside it: the headings of
+a Rich Text, the shapes of a Drawing, the collections in Data. Nothing else in the tree moves. If you close that
+Document in the tree, it stays closed.
+
+- Click something to select it. Hold Ctrl or Shift to select several things.
+- Click a folder to open or close it.
+- Double-click a Document, or press **Enter**, to show it in an editor. Other files are listed too, but cannot be opened
+  here yet.
 - Right-click for more, such as duplicating and exporting.
-- The **+** in the header makes a new Document of any kind, and shows it.
 
-**Files** shows the folder your Project is saved in. Document files are marked. Double-click one, or press
-**Enter**, to show it in an editor. Other files are listed too, but cannot be opened here.
+### Arrange the folder
+
+- **Make a folder:** right-click where it should go and choose **Folder**, then type its name.
+- **Make a Document:** right-click a folder and choose a kind. The **+** in the header does the same for the folder you are in.
+- **Rename:** press **F2**.
+- **Move:** drag it to another folder, or to the empty space below to put it in the top folder. You can also right-click it and choose **Move to Folder…**.
+- **Delete:** press **Delete**.
+
+**Nothing on your disk changes until you save.** Until then, an orange dot marks what is new, moved, renamed or changed, and what
+you deleted is crossed out. Point at one to see what Save will do. Ctrl+Z undoes any of it.
 
 ## Properties
 

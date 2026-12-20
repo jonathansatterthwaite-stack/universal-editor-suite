@@ -90,7 +90,18 @@ function memoryFiles(start: Record<string, string>) {
     },
     readBlob: async () => { throw new Error('missing'); },
     write: async (_f, p, t) => void disk.set(p, t as string),
-    remove: async (_f, p) => void disk.delete(p),
+    async remove(_f, p) {
+      for (const k of [...disk.keys()]) if (k === p || k.startsWith(`${p}/`)) disk.delete(k);
+    },
+    // An empty folder is kept as a file with a name nobody uses.
+    makeFolder: async (_f, p) => void disk.set(`${p}/.keep`, ''),
+    async move(_f, from, to) {
+      for (const [k, v] of [...disk]) {
+        if (k !== from && !k.startsWith(`${from}/`)) continue;
+        disk.delete(k);
+        disk.set(to + k.slice(from.length), v);
+      }
+    },
     onChange: () => () => {},
   };
   return { files, disk, deny: () => (canWrite = false) };
@@ -211,5 +222,187 @@ describe('the Project', () => {
     await u.project.save();
     expect([...u.fs.disk.keys()]).toEqual(['Hall.scene.json']);
     expect(readDocFile(u.fs.disk.get('Hall.scene.json')!, 'scene')).toEqual({ data: { n: 2 } });
+  });
+});
+
+describe('changing the folder', () => {
+  const scene = (n: number) => docFileText('scene', { n });
+  async function opened(start: Record<string, string>, confirm = true) {
+    const t = setup(start, confirm);
+    await t.project.open();
+    for (const dir of ['', ...new Set(Object.keys(start).flatMap(p => (p.includes('/') ? [p.slice(0, p.lastIndexOf('/'))] : [])))]) await t.project.list(dir);
+    const tree = async (dir = ''): Promise<string[]> => {
+      const out: string[] = [];
+      for (const e of (await t.project.list(dir)).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const p = dir ? `${dir}/${e.name}` : e.name;
+        if (e.name === '.keep') continue;
+        out.push(p + (e.change ? ` (${e.change}${e.was ? ` from ${e.was}` : ''})` : ''));
+        if (e.kind === 'folder' && e.change !== 'deleted') out.push(...(await tree(p)));
+      }
+      return out;
+    };
+    const disk = () => [...t.fs.disk.keys()].filter(k => !k.endsWith('.keep')).sort();
+    return { ...t, tree, disk, doc: (p: string) => t.project.docAt(p)! };
+  }
+
+  it('waits for Save, and Undo takes each change back', async () => {
+    const t = await opened({ 'art/Hall.scene.json': scene(1), 'art/ref.png': 'png', 'notes.txt': 'hi' });
+    const before = t.disk();
+    expect(t.project.newFolder('old')).toBe('old');
+    expect(t.project.moveEntries({ paths: ['art'], to: 'old' })).toBe(true);
+    expect(t.project.renameEntry('notes.txt', 'read me.txt')).toBe(true);
+    expect(t.project.deleteEntries({ paths: ['old/art/ref.png'] })).toBe(true);
+    expect(t.disk()).toEqual(before);
+    expect(t.project.pending()).toBe(true);
+    expect(await t.tree()).toEqual(['old (new)', 'old/art (moved from art)', 'old/art/Hall.scene.json', 'old/art/ref.png (deleted)', 'read me.txt (moved from notes.txt)']);
+    const hall = t.doc('old/art/Hall.scene.json');
+    expect([t.project.dirOf(hall), t.project.unsaved(hall)]).toEqual(['old/art', false]);
+    expect(t.undo.labels.done).toEqual(['New folder “old”', 'Move “art” to “old”', 'Rename “notes.txt” to “read me.txt”', 'Delete “ref.png”']);
+    while (t.undo.canUndo) t.undo.undo();
+    expect(await t.tree()).toEqual(['art', 'art/Hall.scene.json', 'art/ref.png', 'notes.txt']);
+    expect(t.project.pending()).toBe(false);
+    while (t.undo.canRedo) t.undo.redo();
+    expect(await t.project.save()).toBe(true);
+    expect(t.disk()).toEqual(['old/art/Hall.scene.json', 'read me.txt']);
+    expect(t.project.pending()).toBe(false);
+    expect(t.project.pathOf(hall)).toBe('old/art/Hall.scene.json');
+  });
+
+  it('gives way when Undo after a save finds the old name taken', async () => {
+    const t = await opened({ 'Hall.scene.json': scene(1), 'a.b.txt': 'a' });
+    t.project.newFolder('art');
+    t.project.moveEntries({ paths: ['a.b.txt', 'Hall.scene.json'], to: 'art' });
+    await t.project.save();
+    const hall = t.doc('art/Hall.scene.json');
+    t.store.add({ kind: 'scene', name: 'Hall' }, { n: 2 });
+    t.fs.disk.set('a.b.txt', 'another');
+    await t.project.list('');
+    await t.project.save();
+    expect(t.disk()).toEqual(['Hall.scene.json', 'a.b.txt', 'art/Hall.scene.json', 'art/a.b.txt']);
+    t.undo.goTo(1);
+    expect(await t.project.save()).toBe(true);
+    expect(t.disk()).toEqual(['Hall.001.scene.json', 'Hall.scene.json', 'a.b.001.txt', 'a.b.txt']);
+    expect(t.project.pathOf(hall)).toBe('Hall.001.scene.json');
+  });
+
+  it('undoes after a save by doing the opposite, and says what is gone for good', async () => {
+    const t = await opened({ 'art/Hall.scene.json': scene(1), 'a.txt': 'a', 'b.txt': 'b' });
+    t.project.moveEntries({ paths: ['a.txt', 'art/Hall.scene.json'], to: 'art' });
+    t.project.renameEntry('art', 'pictures');
+    t.project.deleteEntries({ paths: ['b.txt'] });
+    await t.project.save();
+    expect(t.disk()).toEqual(['pictures/Hall.scene.json', 'pictures/a.txt']);
+    t.undo.undo();
+    expect(t.notes.at(-1)).toMatch(/“b.txt” was deleted from the disk when you saved, so it cannot come back/);
+    t.undo.undo();
+    t.undo.undo();
+    expect(await t.tree()).toEqual(['a.txt (moved from pictures/a.txt)', 'art (moved from pictures)', 'art/Hall.scene.json']);
+    t.undo.redo();
+    t.undo.redo();
+    expect(await t.tree()).toEqual(['pictures', 'pictures/Hall.scene.json', 'pictures/a.txt']);
+    t.undo.undo();
+    t.undo.undo();
+    await t.project.save();
+    expect(t.disk()).toEqual(['a.txt', 'art/Hall.scene.json']);
+  });
+
+  it('deletes a folder with its Documents, and brings both back', async () => {
+    const t = await opened({ 'art/Hall.scene.json': scene(1), 'art/x.txt': 'x', 'Yard.scene.json': scene(2) });
+    const fresh = t.store.create({ kind: 'scene', name: 'Fresh' }, { n: 3 });
+    t.project.place(fresh, 'art');
+    expect(t.project.deleteEntries({ paths: ['art', 'art/x.txt'], docs: [t.doc('Yard.scene.json')] })).toBe(true);
+    expect(t.store.documents()).toEqual([]);
+    expect(await t.tree()).toEqual(['Yard.scene.json (deleted)', 'art (deleted)']);
+    expect(t.notes.at(-1)).toBe('Deleted 2 things and the 2 Documents in them. Save removes them from the Project; Undo brings them back.');
+    t.undo.undo();
+    expect(t.store.documents().map(d => [d.name, t.project.dirOf(d.id)]).sort()).toEqual([['Fresh', 'art'], ['Hall', 'art'], ['Yard', '']]);
+    t.undo.redo();
+    expect(await t.project.save()).toBe(true);
+    expect(t.disk()).toEqual([]);
+    // The folder was removed from the disk: the Documents still come back, where they were.
+    t.undo.undo();
+    expect(t.notes.at(-1)).toMatch(/only the Documents in it come back/);
+    await t.project.save();
+    expect(t.disk()).toEqual(['Yard.scene.json', 'art/Fresh.scene.json', 'art/Hall.scene.json']);
+  });
+
+  it('asks before it deletes what the app cannot bring back', async () => {
+    const t = await opened({ 'a.txt': 'a', 'Hall.scene.json': scene(1) }, false);
+    t.project.deleteEntries({ paths: ['Hall.scene.json'] });
+    expect(await t.project.save()).toBe(true);
+    t.project.deleteEntries({ paths: ['a.txt'] });
+    expect(await t.project.save()).toBe(false);
+    expect(t.disk()).toEqual(['a.txt']);
+    expect(t.notes.at(-1)).toMatch(/Nothing was saved/);
+  });
+
+  it('refuses what cannot be, and numbers only Documents', async () => {
+    const t = await opened({ 'art/in/z.txt': 'z', 'art/a.txt': '1', 'a.txt': '2', 'art/Hall.scene.json': scene(1), 'Hall.scene.json': scene(2), 'Über.txt': 'u' });
+    expect(t.project.moveEntries({ paths: ['art'], to: 'art/in' })).toBe(false);
+    expect(t.project.moveEntries({ paths: ['a.txt'], to: 'art' })).toBe(false);
+    expect(t.notes.at(-1)).toBe('There is already a “a.txt” in “art”.');
+    expect(t.project.renameEntry('a.txt', 'über.TXT')).toBe(false);
+    for (const bad of ['a/b', 'con', 'x.', '..']) expect(t.project.renameEntry('a.txt', bad), bad).toBe(false);
+    expect(t.project.renameEntry('no.txt', 'x')).toBe(false);
+    expect(t.project.pending()).toBe(false);
+    const hall = t.doc('Hall.scene.json');
+    expect(t.project.moveEntries({ paths: ['Hall.scene.json'], to: 'art' })).toBe(true);
+    expect(t.project.pathOf(hall)).toBe('art/Hall.001.scene.json');
+    expect(t.project.newFolder('art')).toBe('art.001');
+    await t.project.save();
+    expect(t.store.info(hall)!.name).toBe('Hall');
+    expect(t.disk()).toEqual(['a.txt', 'art/Hall.001.scene.json', 'art/Hall.scene.json', 'art/a.txt', 'art/in/z.txt', 'Über.txt'].sort());
+  });
+
+  it('puts new Documents in their folder, wherever that goes', async () => {
+    const t = await opened({ 'art/x.txt': 'x' });
+    const a = t.store.create({ kind: 'scene', name: 'A' }, { n: 1 });
+    t.project.newFolder('new');
+    t.project.moveEntries({ docs: [a], to: 'new' });
+    t.project.renameEntry('new', 'drawings');
+    t.project.moveEntries({ paths: ['drawings'], to: 'art' });
+    expect(t.project.dirOf(a)).toBe('art/drawings');
+    expect(await t.tree()).toEqual(['art', 'art/drawings (new)', 'art/x.txt']);
+    t.undo.undo();
+    t.undo.undo();
+    expect(t.project.dirOf(a)).toBe('new');
+    t.undo.undo();
+    expect(t.project.dirOf(a)).toBe('');
+    for (let i = 0; i < 3; i++) t.undo.redo();
+    await t.project.save();
+    expect(t.disk()).toEqual(['art/drawings/A.scene.json', 'art/x.txt']);
+    // It was new when it was moved, and has a file now.
+    for (let i = 0; i < 3; i++) t.undo.undo();
+    expect(t.project.pathOf(a)).toBe('A.scene.json');
+  });
+
+  it('leaves the old folder alone when everything is saved in another', async () => {
+    const t = await opened({ 'Hall.scene.json': scene(1), 'a.txt': 'a' });
+    t.project.newFolder('art');
+    t.project.moveEntries({ paths: ['Hall.scene.json', 'a.txt'], to: 'art' });
+    const old = new Map(t.fs.disk);
+    t.fs.disk.clear();
+    t.fs.files.pick = async () => ({ id: 'f2', name: 'Other', ready: true });
+    t.fs.files.folders = () => [{ id: 'f2', name: 'Other', ready: true }];
+    expect(await t.project.saveAs()).toBe(true);
+    expect(t.disk()).toEqual(['art/Hall.scene.json']);
+    expect(old.has('a.txt')).toBe(true);
+    t.undo.undo();
+    expect(t.notes.at(-1)).toMatch(/another folder/);
+    expect(t.project.pending()).toBe(false);
+  });
+
+  it('keeps what is not saved yet across a restart', async () => {
+    const t = await opened({ 'art/Hall.scene.json': scene(1) });
+    t.project.renameEntry('art', 'pictures');
+    const snap = JSON.parse(JSON.stringify(t.project.snapshot()));
+    expect(snap.changes).toEqual([{ op: 'move', from: 'art', to: 'pictures', kind: 'folder' }]);
+    const u = setup(Object.fromEntries(t.fs.disk));
+    const hall = t.doc('pictures/Hall.scene.json');
+    u.store.add({ id: hall, kind: 'scene', name: 'Hall' }, { n: 1 });
+    u.project.restore(snap);
+    expect(u.project.pathOf(hall)).toBe('pictures/Hall.scene.json');
+    await u.project.save();
+    expect([...u.fs.disk.keys()]).toEqual(['pictures/Hall.scene.json']);
   });
 });

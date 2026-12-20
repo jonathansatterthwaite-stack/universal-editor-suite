@@ -28,7 +28,7 @@ The **Built** column says how much of each mockup the app has today. Where a moc
 | 18 | [One engine, any domain](#18--one-engine-any-domain) | Creatures, skill tree, course plan, state machine | DV4 | Yes |
 | 19 | [A Representation, suggested](#19--a-representation-suggested) | Suggestion banner and the proposed Graph schema | DV4 | Yes; drawn in the prototype's layout |
 | 20 | [The same data, as a Graph](#20--the-same-data-as-a-graph) | One Representation menu; graph edits are Operations | DV4 | Yes; drawn in the prototype's layout |
-| 21 | [Making, finding and deleting Documents](#21--making-finding-and-deleting-documents) | Document selector, templates, Outliner Documents mode, empty state | 3–4 | Yes |
+| 21 | [Making, finding and deleting Documents](#21--making-finding-and-deleting-documents) | Document selector, templates, Outliner, empty state | 3–4 | Yes |
 
 "Drawn in the prototype's layout": the prototype kept its panels and Operation timeline inside the Area. In the app, an Area shows one thing (PLAN.md §3): those panels are in Properties and the steps are in the Undo History editor, as mockup 12 shows.
 
@@ -37,7 +37,7 @@ The **Built** column says how much of each mockup the app has today. Where a moc
 > The mockups show a Text Editor for plain text. Since 2026-12-20 it shows Rich Text too (called Flow until then), and Shapes is called Drawing Editor.
 
 ## 01 · Window anatomy
-![Window anatomy: top bar with the project name, workspace tabs, a Canvas with its Document selector and toolbar, the Outliner in Documents mode, Properties, a Text Editor and the Undo History, each numbered](images/01-window-anatomy.png)
+![Window anatomy: top bar with the project name, workspace tabs, a Canvas with its Document selector and toolbar, the Outliner, Properties, a Text Editor and the Undo History, each numbered](images/01-window-anatomy.png)
 
 A Canvas, an Outliner and Properties all show the same Document, so selecting the Blur node highlights it in all three. That is the "editors are views; data lives outside them" rule from PLAN.md §3 made visible. The Canvas has no sidebar: what it shows about the Selection is in Properties, below its Fields, as the Canvas's **Editor panels**.
 
@@ -121,7 +121,7 @@ How fit tests and suggestions work: [DATA-VISUALIZER.md §5](DATA-VISUALIZER.md#
 ![The course data shown as a graph inside the Data Visualizer, with the Representation menu, Schema button, year tiers, the stored record in the data's own field names, and graph edits on the Operation timeline](images/20-graph-mode.png)
 
 ## 21 · Making, finding and deleting Documents
-![The Data Visualizer's Document selector menu open with the Data Documents, New, Duplicate, Delete and the templates; Shapes showing its empty state after its Scene was deleted; the Outliner in Documents mode with one Document being renamed and the right-click menu on another; the Undo History listing data.new, data.duplicate and data.delete calls](images/21-documents.png)
+![The Data Visualizer's Document selector menu open with the Data Documents, New, Duplicate, Delete and the templates; Shapes showing its empty state after its Scene was deleted; the Outliner with one Document being renamed and the right-click menu on another; the Undo History listing data.new, data.duplicate and data.delete calls](images/21-documents.png)
 
 Any Plugin can add templates for any Document kind; the example ones come from `plugins/example-documents`, which only development builds include (PLAN.md §6.2). How deleting interacts with saving: PLAN.md §8.1.
 

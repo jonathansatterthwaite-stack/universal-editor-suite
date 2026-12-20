@@ -69,6 +69,8 @@ function memoryFiles() {
     write: async () => {},
     readBlob: async () => new Blob(),
     remove: async () => {},
+    makeFolder: async () => {},
+    move: async () => {},
     onChange: () => () => {},
   } satisfies HostFiles;
   return {

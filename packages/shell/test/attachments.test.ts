@@ -62,6 +62,10 @@ function app(disk: Record<string, Map<string, string | Blob>>, o: { kept?: Map<s
       disk[f]!.set(p, data);
     },
     remove: async (f, p) => void disk[f]!.delete(p),
+    makeFolder: async () => {},
+    async move(f, from, to) {
+      for (const [k, v] of [...disk[f]!]) if (k === from || k.startsWith(`${from}/`)) disk[f]!.delete(k), disk[f]!.set(to + k.slice(from.length), v);
+    },
   };
   const undo = new UndoStack(), store = new DataStore(undo), notes: string[] = [];
   const kept = o.kept ?? new Map();
@@ -73,7 +77,7 @@ function app(disk: Record<string, Map<string, string | Blob>>, o: { kept?: Map<s
   const kinds = new Map<string, KindInfo>([['flow', { id: 'flow', title: 'Flow', plugin: 'p', extension: '.flow.json' }]]);
   const project = createProject({
     files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => true, replaced() {},
-    attachments: { save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
+    attachments: { hold: (data, from) => attachments.hold(data, from), save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
   });
   const start = (used: string[] = []) => createAttachments({ files, store: db, homes: d => project.homes(d), used: () => new Set(used), notify: m => notes.push(m) });
   let attachments = start();

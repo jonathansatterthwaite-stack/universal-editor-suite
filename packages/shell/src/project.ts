@@ -6,11 +6,16 @@
  * folder. Files the app did not open are never written over. docs/format.md says what is on disk, and in which order
  * a save changes it, so that a crash part-way loses nothing.
  *
+ * What the user does to the folder itself (new folders, files and folders moved, renamed or deleted) waits for Save
+ * too, as a list of changes (changes.ts). `paths` and `saved` say where a Document's file is on the disk; everything
+ * Plugins see is where it will be.
+ *
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
  */
 import { eachOf, type DataStore, type KindInfo, type UndoStack } from '@chimerikal/core';
-import type { FilesService, FolderInfo, Json, ProjectService } from '@chimerikal/plugin-api';
+import type { FileStat, FilesService, FolderEntry, FolderInfo, Json, ProjectEntry, ProjectService } from '@chimerikal/plugin-api';
+import { after, back, deletions, forward, inside, results, withChange, type FolderChange } from './changes';
 
 export const DOC_FORMAT = 'chimerikal.document';
 export const DOC_VERSION = 1;
@@ -121,7 +126,7 @@ export interface ProjectDeps {
   /** Write the session now. Every save waits for it, so after a crash the session is never older than the files, and it knows which new files the save was writing. */
   keepSession?: () => Promise<void>;
   /** Puts the files a Document refers to in the folder it is saved in (attachments.ts). */
-  attachments?: { save(doc: string, data: Json, to: { folder: string; dir: string }): Promise<string[]>; clear(): void };
+  attachments?: { save(doc: string, data: Json, to: { folder: string; dir: string }): Promise<string[]>; hold(data: Json, from: { folder: string; dir: string }): Promise<void>; clear(): void };
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
@@ -131,9 +136,11 @@ export interface SavedProject {
   /**
    * `to`: the new file a save is about to write for it. If the app dies, the file may be there or not.
    * `dir`: the folder a Document with no file yet goes in. `from`: the folder that still holds its attachments, until
-   * Save As has copied them.
+   * Save As has copied them, and `fromDir` where in it, if not where the Document is now.
    */
-  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string }>;
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string }>;
+  /** What else is to be done in the folder at the next Save. */
+  changes?: FolderChange[];
   /** Files no Document has any more, removed at the next Save. */
   removed?: string[];
 }
@@ -148,6 +155,15 @@ export interface HostProject extends ProjectService {
   restore(s: SavedProject): void;
   saveAs(): Promise<boolean>;
   removed(): string[];
+  /** Whether Save has something to do. */
+  pending(): boolean;
+  /** Put a Document that has no file yet in a folder of the Project. */
+  place(doc: string, dir: string): void;
+  /** The user's changes to the folder, each one Undo step. They say so and change nothing if that cannot be done. */
+  newFolder(path: string): string | false;
+  renameEntry(path: string, name: string): boolean;
+  moveEntries(o: { paths?: string[]; docs?: string[]; to: string }): boolean;
+  deleteEntries(o: { paths?: string[]; docs?: string[] }): boolean;
   /** Where a Document's attachments are: the folder it is in or will be saved in, then the one Save As takes it from. */
   homes(doc: string): { folder: string; dir: string }[];
   /** A new Document made from another goes in the same folder, where its attachments are. */
@@ -160,9 +176,20 @@ export function createProject(d: ProjectDeps): HostProject {
   const saved = new Map<string, { path: string; text: string }>();
   /** The folder a Document without a file goes in, if not the top one. */
   const dirs = new Map<string, string>();
-  /** The folder on disk Save As takes a Document from, until it is saved in the new one. */
-  const from = new Map<string, string>();
-  const dirOf = (doc: string) => (paths.has(doc) ? parentPath(paths.get(doc)!) : (dirs.get(doc) ?? ''));
+  /** Where Save As takes a Document's attachments from, until it is saved in the new folder. */
+  const from = new Map<string, { folder: string; dir: string }>();
+  /** What the user did to the folder since the last save. */
+  let changes: FolderChange[] = [];
+  /** Counts what saves did: an Undo step from before one cannot just put the list back as it was. */
+  let epoch = 0;
+  const step = () => (epoch++, revision++);
+  /** Where a Document is for the user, and the folder on the disk it is in or would be in now. */
+  const placeOf = (doc: string) => (paths.has(doc) ? forward(changes, paths.get(doc)!) : undefined);
+  const dirOf = (doc: string) => {
+    const p = placeOf(doc);
+    return p === undefined ? (dirs.get(doc) ?? '') : parentPath(p);
+  };
+  const diskDir = (doc: string) => (paths.has(doc) ? parentPath(paths.get(doc)!) : (back(changes, dirs.get(doc) ?? '') ?? ''));
   /** New files a save is about to write. After a restart, with what was to be in them. */
   const moving = new Map<string, { path: string; text?: string }>();
   /** Files to remove that no Document has any more: a renamed one's old file, or a deleted one's. Kept until they are gone. */
@@ -170,8 +197,18 @@ export function createProject(d: ProjectDeps): HostProject {
   /** Files whose Document was deleted (Undo can still bring it back, with its file). Save removes them. */
   const removed = () => [...new Set([...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id)).map(([, p]) => p)])];
   const subs = new Set<() => void>();
-  const emit = () => subs.forEach(f => f());
-  d.store.onChange(e => (e.type === 'data' || e.type === 'documents') && emit());
+  /** The open Documents by where they are, worked out again after a change. */
+  let byPlace: Map<string, string> | undefined;
+  const docsByPlace = () => (byPlace ??= new Map(d.store.documents().flatMap(x => { const p = placeOf(x.id); return p === undefined ? [] : [[p, x.id] as const]; })));
+  const emit = () => {
+    byPlace = undefined;
+    subs.forEach(f => f());
+  };
+  let revision = 0;
+  d.store.onChange(e => {
+    if (e.type === 'documents') revision++;
+    if (e.type === 'data' || e.type === 'documents') emit();
+  });
   d.files.onChange(emit);
 
   /** The data as text, kept for as long as the data is: whether a Document is saved is asked for all of them at every change. */
@@ -220,7 +257,8 @@ export function createProject(d: ProjectDeps): HostProject {
   async function open(folder?: string): Promise<boolean> {
     d.store.flush();
     const changed = savable().filter(x => unsaved(x.id));
-    if (changed.length && !(await d.confirm(`Open another folder and lose the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}?`))) return false;
+    const lost = [changed.length && `the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}`, changes.length && 'what you moved, renamed, made or deleted in this folder since the last save'].filter(Boolean);
+    if (lost.length && !(await d.confirm(`Open another folder and lose ${lost.join(', and ')}?`))) return false;
     let f: FolderInfo | undefined;
     try {
       if (folder) {
@@ -259,6 +297,9 @@ export function createProject(d: ProjectDeps): HostProject {
     from.clear();
     d.attachments?.clear();
     leftover = [];
+    changes = [];
+    known.clear();
+    step();
     folderId = f.id;
     d.store.together(() => {
       for (const l of loaded) {
@@ -282,6 +323,7 @@ export function createProject(d: ProjectDeps): HostProject {
     paths.set(id, path);
     saved.set(id, { path, text });
     from.delete(id);
+    step();
   }
 
   /** Whether an open Document is saved in this file, also where names that differ only in case are one file. */
@@ -309,7 +351,9 @@ export function createProject(d: ProjectDeps): HostProject {
   async function plan(f: FolderInfo) {
     const items: SaveItem[] = savable()
       .filter(x => extOf(x.kind))
-      .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(dirs.get(x.id)!, 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }));
+      .map(x => ({ id: x.id, name: x.name, ext: extOf(x.kind)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(diskDir(x.id), 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }))
+      // Its folder is not on the disk yet, because something before that went wrong: it waits for the next save.
+      .filter(x => paths.has(x.id) || !dirs.get(x.id) || back(changes, dirs.get(x.id)!) !== undefined);
     // What each folder holds now, so a new file never takes the name of one the app did not open.
     const listing = new Map<string, Set<string>>();
     for (const dir of new Set(items.map(it => parentPath(it.saved?.path ?? it.path ?? '')))) {
@@ -330,11 +374,19 @@ export function createProject(d: ProjectDeps): HostProject {
     d.store.flush();
     const without = savable().filter(x => !extOf(x.kind));
     const gone = removed();
+    // The app can bring back its own Documents, but not these.
+    const lost = deletions(changes);
+    if (lost.length && !(await d.confirm(`Saving deletes ${lost.map(x => (x.kind === 'folder' ? `the folder “${x.path}” with everything in it` : `“${x.path}”`)).join(', ')} from “${f.name}” for good. Delete and save?`))) {
+      d.notify('Nothing was saved. Undo brings back what you deleted.');
+      return false;
+    }
     await finishMoves(f);
     const written = new Set<string>();
     const failed: string[] = [];
+    const rearranged = await carryOut(f, failed);
+    const trouble = failed.length;
     const missing = new Set<string>();
-    for (let round = 0; round < 3 && !failed.length; round++) {
+    for (let round = 0; round < 3 && failed.length === trouble; round++) {
       const writes = await plan(f);
       if (round && !writes.length) break;
       for (const w of writes) if (w.path !== saved.get(w.id)?.path) moving.set(w.id, { path: w.path });
@@ -346,7 +398,7 @@ export function createProject(d: ProjectDeps): HostProject {
           const text = textOf(w.id);
           const file = fileText(w.id);
           // Its attachments first, so no file ever refers to one that is not there.
-          for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (dirOf(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
+          for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (diskDir(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
           await d.files.write(f.id, w.path, file);
           took(w.id, w.path, text);
           written.add(w.id);
@@ -359,13 +411,13 @@ export function createProject(d: ProjectDeps): HostProject {
       leftover = removed();
       for (const [id] of [...paths]) {
         if (d.store.info(id)) continue;
-        paths.delete(id);
-        saved.delete(id);
+        lose(id);
       }
       for (const r of [...leftover]) {
         try {
           if (!(await inUse(f, r))) await d.files.remove(f.id, r);
           leftover = leftover.filter(x => x !== r);
+          revision++;
         } catch (e) {
           failed.push(`${r} could not be removed: ${message(e)}`);
         }
@@ -375,7 +427,8 @@ export function createProject(d: ProjectDeps): HostProject {
     for (const x of without) d.notify(`“${x.name}” was not saved: its kind of Document has no file type.`, { kind: 'error' });
     if (missing.size) d.notify(`Not found, so not copied: ${[...missing].join(', ')}.`, { kind: 'error' });
     if (failed.length) d.notify(`The save did not finish. ${failed.join(' ')}`, { kind: 'error' });
-    else if (!written.size && !gone.length) d.notify('Nothing has changed since the last save.');
+    else if (!written.size && !gone.length && !rearranged) d.notify('Nothing has changed since the last save.');
+    else if (!written.size && !gone.length) d.notify(`Saved what you changed in <b>${f.name}</b>.`);
     else {
       const parts = [written.size && `saved ${written.size === 1 ? '1 Document' : `${written.size} Documents`}`, gone.length && `removed ${gone.length === 1 ? 'the file of 1 deleted Document' : `the files of ${gone.length} deleted Documents`}`].filter(Boolean).join(' and ');
       d.notify(`${parts[0]!.toUpperCase()}${parts.slice(1)} in <b>${f.name}</b>.`);
@@ -413,20 +466,356 @@ export function createProject(d: ProjectDeps): HostProject {
     if (!f) return false;
     // Everything is new to that folder: keep each Document's place inside it, but own no file there yet.
     if (f.id !== folderId) {
+      const old = info();
+      const arranged = changes.some(c => c.op !== 'make');
       // Their attachments are still in the old folder, for those that are not on their way from one before it.
-      if (folderId) for (const x of savable()) if (!from.has(x.id)) from.set(x.id, folderId);
+      if (folderId) for (const x of savable()) if (!from.has(x.id)) from.set(x.id, { folder: folderId, dir: diskDir(x.id) });
+      for (const x of savable()) {
+        const at = placeOf(x.id);
+        if (at !== undefined) paths.set(x.id, at);
+      }
+      // Folders the user made go along, and what was done to the files of the old one stays undone there.
+      changes = [...results(changes)].flatMap(([path, r]): FolderChange[] => (r.change === 'new' ? [{ op: 'make', path }] : []));
+      known.clear();
+      step();
       saved.clear();
       moving.clear();
       leftover = [];
+      if (old && arranged) d.notify(`“${old.name}” stays as it was: what you moved, renamed or deleted there was not saved.`);
     }
     folderId = f.id;
     return inTurn(f);
   }
 
+  // ---- the folder itself ----
+
+  /** What was seen on the disk, by its path there. */
+  const known = new Map<string, FolderEntry['kind']>();
+
+  /** A Document has no file any more: if it comes back, it goes where that was. */
+  function lose(id: string) {
+    const p = paths.get(id);
+    if (p !== undefined) dirs.set(id, forward(changes, parentPath(p) || '') ?? '');
+    paths.delete(id);
+    saved.delete(id);
+  }
+
+  /** Do the changes to the folder on the disk, one by one. Says whether there were any; what went wrong goes in `failed`. */
+  async function carryOut(f: FolderInfo, failed: string[]): Promise<boolean> {
+    let did = false;
+    const names = async (dir: string) => (await d.files.list(f.id, dir).catch(() => [] as FolderEntry[])).map(e => e.name);
+    const exact = async (p: string) => (await names(parentPath(p))).includes(baseOf(p));
+    /** Also a file under another spelling that this disk takes for the same one: only the disk knows that. */
+    const isThere = async (p: string, kind: FolderEntry['kind']) => (await exact(p)) || (kind === 'file' && (await taken(p)) && (await d.files.stat(f.id, p).then(() => true, () => false)));
+    /** Also one whose name differs only in case: on many disks that is the same place. */
+    const taken = async (p: string) => (await names(parentPath(p))).some(n => foldName(n) === foldName(baseOf(p)));
+    const onDisk = (p: string) => d.files.read(f.id, p).then(t => JSON.parse(t) as Json).catch(() => null);
+    while (changes.length) {
+      let c = changes[0]!;
+      if (c.op === 'move' && c.from !== c.to && foldName(c.from) === foldName(c.to)) {
+        // Only the case changes: by another name in between, or the copy and the original could be one file.
+        let by = `${c.to}.renaming`;
+        for (let n = 1; await taken(by); n++) by = `${c.to}.renaming${n}`;
+        changes = [{ ...c, to: by }, { op: 'move', from: by, to: c.to, kind: c.kind }, ...changes.slice(1)];
+        c = changes[0]!;
+      }
+      try {
+        const there = c.op !== 'move' || (await isThere(c.from, c.kind));
+        if (c.op === 'move' && there && !c.started && (await taken(c.to))) throw new Error(`there is already a “${baseOf(c.to)}” there`);
+        if (!c.started) changes = [(c = { ...c, started: true }), ...changes.slice(1)];
+        // The session knows what was done before this, and that this has begun.
+        await d.keepSession?.();
+        if (c.op === 'move' && there) {
+          // A Document that goes to another folder takes its attachments along, and first: its file never refers to one that is not there.
+          const { from: own, to } = c;
+          const doc = [...paths].find(([, p]) => p === own)?.[0];
+          if (doc && parentPath(own) !== parentPath(to)) {
+            // Those in the file too, and those of a deleted one: Undo may bring them back.
+            const saved = await onDisk(own);
+            await d.attachments?.save(doc, [d.store.get(doc) ?? null, saved], { folder: f.id, dir: parentPath(to) });
+          }
+        }
+        // The pictures of the Documents in it go with the folder. Undo brings those Documents back, so they are kept in the app.
+        if (c.op === 'delete') for (const p of paths.values()) if (inside(p, c.path) !== undefined) await d.attachments?.hold(await onDisk(p), { folder: f.id, dir: parentPath(p) });
+        if (c.op === 'make') await d.files.makeFolder(f.id, c.path);
+        else if (c.op === 'delete') await d.files.remove(f.id, c.path, c.kind);
+        // Gone from where it was: moved by a save the app died in, or by something else. Either way there is nothing to do.
+        else if (there) await d.files.move(f.id, c.from, c.to, c.kind);
+      } catch (e) {
+        failed.push(`${c.op === 'move' ? `“${c.from}” could not be moved to “${c.to}”` : `“${c.path}” could not be ${c.op === 'make' ? 'made' : 'deleted'}`}: ${message(e)}.`);
+        if (!(await started(f, c))) changes = [(({ started: _, ...x }) => x)(c) as FolderChange, ...changes.slice(1)];
+        break;
+      }
+      did = true;
+      done(c);
+    }
+    return did;
+  }
+  /** Whether a move that went wrong may have left something where it was going. */
+  const started = async (f: FolderInfo, c: FolderChange) => c.op === 'move' && !!c.started && (await d.files.list(f.id, parentPath(c.to)).catch(() => [])).some(e => e.name === baseOf(c.to));
+
+  /** The first change is on the disk now: what is known of the disk moves with it. */
+  function done(c: FolderChange) {
+    changes = changes.slice(1);
+    step();
+    for (const [id, p] of [...paths]) {
+      const now = after(c, p);
+      if (now === undefined) lose(id);
+      else if (now !== p) {
+        paths.set(id, now);
+        const s = saved.get(id);
+        if (s) saved.set(id, { ...s, path: after(c, s.path) ?? s.path });
+      }
+    }
+    leftover = leftover.flatMap(p => after(c, p) ?? []);
+    const was = [...known];
+    known.clear();
+    for (const [p, k] of was) {
+      const now = after(c, p);
+      if (now !== undefined) known.set(now, k);
+    }
+    if (c.op === 'make') known.set(c.path, 'folder');
+  }
+
+  /** Every folder the user sees because a Document is in it, though it may not be on the disk. */
+  const docDirs = () => new Set(savable().flatMap(x => { const parts = dirOf(x.id).split('/').filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join('/')); }));
+  /** What is at a place, as the user sees it and as far as the app has looked. */
+  function kindAt(path: string): FolderEntry['kind'] | undefined {
+    if (path === '') return 'folder';
+    const at = back(changes, path);
+    return docsByPlace().has(path) ? 'file' : (results(changes).get(path)?.kind ?? (at === undefined ? undefined : known.get(at)) ?? (docDirs().has(path) ? 'folder' : undefined));
+  }
+  /** The names in a folder, as far as the app has looked, but not that of `but`. */
+  function namesIn(dir: string, but?: string): Set<string> {
+    const out = new Set<string>();
+    const see = (p: string | undefined) => p !== undefined && p !== but && p !== '' && parentPath(p) === dir && out.add(foldName(baseOf(p)));
+    for (const p of known.keys()) see(forward(changes, p));
+    for (const p of results(changes).keys()) see(p);
+    for (const p of docsByPlace().keys()) see(p);
+    for (const p of docDirs()) see(p);
+    return out;
+  }
+  const isOpen = () => {
+    if (info()) return true;
+    d.notify('That needs a Project: open a folder, or save in one, first.', { kind: 'error' });
+    return false;
+  };
+  const refuse = (m: string) => (d.notify(m, { kind: 'error' }), false as const);
+
+  /** Change the folder as one Undo step: `list` in order, and Documents with no file yet put in a folder. */
+  function rearrange(label: string, list: FolderChange[], put: { docs: string[]; to: string } = { docs: [], to: '' }) {
+    const was = { changes, epoch, dirs: new Map(dirs), folder: folderId };
+    /** Save As may have gone to another folder since, which has none of these files. */
+    const elsewhere = () => folderId !== was.folder && (d.notify('That was done in another folder, which stays as it is.'), true);
+    const go = (cs: readonly FolderChange[]) => {
+      for (const c of cs) {
+        changes = withChange(changes, c);
+        for (const [id, dir] of dirs) if (dir) dirs.set(id, after(c, dir) ?? dir);
+      }
+    };
+    /** Put a Document in a folder, whether or not it has been saved since. */
+    const send = (doc: string, dir: string) => {
+      const p = placeOf(doc);
+      if (p === undefined) dirs.set(doc, dir);
+      else if (parentPath(p) !== dir) go([{ op: 'move', from: p, to: freeIn(dir, baseOf(p), p, extOf(d.store.info(doc)?.kind ?? '')), kind: 'file' }]);
+    };
+    /** The Documents whose own files move: a save may give such a file another name. */
+    const moved = new Map(list.flatMap(c => (c.op === 'move' ? [[c, docsByPlace().get(c.from)] as const] : [])));
+    /** Move something once a save has come between: the name it had, or is to have, may be taken by now. */
+    const shift = (c: FolderChange & { op: 'move' }, from: string, to: string) => {
+      const doc = moved.get(c);
+      if (doc && d.store.info(doc)) return send(doc, parentPath(to));
+      go([{ ...c, from, to: freeIn(parentPath(to), baseOf(to), from) }]);
+    };
+    const redo = () => {
+      if (elsewhere()) return;
+      if (epoch === was.epoch) go(list);
+      else for (const c of list) c.op === 'move' ? shift(c, c.from, c.to) : go([c]);
+      for (const id of put.docs) send(id, put.to);
+      revision++;
+      emit();
+    };
+    const undo = () => {
+      if (elsewhere()) return;
+      if (epoch === was.epoch) {
+        // Nothing was saved since: the list is as it was, and so are the places of the Documents there were.
+        for (const c of [...list].reverse()) if (c.op === 'move') for (const [id, dir] of dirs) dirs.set(id, after({ ...c, from: c.to, to: c.from }, dir) ?? dir);
+        changes = was.changes;
+        for (const id of put.docs) dirs.delete(id);
+        for (const [id, dir] of was.dirs) dirs.set(id, dir);
+      } else {
+        for (const id of put.docs) send(id, was.dirs.get(id) ?? '');
+        for (const c of [...list].reverse()) takeBack(c);
+      }
+      revision++;
+      emit();
+    };
+    /** Undo a change that a save may have carried out. */
+    function takeBack(c: FolderChange) {
+      if (c.op === 'make') return go([{ op: 'delete', path: c.path, kind: 'folder' }]);
+      if (c.op === 'move') return shift(c, c.to, c.from);
+      const last = changes.at(-1);
+      if (last?.op === 'delete' && last.path === c.path) return void (changes = changes.slice(0, -1));
+      if (c.kind === 'folder' && kindAt(c.path) === undefined) go([{ op: 'make', path: c.path }]);
+      d.notify(`“${c.path}” was deleted from the disk when you saved${c.kind === 'folder' ? ', so only the Documents in it come back' : ', so it cannot come back'}.`, { kind: 'error' });
+    }
+    redo();
+    d.undo.push({ label, project: true, undo, redo });
+  }
+  /** Where something goes in a folder: under its name, numbered before the ending if that is taken by anything but itself (`own`). */
+  function freeIn(dir: string, name: string, own: string, ext = /[^.]\.[^.]+$/.exec(name) ? name.slice(name.lastIndexOf('.')) : ''): string {
+    const names = namesIn(dir, own);
+    return joinPath(dir, !names.has(foldName(name)) ? name : name.toLowerCase().endsWith(ext.toLowerCase()) && ext ? fileNameFor(name.slice(0, -ext.length), ext, names) : fileNameFor(name, '', names));
+  }
+  /** Those of these that are not inside another of them: that one takes them along. */
+  const outermost = (list: string[]) => [...new Set(list)].filter(p => p && !list.some(q => q && inside(p, q)));
+  const nameThem = (names: string[]) => (names.length === 1 ? `“${names[0]}”` : `${names.length} things`);
+
+  /** Only what was listed can be changed, so a wrong path never becomes a change that Save stumbles over. */
+  const unseen = (p: string) => `“${p}” was not found. If it is in the folder, open the folder it is in first.`;
+  function newFolder(path: string): string | false {
+    if (!isOpen()) return false;
+    const dir = parentPath(path);
+    if (kindAt(dir) !== 'folder') return refuse(`There is no folder “${dir}”.`);
+    const at = joinPath(dir, fileNameFor(baseOf(path), '', namesIn(dir)));
+    rearrange(`New folder “${baseOf(at)}”`, [{ op: 'make', path: at }]);
+    return at;
+  }
+  function renameEntry(path: string, name: string): boolean {
+    const to = name.trim();
+    const doc = docsByPlace().get(path);
+    if (doc) return d.store.rename(doc, to), true;
+    if (!isOpen()) return false;
+    const kind = kindAt(path);
+    if (!kind || !path) return refuse(unseen(path));
+    if (!to || to === baseOf(path)) return false;
+    if (safeFileName(to) !== to) return refuse(`“${to}” cannot be a name on every computer: leave out \\ / : * ? " < > | and a dot at the end.`);
+    const at = joinPath(parentPath(path), to);
+    if (namesIn(parentPath(path), path).has(foldName(to))) return refuse(`There is already a “${to}” there.`);
+    rearrange(`Rename “${baseOf(path)}” to “${to}”`, [{ op: 'move', from: path, to: at, kind }]);
+    return true;
+  }
+  function moveEntries(o: { paths?: string[]; docs?: string[]; to: string }): boolean {
+    if (!isOpen()) return false;
+    const { to } = o;
+    if (kindAt(to) !== 'folder') return refuse(`There is no folder “${to}”.`);
+    const list: FolderChange[] = [];
+    const names: string[] = [];
+    const taken = namesIn(to);
+    for (const p of outermost([...(o.paths ?? []), ...(o.docs ?? []).flatMap(id => placeOf(id) ?? [])])) {
+      const kind = kindAt(p);
+      if (!kind) return refuse(unseen(p));
+      if (parentPath(p) === to) continue;
+      if (inside(to, p) !== undefined) return refuse(`“${baseOf(p)}” cannot go inside itself.`);
+      const doc = docsByPlace().get(p);
+      let at = joinPath(to, baseOf(p));
+      if (taken.has(foldName(baseOf(p)))) {
+        // A Document is known by its own name, so its file can have a number. The name of anything else is the user's.
+        if (!doc) return refuse(`There is already a “${baseOf(p)}” in ${to ? `“${to}”` : 'the top folder'}.`);
+        const ext = extOf(d.store.info(doc)!.kind) ?? '';
+        at = joinPath(to, fileNameFor(baseOf(p).slice(0, baseOf(p).length - ext.length), ext, taken));
+      }
+      taken.add(foldName(baseOf(at)));
+      list.push({ op: 'move', from: p, to: at, kind });
+      names.push(doc ? d.store.info(doc)!.name : baseOf(p));
+    }
+    const docs = (o.docs ?? []).filter(id => d.store.info(id) && placeOf(id) === undefined && dirOf(id) !== to);
+    names.push(...docs.map(id => d.store.info(id)!.name));
+    if (!names.length) return false;
+    rearrange(`Move ${nameThem(names)} to ${to ? `“${to}”` : 'the top folder'}`, list, { docs, to });
+    return true;
+  }
+  function deleteEntries(o: { paths?: string[]; docs?: string[] }): boolean {
+    const list: FolderChange[] = [];
+    const docs = new Set((o.docs ?? []).filter(id => d.store.info(id)));
+    const names = [...docs].map(id => d.store.info(id)!.name);
+    let within = 0;
+    for (const p of outermost(o.paths ?? [])) {
+      const doc = docsByPlace().get(p), kind = kindAt(p);
+      if (doc) {
+        if (!docs.has(doc)) docs.add(doc), names.push(d.store.info(doc)!.name);
+        continue;
+      }
+      if (!kind) return refuse(unseen(p));
+      names.push(baseOf(p));
+      list.push({ op: 'delete', path: p, kind });
+      // Its Documents close with it, also those that were not saved yet.
+      if (kind === 'folder') for (const x of savable()) if (inside(dirOf(x.id), p) !== undefined && !docs.has(x.id)) docs.add(x.id), within++;
+    }
+    if (!names.length) return false;
+    const label = `Delete ${nameThem(names)}`;
+    const files = list.length || [...docs].some(id => saved.has(id));
+    d.store.flush();
+    d.undo.together(label, () => {
+      if (list.length) rearrange(label, list);
+      d.store.together(() => docs.forEach(id => d.store.delete(id)));
+    });
+    d.notify(`Deleted ${nameThem(names)}${within ? ` and the ${within === 1 ? 'Document' : `${within} Documents`} in ${names.length === 1 ? 'it' : 'them'}` : ''}. ${files ? `Save removes ${names.length === 1 ? 'it' : 'them'} from the Project; ` : ''}Undo brings ${names.length === 1 ? 'it' : 'them'} back.`);
+    return true;
+  }
+
+  async function list(dir: string): Promise<ProjectEntry[]> {
+    const f = info();
+    if (!f?.ready) return [];
+    const at = back(changes, dir);
+    const found = at === undefined ? [] : (await d.files.list(f.id, at)).map(e => ({ ...e }));
+    // A Document renamed only in case may keep its file under the old spelling, on a disk where that is one file.
+    for (const p of at === undefined ? [] : paths.values()) {
+      if (parentPath(p) !== at || found.some(e => e.name === baseOf(p))) continue;
+      const same = found.find(e => foldName(e.name) === foldName(baseOf(p)));
+      if (same) same.name = baseOf(p);
+    }
+    // Something was moved meanwhile: look where it is now.
+    if (back(changes, dir) !== at) return list(dir);
+    if (at !== undefined) {
+      const now = new Map(found.map(e => [joinPath(at, e.name), e.kind]));
+      for (const p of [...known.keys()]) if (parentPath(p) === at && !now.has(p)) known.delete(p);
+      for (const [p, k] of now) known.set(p, k);
+    }
+    const out = new Map<string, ProjectEntry>();
+    for (const e of found) {
+      const p = forward(changes, joinPath(at!, e.name));
+      if (p !== undefined && parentPath(p) === dir) out.set(baseOf(p), { name: baseOf(p), kind: e.kind });
+    }
+    for (const [p, r] of results(changes)) {
+      if (parentPath(p) !== dir) continue;
+      const was = back(changes, p);
+      out.set(baseOf(p), { name: baseOf(p), kind: r.kind, change: r.change, ...(r.change === 'moved' && was !== undefined ? { was } : {}) });
+    }
+    for (const p of docDirs()) if (parentPath(p) === dir && !out.has(baseOf(p))) out.set(baseOf(p), { name: baseOf(p), kind: 'folder', change: 'new' });
+    // Not if something else has its name now.
+    for (const x of deletions(changes)) if (parentPath(x.path) === dir && !out.has(baseOf(x.path))) out.set(baseOf(x.path), { name: baseOf(x.path), kind: x.kind, change: 'deleted' });
+    for (const p of removed()) {
+      const now = forward(changes, p);
+      if (now !== undefined && parentPath(now) === dir && out.has(baseOf(now))) out.set(baseOf(now), { name: baseOf(now), kind: 'file', change: 'deleted' });
+    }
+    return [...out.values()];
+  }
+  async function stat(path: string): Promise<FileStat> {
+    const at = back(changes, path);
+    if (!folderId || at === undefined) throw new Error(`“${path}” is not on the disk yet.`);
+    return d.files.stat(folderId, at);
+  }
+
   return {
     folder: info,
-    pathOf: doc => paths.get(doc),
-    docAt: path => [...paths].find(([, p]) => p === path)?.[0],
+    pathOf: placeOf,
+    docAt: path => docsByPlace().get(path),
+    dirOf,
+    list,
+    revision: () => revision,
+    stat,
+    newFolder,
+    renameEntry,
+    moveEntries,
+    deleteEntries,
+    place(doc, dir) {
+      if (!folderId || paths.has(doc)) return;
+      dirs.set(doc, dir);
+      revision++;
+      emit();
+    },
+    pending: () => savable().some(x => unsaved(x.id)) || removed().length > 0 || changes.length > 0,
     unsaved,
     open,
     save,
@@ -436,25 +825,27 @@ export function createProject(d: ProjectDeps): HostProject {
       return () => subs.delete(f);
     },
     removed,
-    homes: doc => [...(folderId ? [folderId] : []), ...(from.has(doc) ? [from.get(doc)!] : [])].map(folder => ({ folder, dir: dirOf(doc) })),
+    homes: doc => [...(folderId ? [{ folder: folderId, dir: diskDir(doc) }] : []), ...(from.has(doc) ? [from.get(doc)!] : [])],
     beside: (doc, other) => void (dirOf(other) && dirs.set(doc, dirOf(other))),
     snapshot: () => ({
       ...(folderId ? { folder: folderId } : {}),
       ...(removed().length ? { removed: removed() } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(from.has(x.id) ? { from: from.get(x.id) } : {}) }])),
+      ...(changes.length ? { changes: [...changes] } : {}),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
       folderId = s.folder;
+      changes = s.changes ?? [];
       leftover = Array.isArray(s.removed) ? s.removed.filter(p => typeof p === 'string') : [];
       for (const [id, x] of Object.entries(s.docs)) {
         if (!d.store.info(id)) continue;
         // The session was written just before the save, so it holds what the save was writing.
         if (x.to) moving.set(id, { path: x.to, text: fileText(id) });
         if (x.dir) dirs.set(id, x.dir);
-        if (x.from) from.set(id, x.from);
+        if (x.path) paths.set(id, x.path);
+        if (x.from) from.set(id, { folder: x.from, dir: x.fromDir ?? diskDir(id) });
         if (!x.path) continue;
-        paths.set(id, x.path);
         // An unsaved one still owns its file; its text is unknown, so it never matches.
         saved.set(id, { path: x.path, text: x.unsaved ? '' : textOf(id) });
       }

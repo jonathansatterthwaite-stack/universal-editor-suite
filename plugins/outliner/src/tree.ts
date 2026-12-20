@@ -1,8 +1,8 @@
 /**
- * The Outliner's Files mode without the DOM: a folder's listing as a Document, the rows that are visible, and
- * where the keys move. The editor (index.ts) draws the rows; these functions decide what they are.
+ * The Project's folder as a Document: its listing, read folder by folder as they are opened, and how Properties
+ * describes what is in it. rows.ts makes the rows of the tree from it.
  */
-import type { FolderEntry, Json, PropertyPanel } from '@chimerikal/plugin-api';
+import type { Json, ProjectEntry, PropertyPanel } from '@chimerikal/plugin-api';
 
 /** One entry of a Folder Document. `children` is set once the folder has been read. */
 export interface FileNode {
@@ -11,6 +11,9 @@ export interface FileNode {
   size?: number;
   modified?: number;
   type?: string;
+  /** What the next Save does to it, and where it is on the disk until then. */
+  change?: ProjectEntry['change'];
+  was?: string;
 }
 /** The data of a Folder Document. Item ids are paths inside the folder; '' is the folder itself. */
 export interface FolderData {
@@ -19,14 +22,6 @@ export interface FolderData {
   name: string;
   items: Record<string, FileNode>;
 }
-export interface Row {
-  path: string;
-  name: string;
-  depth: number;
-  kind: 'file' | 'folder';
-  expanded: boolean;
-}
-
 /** Hidden by default, as in VS Code (files.exclude). */
 export const EXCLUDE = ['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db'];
 
@@ -38,13 +33,15 @@ export const asFolder = (data: Json | undefined): FolderData | undefined =>
   data && typeof data === 'object' && !Array.isArray(data) && typeof data.folder === 'string' ? (data as unknown as FolderData) : undefined;
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-/** Folders first, then by name the way people count: file2 before file10. */
-export function sortEntries(entries: FolderEntry[]): FolderEntry[] {
-  return [...entries].sort((a, b) => (a.kind === b.kind ? collator.compare(a.name, b.name) || (a.name < b.name ? -1 : 1) : a.kind === 'folder' ? -1 : 1));
+/** Names the way people count: file2 before file10. */
+export const byName = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+/** Folders first, then by name. */
+export function sortEntries(entries: ProjectEntry[]): ProjectEntry[] {
+  return [...entries].sort((a, b) => (a.kind === b.kind ? byName(a.name, b.name) : a.kind === 'folder' ? -1 : 1));
 }
 
 /** The data with `path`'s listing put in: new entries added, gone ones removed with everything inside them. */
-export function withListing(data: FolderData, path: string, entries: FolderEntry[], exclude = EXCLUDE): FolderData {
+export function withListing(data: FolderData, path: string, entries: ProjectEntry[], exclude = EXCLUDE): FolderData {
   const items = { ...data.items };
   const kept = sortEntries(entries.filter(e => !exclude.includes(e.name)));
   const names = new Set(kept.map(e => e.name));
@@ -56,7 +53,8 @@ export function withListing(data: FolderData, path: string, entries: FolderEntry
   }
   for (const e of kept) {
     const p = join(path, e.name);
-    if (!items[p]) items[p] = { kind: e.kind };
+    const { change: _c, was: _w, ...known } = items[p] ?? { kind: e.kind };
+    items[p] = { ...known, ...(e.change ? { change: e.change } : {}), ...(e.was ? { was: e.was } : {}) };
   }
   items[path] = { ...(items[path] ?? { kind: 'folder' }), children: kept.map(e => e.name) };
   return { ...data, items };
@@ -67,54 +65,6 @@ export const loadedFolders = (data: FolderData) =>
   Object.keys(data.items)
     .filter(p => data.items[p]!.children)
     .sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.split('/').length - b.split('/').length));
-
-/** The visible rows, top to bottom. The folder itself is not a row: its contents are the top level. */
-export function rows(data: FolderData, expanded: ReadonlySet<string>): Row[] {
-  const out: Row[] = [];
-  const walk = (dir: string, depth: number) => {
-    for (const name of data.items[dir]?.children ?? []) {
-      const path = join(dir, name);
-      const node = data.items[path];
-      if (!node) continue;
-      const open = node.kind === 'folder' && expanded.has(path);
-      out.push({ path, name, depth, kind: node.kind, expanded: open });
-      if (open) walk(path, depth + 1);
-    }
-  };
-  walk('', 0);
-  return out;
-}
-
-export type KeyMove = { select?: string; toggle?: string };
-/** What a navigation key does from the active row, as in VS Code's explorer. */
-export function keyMove(list: Row[], active: string | undefined, key: string): KeyMove | undefined {
-  const i = list.findIndex(r => r.path === active);
-  const at = list[i];
-  const to = (k: number) => list[Math.max(0, Math.min(list.length - 1, k))]?.path;
-  switch (key) {
-    case 'ArrowDown': return { select: i < 0 ? to(0) : to(i + 1) };
-    case 'ArrowUp': return { select: i < 0 ? to(0) : to(i - 1) };
-    case 'Home': return { select: to(0) };
-    case 'End': return { select: to(list.length - 1) };
-    case 'ArrowRight':
-      if (!at || at.kind !== 'folder') return undefined;
-      return at.expanded ? (list[i + 1]?.depth === at.depth + 1 ? { select: list[i + 1]!.path } : undefined) : { toggle: at.path };
-    case 'ArrowLeft':
-      if (!at) return undefined;
-      if (at.kind === 'folder' && at.expanded) return { toggle: at.path };
-      return parentOf(at.path) ? { select: parentOf(at.path) } : undefined;
-    case 'Enter': case ' ':
-      return at?.kind === 'folder' ? { toggle: at.path } : undefined;
-  }
-  return undefined;
-}
-
-/** The rows from `a` to `b`, inclusive, for Shift+click. */
-export function rangeBetween(list: Row[], a: string | undefined, b: string): string[] {
-  const i = list.findIndex(r => r.path === a), j = list.findIndex(r => r.path === b);
-  if (i < 0 || j < 0) return [b];
-  return list.slice(Math.min(i, j), Math.max(i, j) + 1).map(r => r.path);
-}
 
 // ---- How Properties describes a file ----
 
@@ -159,5 +109,6 @@ export function describe(data: Json, item: string | undefined): PropertyPanel[] 
     fields.push({ label: 'Size', value: node.size === undefined ? '…' : formatSize(node.size) });
     fields.push({ label: 'Modified', value: node.modified === undefined ? '…' : new Date(node.modified).toLocaleString() });
   }
+  if (node.change) fields.push({ label: 'At the Next Save', value: node.change === 'deleted' ? 'Deleted' : node.change === 'new' ? 'Made' : `Moved here from ${node.was ?? 'elsewhere'}` });
   return [{ title: node.kind === 'folder' ? 'Folder' : 'File', fields }];
 }

@@ -1285,3 +1285,46 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 | Text vs Rich Text as one kind | A Text must keep every character. Rich Text that happens to have no formatting still has paragraphs, and is another file. |
 | Make Plain Text vs Export as Plain Text | One changes the Document, the other writes a copy. Both use the same code. |
 | Make Rich Text vs importing Markdown | Both read Markdown. The first keeps every line break, and everything that is not formatting, since the text was not written as Markdown. |
+
+
+# Fortieth review: one tree, and a folder that waits for Save (2026-12-20)
+
+## 141. Documents and Files as one tree (applied)
+**Found:** asked for by the author. The Outliner had two Display modes, each with its own rows, keys, ranges, selection, menu and empty page.
+
+**Applied:** one kind of row and one function that makes them (`rows.ts`). A Document is a row with a place; without a Project every place is the top. The word Display mode is gone. Should the Layout ever be listed, it can be a branch of the tree.
+
+## 142. Folder changes are the Project's, not the Outliner's (applied)
+**Found:** making, moving and deleting files could have been the Outliner talking to the disk.
+
+**Applied:** they are Commands of the app (`project.newFolder`, `.rename`, `.move`, `.delete`), so they have Undo, Run Again and the crash rules, and any Plugin can use them. Files, folders and Documents take the same four, alone or together.
+
+## 143. One list for what waits (applied)
+**Found:** Save already remembered renamed and deleted Documents in its own way. Folder changes needed the same for any file.
+
+**Applied:** a list of three changes (make, move, delete), which is also what the session holds and what Save carries out. It is kept short as it grows: a file moved twice is moved once, and one made and deleted is nothing. Renaming a Document stays as it was, since its file is named when it is written.
+
+## 144. A Command's answer (applied)
+**Found:** the host and the tests could use what a Command returns, and an editor could not. New Folder says what the folder was named, so that its name can be typed at once.
+
+**Applied:** `ctx.commands.call`, beside `run`.
+
+## 145. Undo steps of the Project (applied)
+**Found:** Undo History called a step with no Document a Layout change.
+
+**Applied:** a step says that it changed the Project. Several steps made at once can be one (`UndoStack.together`), which deleting files together with Documents needs.
+
+## 146. A menu that leads to a menu (applied)
+**Found:** Move to Folder… opened nothing. The rule that a second press on a button closes its menu also caught a menu opened twice at one point.
+
+**Applied:** the rule is for buttons only, so any Plugin can do this.
+
+## Checked and kept (fortieth review)
+
+| Pair | Why they stay |
+|---|---|
+| The Outliner vs the Document selector | The selector says what this Area shows, with the Documents it can show. The Outliner is about all of them. |
+| The Folder Document vs the Project | It is how Properties can describe a file with the rules it has for any Item. It holds no truth of its own: it is read again from `ctx.project.list`. |
+| `ctx.files` vs `ctx.project` | One is any folder the user picked, as it is. The other is the open one, as it will be. |
+| `project.delete` vs `data.delete` | Deleting one Document is the same Command from every editor, with or without a Project. |
+| Cut and Paste for files | Part of I9, one clipboard for everything. Dragging and Move to Folder… do it until then. |

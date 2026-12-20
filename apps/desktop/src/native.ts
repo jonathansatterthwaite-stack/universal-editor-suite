@@ -56,7 +56,9 @@ export function nativeFiles(invoke: Invoke): HostFiles {
       if (typeof data === 'string') return invoke<void>('folder_write', { id: folder, path, text: data });
       return invoke<void>('folder_write_bytes', new Uint8Array(await data.arrayBuffer()), { headers: { folder, path: encodeURIComponent(path) } });
     },
-    remove: async (folder, path) => (split(path), invoke<void>('folder_remove', { id: folder, path })),
+    remove: async (folder, path, kind) => (split(path), invoke<void>('folder_remove', { id: folder, path, all: kind === 'folder' })),
+    makeFolder: (folder, path) => invoke<void>('folder_make', { id: folder, path }),
+    move: async (folder, from, to) => (split(from), split(to), invoke<void>('folder_move', { id: folder, from, to })),
     onChange(f) {
       subs.add(f);
       return () => subs.delete(f);

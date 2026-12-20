@@ -138,7 +138,7 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
 
     function render() {
       const at = ctx.history.position();
-      const steps = ctx.history.steps().map(s => ({ label: s.label, from: s.doc ? ctx.data.info(s.doc)?.name ?? 'Closed Document' : 'Layout', call: s.call ?? null }));
+      const steps = ctx.history.steps().map(s => ({ label: s.label, from: s.doc ? ctx.data.info(s.doc)?.name ?? 'Closed Document' : s.project ? 'Project' : 'Layout', call: s.call ?? null }));
       const now = steps[at - 1]?.call;
       copyBtn.disabled = againBtn.disabled = !now;
       callsBtn.setAttribute('aria-pressed', String(calls));

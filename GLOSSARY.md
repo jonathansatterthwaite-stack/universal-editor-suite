@@ -119,12 +119,12 @@ The Editor type that shows the Fields of one target, picked from the target menu
 _Avoid_: Inspector, property editor, details pane
 
 **Outliner**:
-The Editor type that shows a tree of what is in the app. Its **Display mode**, picked in its Area header, says what the tree is of. **Documents** (the default) lists every open Document and its Items as its Document kind lists them; clicking an Item selects it, and Documents can be made, renamed and deleted there. **Files** shows the Project's Folder, drawn like the explorer in VS Code (folders first, then files; click a folder to open it). Files that hold Documents are marked, with a dot while unsaved, and clicking one makes its Document active; Documents not saved yet are listed above the files. Selecting in it selects Items of the Folder Document, so Properties describes the selected file.
-_Avoid_: Explorer, file tree, project panel
+The Editor type that shows what is in the app as one tree: the Project's folder, drawn like the explorer in VS Code (folders first, then Documents and files by name), with each open Document in its place and its Items under it, as its Document kind lists them. With no Project open it lists the Documents. It opens and highlights the Active document. Documents, files and folders are made, renamed, moved and deleted there as **Folder changes**. Selecting a file or folder selects an Item of the Folder Document, so Properties describes it.
+_Avoid_: Explorer, file tree, project panel, Display mode (it had two until 2026-12-20)
 
-**Display mode**:
-What an Outliner shows: Documents or Files. Others (the Layout) can be added without a new Editor type.
-_Avoid_: View, tab, source
+**Folder change**:
+A folder made, or a folder or file moved, renamed or deleted, in the app. It waits for Save, which does the same on the disk; until then the Outliner shows the folder as it will be, with a mark, and Undo takes the change back.
+_Avoid_: staged change, pending operation
 
 **Undo History**:
 The Editor type that lists every Undo step in the app, oldest first, from every Document and the Layout. The current step is highlighted; picking a step undoes or redoes until the app is there. Undone steps stay in the list, dimmed, until a new change replaces them. Under each step is the **Command call** that made it, which can be copied and run again.

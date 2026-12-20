@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest';
-import { describe, emptyFolder, formatSize, keyMove, loadedFolders, rangeBetween, rows, sortEntries, withListing, type FolderData } from '../src/tree';
+import { describe, emptyFolder, formatSize, loadedFolders, sortEntries, withListing, type FolderData } from '../src/tree';
 
 const f = (name: string) => ({ name, kind: 'file' as const });
 const d = (name: string) => ({ name, kind: 'folder' as const });
@@ -25,30 +25,16 @@ group('a folder as a Document', () => {
     let data = withListing(emptyFolder('x', 'proj'), '', [f('a.txt')]);
     data = { ...data, items: { ...data.items, 'a.txt': { kind: 'file', size: 5 } } };
     expect(withListing(data, '', [f('a.txt'), f('b.txt')]).items['a.txt']).toEqual({ kind: 'file', size: 5 });
+    // What Save does to it is as the listing says now.
+    const moved = withListing(data, '', [{ ...f('a.txt'), change: 'moved', was: 'b.txt' }]);
+    expect(moved.items['a.txt']).toEqual({ kind: 'file', size: 5, change: 'moved', was: 'b.txt' });
+    expect(describe(moved as never, 'a.txt')[0]!.fields.at(-1)).toEqual({ label: 'At the Next Save', value: 'Moved here from b.txt' });
+    expect(withListing(moved, '', [f('a.txt')]).items['a.txt']).toEqual({ kind: 'file', size: 5 });
   });
 });
 
-group('rows and keys', () => {
+group('Properties', () => {
   const data: FolderData = withListing(withListing(withListing(emptyFolder('x', 'proj'), '', [d('src'), d('docs'), f('z.md')]), 'src', [d('lib'), f('main.ts')]), 'src/lib', [f('a.ts')]);
-  const open = rows(data, new Set(['src', 'src/lib']));
-
-  it('shows the contents of expanded folders only', () => {
-    expect(rows(data, new Set()).map(r => r.path)).toEqual(['docs', 'src', 'z.md']);
-    expect(open.map(r => `${r.depth}:${r.path}`)).toEqual(['0:docs', '0:src', '1:src/lib', '2:src/lib/a.ts', '1:src/main.ts', '0:z.md']);
-  });
-
-  it('moves like VS Code: right opens then enters, left closes then goes up', () => {
-    const closed = rows(data, new Set());
-    expect(keyMove(closed, 'src', 'ArrowRight')).toEqual({ toggle: 'src' });
-    expect(keyMove(open, 'src', 'ArrowRight')).toEqual({ select: 'src/lib' });
-    expect(keyMove(open, 'src/lib/a.ts', 'ArrowLeft')).toEqual({ select: 'src/lib' });
-    expect(keyMove(open, 'src/lib', 'ArrowLeft')).toEqual({ toggle: 'src/lib' });
-    expect(keyMove(open, 'z.md', 'ArrowLeft')).toBeUndefined();
-    expect(keyMove(open, 'z.md', 'ArrowDown')).toEqual({ select: 'z.md' });
-    expect(keyMove(open, undefined, 'ArrowDown')).toEqual({ select: 'docs' });
-    expect(keyMove(open, 'docs', 'End')).toEqual({ select: 'z.md' });
-    expect(rangeBetween(open, 'src/main.ts', 'src/lib')).toEqual(['src/lib', 'src/lib/a.ts', 'src/main.ts']);
-  });
 
   it('describes a file and a folder for Properties', () => {
     const withStat: FolderData = { ...data, items: { ...data.items, 'src/main.ts': { kind: 'file', size: 2048, modified: 0 } } };

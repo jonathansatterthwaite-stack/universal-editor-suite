@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, eachOf, readKeyChanges, type Command, type FormatInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -464,7 +464,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     kinds: () => registry.kinds(),
     notify: (m, o) => activeWin.notify(m, o),
     confirm: ask,
-    attachments: { save: (doc, data, to) => attachments.save(doc, data, to), clear: () => attachments.clear() },
+    attachments: { save: (doc, data, to) => attachments.save(doc, data, to), hold: (data, from) => attachments.hold(data, from), clear: () => attachments.clear() },
     keepSession: () => save(),
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
@@ -636,7 +636,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return !!w && !!info && bringUp(w, info, a?.area);
     },
   });
-  command<{ kind?: string; template?: string; name?: string; data?: Json; show?: boolean }>({
+  command<{ kind?: string; template?: string; name?: string; data?: Json; show?: boolean; dir?: string }>({
     id: 'data.new', title: 'New Document',
     run: a => {
       const t = a?.template !== undefined ? registry.templates().find(x => x.id === a.template) : undefined;
@@ -652,6 +652,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const data = t ? code && fromTemplate(code) : (a.data ?? k.create?.() ?? {});
       if (data === undefined) return false;
       const id = store.create({ kind: k.id, name: uniqueName(a.name ?? t?.title ?? k.title, docNames()) }, data, `New ${t ? t.title : k.title}`);
+      if (a.dir) project.place(id, a.dir);
       store.setActive(id);
       if (a.show) bringUp(activeWin, store.info(id)!);
       return id;
@@ -1155,7 +1156,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
   const registry = new PluginRegistry({
     apiVersion: API_VERSION, commands, keymap, menus, settings,
-    context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), attachments: attachmentsApi, project, history }),
+    context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), attachments: attachmentsApi, project: projectFor(p.id), history }),
     error: m => (activeWin ? activeWin.notify(m, { kind: 'error' }) : problems.push(m)),
     // A Document kind's code arrived: Properties can describe its Items now.
     changed: id => {
@@ -1171,7 +1172,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       throw new Error(`The plugin “${registry.pluginOf(plugin)?.name ?? plugin}” cannot use files: its plugin.json does not ask for the “files” permission.`);
     };
     const later = async () => no();
-    return { available: false, pick: later, allowWrite: later, read: later, readBlob: later, write: later, remove: later, reopen: later, list: later, stat: later, folders: no, forget: no, onChange: () => () => {} };
+    return { available: false, pick: later, allowWrite: later, read: later, readBlob: later, write: later, remove: later, makeFolder: later, move: later, reopen: later, list: later, stat: later, folders: no, forget: no, onChange: () => () => {} };
+  };
+  /** The Project, which lists the user's files only for those Plugins too. */
+  const projectFor = (plugin: string | undefined): ProjectService => {
+    const { list, stat } = filesFor(plugin) === files ? project : filesFor(plugin);
+    return { ...project, list: path => (list as ProjectService['list'])(path), stat: path => (stat as ProjectService['stat'])(path) };
   };
   /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
   const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
@@ -1565,6 +1571,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ folder?: string }>({ id: 'project.open', title: 'Open Folder…', run: a => project.open(a?.folder) });
   command({ id: 'project.save', title: 'Save', run: () => project.save() });
   command({ id: 'project.saveAs', title: 'Save As…', run: () => project.saveAs() });
+  // What the user does to the Project's folder. The disk follows at the next Save.
+  command<{ path: string }>({ id: 'project.newFolder', title: 'New Folder', run: a => project.newFolder(a.path) });
+  command<{ path: string; name: string }>({ id: 'project.rename', title: 'Rename', run: a => project.renameEntry(a.path, a.name) });
+  command<{ paths?: string[]; docs?: string[]; to: string }>({ id: 'project.move', title: 'Move to Folder', run: a => project.moveEntries(a) });
+  command<{ paths?: string[]; docs?: string[] }>({ id: 'project.delete', title: 'Delete', run: a => project.deleteEntries(a) });
   keymap.add({ key: 'Mod+S', command: 'project.save' }, { key: 'Mod+Shift+S', command: 'project.saveAs' }, { key: 'Mod+O', command: 'project.open' });
   for (const e of [
     { menu: 'file', command: 'project.open', order: 10, group: 'open' },
@@ -1751,8 +1762,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       // The Project's name, and a dot while anything is unsaved, as most editors show it.
       const projNow = () => {
         const f = project.folder();
-        const dirty = store.documents().some(d => !registry.kind(d.kind)?.transient && project.unsaved(d.id)) || project.removed().length > 0;
-        return { name: f?.name ?? 'Unsaved', dirty, saved: !!f };
+        return { name: f?.name ?? 'Unsaved', dirty: project.pending(), saved: !!f };
       };
       const proj0 = projNow();
       const [proj, setProj] = createSignal(proj0);
@@ -1789,7 +1799,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       let lastClosed: { anchor: object; t: number } | undefined;
       function popup(anchor: HTMLElement | { x: number; y: number }, items: MenuItem[], closed?: () => void) {
         // A press on the anchor closes its open menu; the click that follows should not reopen it.
-        if (lastClosed?.anchor === anchor && performance.now() - lastClosed.t < 400) return;
+        if ('getBoundingClientRect' in anchor && lastClosed?.anchor === anchor && performance.now() - lastClosed.t < 400) return;
         const at = 'getBoundingClientRect' in anchor ? (({ left, bottom }) => ({ x: left, y: bottom + 4 }))(anchor.getBoundingClientRect()) : anchor;
         menuAnchor = anchor;
         setMenu({ ...at, items, ...(closed ? { closed } : {}) });
@@ -1804,6 +1814,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
           register: c => commands.register({ id: c.id, title: c.title ?? commands.get(c.id)?.title ?? c.id, module: titleOf(key), when: c.when, run: (a: unknown) => c.run(a as never) }),
           run: (id, a) => commands.run(id, a).ran,
+          call: (id, a) => commands.run(id, a).result,
         },
         notify: (m, o) => notify(m, { kind: o?.kind, area: o?.area ? areaOfKey(key) || undefined : undefined }),
         data: {
@@ -1847,7 +1858,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             };
           },
         },
-        project,
+        project: projectFor(registry.ownerOf('editor', type)),
         properties: { mount: properties.mount, resolve: properties.resolve, contribute: p => properties.contribute(ownerOf(wid, key), p) },
         history,
         files: filesFor(registry.ownerOf('editor', type)),

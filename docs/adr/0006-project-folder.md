@@ -21,6 +21,9 @@ document instead, which hides the structure inside a database.
   Project's top folder; a renamed one moves to its new name in the same folder. The app never writes over a file
   it did not open. Opening another Project closes the open Documents (asking first if any are unsaved) and clears
   Undo, as Blender does on loading a file.
+- What the user does to the folder in the app (since 2026-12-20: making folders, and moving, renaming and deleting files and
+  folders) waits for Save as well. Everything on the disk then changes at one moment, which the user chooses, and all of it
+  can be undone until then. Save asks before it deletes files that are not Documents.
 - Files are read and written through the files service (the File System Access API in Chrome and Edge; Rust in
   the desktop app): each writes a copy and swaps it in when it is complete.
 - Unsaved changes survive a crash or restart in the session file (PLAN.md §8), which is the crash recovery
@@ -30,6 +33,8 @@ document instead, which hides the structure inside a database.
 
 - SQLite, one file per document (ADR-0004): atomic and fast for big data, but the structure is hidden and it needs a
   native module on every OS.
+- Changing the folder at once, as VS Code does: expected from a file manager, but then moving a Document with unsaved changes
+  saves half of what was done, and Undo has to change the disk.
 - One JSON file for the whole Project: simple, but a single change rewrites everything and nothing can be arranged
   in folders.
 

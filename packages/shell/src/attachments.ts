@@ -129,6 +129,8 @@ export interface HostAttachments extends AttachmentsService {
   keep(ref: string, file: Blob): Promise<void>;
   /** Put every file a Document refers to where `to` says, unless it is there. Returns those that were nowhere to be found. Throws if one cannot be written. */
   save(doc: string, data: Json, to: Place): Promise<string[]>;
+  /** Keep every file a Document refers to from a place that is about to go: Undo may bring the Document back. */
+  hold(data: Json, from: Place): Promise<void>;
   /** Another Project is open: forget what was only known from this one. */
   clear(): void;
 }
@@ -210,6 +212,13 @@ export function createAttachments(d: AttachmentDeps): HostAttachments {
         else missing.push(path);
       }
       return missing;
+    },
+    async hold(data, from) {
+      await ready;
+      for (const ref of attachmentsIn(data)) {
+        const file = await at(from, ref);
+        if (file) await keep(ref, file);
+      }
     },
     clear() {
       kept.clear();

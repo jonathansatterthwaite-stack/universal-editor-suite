@@ -1,6 +1,6 @@
 /**
  * A long list of rows of one height, of which only those in sight are made. A change of one Document among hundreds
- * then costs as much as among ten. Both Display modes draw with it.
+ * then costs as much as among ten.
  */
 export const ROW = 22;
 /** Rows made above and below those in sight, so that scrolling a little has something to show. */

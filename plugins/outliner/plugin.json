@@ -2,8 +2,8 @@
   "id": "core.outliner",
   "name": "Outliner",
   "version": "0.1.0",
-  "apiVersion": "^0.10.12",
-  "description": "A tree of what is in the app. Its Files mode shows the Project's folder on disk.",
+  "apiVersion": "^0.10.15",
+  "description": "One tree of the Project: its folder, the Documents in it, and what is in them.",
   "main": "src/index.ts",
   "permissions": [
     "files"
@@ -39,7 +39,7 @@
       },
       {
         "id": "outliner.collapseAll",
-        "title": "Outliner: Collapse Folders",
+        "title": "Outliner: Collapse All",
         "when": "open.outliner"
       }
     ],
@@ -48,7 +48,7 @@
         "type": "text",
         "default": ".git, .svn, .hg, .DS_Store, Thumbs.db",
         "title": "Hidden Files",
-        "description": "Names the Files mode leaves out, separated by commas."
+        "description": "Names the Outliner leaves out, separated by commas."
       }
     },
     "menus": [

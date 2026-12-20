@@ -47,10 +47,11 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 |---|---|
 | Up, Down, Home, End | Move through the list |
 | Right, Left, Space | Open or close what is inside |
-| Enter | Show the Document in an editor |
+| Enter | Show the Document in an editor, or open the folder |
 | Shift+Up, Shift+Down | Select several |
-| F2 | Rename a Document |
-| Delete | Delete a Document |
+| Ctrl+A | Select everything in the tree, or everything in the Document |
+| F2 | Rename a Document, folder or file |
+| Delete | Delete it, at the next save |
 
 ## Data Visualizer
 

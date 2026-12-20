@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { DataStore, UndoStack, type KindInfo } from '@chimerikal/core';
 import type { FilesService, FolderEntry, Json } from '@chimerikal/plugin-api';
 import { attachmentPath, attachmentsIn, createAttachments, type AttachmentStore } from '../src/attachments';
-import { createProject, docFileText, readDocFile, type SavedProject } from '../src/project';
+import { forward, inside, type FolderChange } from '../src/changes';
+import { createProject, docFileText, parentPath, readDocFile, type SavedProject } from '../src/project';
 
 const EXT = '.scene.json';
 const kinds = new Map<string, KindInfo>([['scene', { id: 'scene', title: 'Scene', plugin: 'p', extension: EXT }]]);
@@ -18,6 +19,8 @@ const kinds = new Map<string, KindInfo>([['scene', { id: 'scene', title: 'Scene'
 class Disk {
   files = new Map<string, string>();
   blobs = new Map<string, Blob>();
+  /** Folders, for those with nothing in them. */
+  dirs = new Set<string>();
   /** The browser's database: it outlives the app too. */
   kept = new Map<string, { ref: string; file: Blob; added: number }>();
   constructor(readonly fold: boolean) {}
@@ -56,14 +59,17 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
     forget() {},
     async list(_f, path) {
       const out = new Map<string, FolderEntry>();
-      for (const p of [...disk.files.keys(), ...disk.blobs.keys()]) {
+      for (const p of [...disk.files.keys(), ...disk.blobs.keys(), ...[...disk.dirs].map(x => `${x}/`)]) {
         if (path && !p.startsWith(`${path}/`)) continue;
         const [head, ...more] = (path ? p.slice(path.length + 1) : p).split('/');
-        out.set(head!, { name: head!, kind: more.length ? 'folder' : 'file' });
+        if (head) out.set(head, { name: head, kind: more.length ? 'folder' : 'file' });
       }
       return [...out.values()];
     },
-    stat: async () => ({ size: 0, modified: 0 }),
+    async stat(_f, p) {
+      if (!disk.files.has(disk.key(p)) && !disk.blobs.has(p)) throw new Error('missing');
+      return { size: 0, modified: 0 };
+    },
     async read(_f, p) {
       const t = disk.files.get(disk.key(p));
       if (t === undefined) throw new Error('missing');
@@ -75,7 +81,25 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
       return b;
     },
     write: (_f, p, t) => step('write', p, () => void (typeof t === 'string' ? disk.files.set(disk.key(p), t) : disk.blobs.set(p, t))),
-    remove: (_f, p) => step('remove', p, () => void disk.files.delete(disk.key(p))),
+    async remove(_f, p, kind) {
+      if (kind !== 'folder') return step('remove', p, () => void (disk.files.delete(disk.key(p)), disk.blobs.delete(p)));
+      for (const m of [disk.files, disk.blobs]) for (const k of [...m.keys()]) if (inside(k, p)) await step('remove', k, () => void m.delete(k));
+      await step('remove', p, () => disk.dirs.forEach(x => inside(x, p) !== undefined && disk.dirs.delete(x)));
+    },
+    makeFolder: (_f, p) => step('make', p, () => void disk.dirs.add(p)),
+    // As the browser does it: one file after the other is copied, and then the old ones are deleted.
+    async move(f, from, b, kind) {
+      const a = kind === 'file' ? disk.key(from) : from;
+      if (kind === 'folder') await files.makeFolder(f, b);
+      for (const m of [disk.files, disk.blobs] as Map<string, string | Blob>[]) {
+        for (const [k, v] of [...m]) {
+          const rest = inside(k, a);
+          if (rest !== undefined) await step('write', k, () => void m.set(m === disk.files ? disk.key(b + k.slice(a.length)) : b + k.slice(a.length), v));
+        }
+      }
+      for (const x of [...disk.dirs]) if (inside(x, a)) disk.dirs.add(b + x.slice(a.length));
+      await files.remove(f, a, kind);
+    },
     onChange: () => () => {},
   };
   let session: Saved | undefined = from;
@@ -85,7 +109,7 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
     remove: async ref => void disk.kept.delete(ref),
   };
   const project = createProject({
-    attachments: { save: (...a) => attachments.save(...a), clear: () => attachments.clear() },
+    attachments: { save: (...a) => attachments.save(...a), hold: (...a) => attachments.hold(...a), clear: () => attachments.clear() },
     files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async () => true, replaced() {},
     keepSession: async () => void (session = capture()),
   });
@@ -96,14 +120,17 @@ function app(disk: Disk, from?: Saved, o: { dieAt?: number; fail?: (op: string, 
     files, store: kept, notify: m => notes.push(m), homes: doc => project.homes(doc),
     used: () => new Set(store.documents().flatMap(d => [...attachmentsIn(store.get(d.id))])),
   });
-  return { attachments, store, project, notes, capture, session: () => session, save: () => Promise.race([project.save(), death]), steps: () => steps };
+  return { attachments, store, undo, project, notes, capture, session: () => session, save: () => Promise.race([project.save(), death]), steps: () => steps };
 }
 
-/** No Document file on the disk refers to a picture that is not there. */
-function expectPictures(disk: Disk) {
+/** No Document file on the disk refers to a picture that is not there, but for one that this save deletes: nothing can bring that back. */
+function expectPictures(disk: Disk, { changes = [], removed = [] }: { changes?: FolderChange[]; removed?: string[] } = {}) {
+  const going = new Set(removed.map(p => forward(changes, p)));
   for (const [path, text] of disk.files) {
+    const now = forward(changes, path);
+    if (now === undefined || going.has(now)) continue;
     const r = readDocFile(text, 'scene');
-    if ('data' in r) for (const ref of attachmentsIn(r.data)) expect(disk.blobs.has(attachmentPath(path.includes('/') ? 'art' : '', ref)!), `${ref} of ${path}`).toBe(true);
+    if ('data' in r) for (const ref of attachmentsIn(r.data)) expect(disk.blobs.has(attachmentPath(parentPath(path), ref)!), `${ref} of ${path}`).toBe(true);
   }
 }
 
@@ -137,36 +164,79 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
       fc.record({ op: fc.constant('add' as const), name }),
       fc.record({ op: fc.constant('delete' as const), i: fc.nat(5) }),
       fc.record({ op: fc.constant('picture' as const), i: fc.nat(5), n: fc.nat(2) }),
+      // What is done to the folder: to anything in it, the user's own files and the Documents' alike.
+      fc.record({ op: fc.constant('folder' as const), i: fc.nat(9), name }),
+      fc.record({ op: fc.constant('move' as const), i: fc.nat(9), to: fc.nat(9) }),
+      fc.record({ op: fc.constant('move' as const), i: fc.nat(9), to: fc.nat(9) }),
+      fc.record({ op: fc.constant('name' as const), i: fc.nat(9), name }),
+      fc.record({ op: fc.constant('drop' as const), i: fc.nat(9) }),
+      fc.record({ op: fc.constant('undo' as const) }),
+      fc.record({ op: fc.constant('save' as const) }),
     );
     await fc.assert(
       fc.asyncProperty(fc.uniqueArray(fc.constantFrom('a', 'b', 'c', 'art/a', 'art/b'), { maxLength: 5 }), fc.array(edit, { minLength: 1, maxLength: 7 }), fc.array(fc.nat(8), { minLength: 1, maxLength: 3 }), fc.boolean(), fc.boolean(), async (start, edits, deaths, late, editAfter) => {
         const disk = new Disk(fold);
         // A file of the user's that looks like a Document but is not one: never opened, so never written over.
-        const own = [`A.001${EXT}`, 'notes.txt'];
-        for (const p of own) disk.files.set(p, 'mine');
-        start.forEach((p, n) => disk.files.set(p + EXT, docFileText('scene', n)));
+        const own = [`A.001${EXT}`, 'notes.txt', 'art/mine.txt', 'art/in/deep.txt'];
+        for (const p of own) disk.files.set(p, `mine ${p}`);
+        // Some have a picture that is only on the disk.
+        start.forEach((p, n) => {
+          const ref = `attachment:images/old-00000000000${n}.png`;
+          disk.files.set(p + EXT, docFileText('scene', n % 2 ? n : { n, ref }));
+          if (!(n % 2)) disk.blobs.set(attachmentPath(parentPath(p), ref)!, new Blob([`old ${n}`]));
+        });
         let a = app(disk, undefined, { dieAt: deaths[0] });
         await a.project.open('f');
+        /** Everything in the folder as the user sees it, folders first. */
+        const all = async () => {
+          const folders = [''], files: string[] = [];
+          for (const dir of folders) for (const x of await a.project.list(dir)) if (x.change !== 'deleted') (x.kind === 'folder' ? folders : files).push(dir ? `${dir}/${x.name}` : x.name);
+          // The app looks after the pictures.
+          const own = (p: string) => !/(^|\/)images(\/|$)/.test(p);
+          return { folders: folders.filter(own), both: [...folders.slice(1), ...files].filter(own) };
+        };
+        /** Where the user's own files are to be; the saves in between have done their part already. */
+        let mine = own.map(p => ({ was: p, now: p as string | undefined }));
+        const settle = () => mine.map(m => ({ ...m, now: m.now === undefined ? undefined : forward(a.project.snapshot().changes ?? [], m.now) }));
         let n = 100;
         for (const e of edits) {
+          const { folders, both } = await all();
+          if (e.op === 'folder') a.project.newFolder(`${folders[e.i % folders.length]}/${e.name}`.replace(/^\//, ''));
+          else if (e.op === 'move' && both.length) a.project.moveEntries({ paths: [both[e.i % both.length]!], to: folders[e.to % folders.length]! });
+          else if (e.op === 'name' && both.length) a.project.renameEntry(both[e.i % both.length]!, e.name);
+          else if (e.op === 'drop' && both.length) a.project.deleteEntries({ paths: [both[e.i % both.length]!] });
+          else if (e.op === 'undo') a.undo.undo();
+          else if (e.op === 'save' && deaths[0]! > 6) {
+            const then = settle();
+            if ((await a.save()) === 'died') return;
+            mine = then;
+          }
+          if (!['rename', 'change', 'add', 'delete', 'picture'].includes(e.op)) continue;
           const docs = a.store.documents();
           const d = 'i' in e ? docs[e.i % docs.length] : undefined;
           if (e.op === 'add') a.store.add({ kind: 'scene', name: e.name }, n++);
           else if (!d) continue;
           else if (e.op === 'rename') a.store.rename(d.id, e.name);
           else if (e.op === 'change') a.store.change(d.id, 'Edit', () => n++);
+          else if (e.op !== 'picture' && e.op !== 'delete') continue;
           else if (e.op === 'picture') {
             const ref = await a.attachments.add(new Blob([`picture ${e.n}`], { type: 'image/png' }), 'p.png');
             a.store.change(d.id, 'Insert', was => ({ v: was, ref, n: n++ }));
           } else a.store.delete(d.id);
         }
         let want = a.capture().docs;
+        mine = settle();
+        const dirs = new Map(a.store.documents().map(d => [d.id, a.project.dirOf(d.id)]));
         let result = await a.save();
         for (let k = 1; result === 'died'; k++) {
           // The session written last: before the save, or any time during it.
           a = app(disk, late ? a.capture() : a.session(), k < deaths.length ? { dieAt: deaths[k] } : {});
           expect(a.capture().docs).toEqual(want);
-          expectPictures(disk);
+          // While a folder is copied, the old one is the complete one.
+          const doing = a.project.snapshot().changes?.[0];
+          if (!(doing?.started && doing.op !== 'make' && doing.kind === 'folder')) expectPictures(disk, a.project.snapshot());
+          for (const m of mine) if (m.now !== undefined) expect([...disk.files.values()], m.was).toContain(`mine ${m.was}`);
+          for (const d of a.store.documents()) expect(a.project.dirOf(d.id)).toBe(dirs.get(d.id));
           // The user goes on working before saving again.
           const first = a.store.documents()[0];
           if (editAfter && k === 1 && first) {
@@ -176,9 +246,11 @@ describe.each([['names with case', false], ['names without case', true]])('a dis
           result = await a.save();
         }
         expect(result, a.notes.join('\n')).toBe(true);
-        expectSaved(a, disk, own);
+        expectSaved(a, disk, mine.flatMap(m => m.now ?? []));
         expectPictures(disk);
-        for (const p of own) expect(disk.files.get(p)).toBe('mine');
+        for (const m of mine) if (m.now !== undefined) expect(disk.files.get(m.now)).toBe(`mine ${m.was}`);
+        for (const d of a.store.documents()) expect(a.project.dirOf(d.id)).toBe(dirs.get(d.id));
+        expect(a.project.pending()).toBe(false);
       }),
       { numRuns: 1500 },
     );

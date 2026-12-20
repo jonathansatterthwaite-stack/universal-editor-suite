@@ -28,8 +28,10 @@ Built:
   the layout.
 - **Projects**: File › Open Folder… opens a folder on disk as the project, and
   Save (Ctrl+S) writes each Document as a JSON file in it, keeping your folders.
-  The **Outliner** shows the folder like VS Code's explorer and marks unsaved
-  Documents (in Chrome, Edge, or the desktop app on any system).
+  The **Outliner** shows the folder like VS Code's explorer, with each Document
+  in its place and what is in it. Make, move, rename and delete files and folders
+  there: the disk follows when you save (in Chrome, Edge, or the desktop app on
+  any system).
 - The **Properties** editor and the **Undo History** editor.
 - File, Edit, View, Window and Help menus, and Blender's **New Window**,
   **New Main Window** and **Duplicate Area into New Window** (or Shift+drag an Area's corner): every window shows the same data and shares one Undo history. The Undo History
@@ -41,8 +43,7 @@ Built:
   reloads when you save), turns any plugin on or off, and shows what each asks to
   access. Try `examples/sticky-note`.
 - **Documents** made, duplicated, renamed and deleted from each editor's header
-  (like Blender's data-block selector) or the **Outliner**, which lists every
-  Document and what is in it. Development builds (`npm run dev`) start with
+  (like Blender's data-block selector) or the **Outliner**. Development builds (`npm run dev`) start with
   example Documents and offer more under New; a release build (`npm run build`)
   has none.
 - **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,

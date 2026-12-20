@@ -22,8 +22,8 @@ Editors that show a Document have a **Document selector** in the header, after t
 
 **New** in the File menu makes a Document of any kind.
 
-The [Outliner](editors.md#the-outliner) lists every open Document of every kind. Clicking one there selects it, so that
-Properties and the File menu use it. To see it in an editor, press **Enter**, or right-click it and choose **Show in Editor**.
+The [Outliner](editors.md#the-outliner) shows every open Document of every kind. Clicking one there selects it, so that
+Properties and the File menu use it. To see it in an editor, double-click it or press **Enter**.
 
 It opens in the editor of its kind that you used last. If there is none on screen, the app says so, and shows the Document in
 the next one you open.
@@ -39,13 +39,19 @@ desktop app.
 - **File › Save As…** (Ctrl+Shift+S) writes all of them to another folder.
 - **File › Open Folder…** (Ctrl+O) opens a folder you saved before, with every Document in it.
 
-An orange dot marks what is not saved yet: beside a Document in the Outliner, and beside the Project's name at the top left.
+An orange dot marks what is not saved yet: in the Outliner, and beside the Project's name at the top left.
+
+You can arrange the folder in the [Outliner](editors.md#arrange-the-folder) too: make folders, and move, rename or delete
+anything in it. Save does the same to the folder on your disk.
 
 Good to know:
 
 - Opening another folder closes the Documents you have open. If any have unsaved changes, the app asks first.
 - Deleting a Document removes its file the next time you save. Until then, Ctrl+Z brings back both.
-- Other files in the folder are left alone.
+- Other files in the folder are left alone, unless you move, rename or delete them yourself. Save asks before it deletes
+  one, because it is then gone for good: it does not go to the recycle bin.
+- **Save As** copies your Documents and their pictures to the other folder, not the other files. The folder you leave stays as it was
+  at the last save.
 - Files saved before December 2026 that end in `.flow.json` still open. They become `.richtext.json` at the next save.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
   in this browser, so save to a folder anything you want to keep.

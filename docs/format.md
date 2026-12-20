@@ -91,16 +91,25 @@ save of that file replaces it. In a browser, a crash while a *new* file is writt
 
 **The files and the session agree.** A save goes in this order:
 
-1. Decide where each changed Document goes. A new name is always one that no file has, not even a file that another
+1. Make, move and delete what the user arranged in the Outliner, one at a time and in the order that was done (see below).
+2. Decide where each changed Document goes. A new name is always one that no file has, not even a file that another
    Document is leaving in this save.
-2. Write the session, with every open Document in it, and for each one the new file it is about to get (`to`).
-3. Write the new and changed files. The attachments of a Document (§5) go before the Document itself.
-4. Remove the old files of renamed and deleted Documents. One that cannot be removed is tried again at the next save.
-5. If that set free a name a Document should have had (two that traded names, say), go round again.
+3. Write the session, with every open Document in it, and for each one the new file it is about to get (`to`).
+4. Write the new and changed files. The attachments of a Document (§5) go before the Document itself.
+5. Remove the old files of renamed and deleted Documents. One that cannot be removed is tried again at the next save.
+6. If that set free a name a Document should have had (two that traded names, say), go round again.
 
 So whenever the app dies, the session holds every Document as it was when Save was pressed, or newer. After a restart
 the Documents come from the session. The next save takes over a new file the session had announced, if it holds exactly
 what was being written, and finishes the rest.
+
+**Folder changes.** Folders made, and files and folders moved, renamed or deleted, wait for a save in the session's
+`project.changes`, a list of `{ op: "make" | "move" | "delete", … }` with paths as they were at that point in the list. Before
+each one the session is written, with that change marked `started`, so a save that died in the middle of one can tell whether
+it was done, and go on from there. When a Document goes to another folder without its whole folder, its pictures go there
+first, as copies. If what should move or go is not there any more, there is nothing to do. Before a folder is deleted, the pictures of the
+Documents in it are kept in the app, so that Undo can bring those Documents back whole. The browser has no way to move a
+folder, so there it is copied and the old one is removed once the copy is complete.
 
 A save of several files is not one step: after a crash, some files on disk may be new and others old until the next
 save. Where names that differ only in case are one file (Windows and macOS, usually), a Document renamed from `hall` to
@@ -129,7 +138,7 @@ attachment:images/moon-3f2a9c1b0d4e.png
 - Until the first save, added files are kept in the browser's own database, beside the session, so a restart does not
   lose them.
 - Save As… copies them to the new folder. A file that cannot be found is named in a message, and the reference stays.
-- **The app never deletes these files from the Project.** A picture taken out of a Document stays on the disk, since
+- **The app never deletes these files from the Project** by itself. A picture taken out of a Document stays on the disk, since
   Undo, or a Document that is not open, may still need it.
 - Addresses on the web are not references, and nothing is loaded from them.
 
