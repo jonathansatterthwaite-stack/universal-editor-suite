@@ -19,7 +19,7 @@
  * The engine knows nothing about any domain. A Graph schema says:
  *   bind       – where the nodes and connections live in the data, and what the from/to fields are called
  *   node       – which field is the label, the tier (optional: derived when absent), the colour group, the subtitle
- *   relations  – words for forward / backward / sideways
+ *   relations  – words for forward / backward / sideways, and `colors` for their lines
  *   progress   – what "reached" means (owned, learned, completed…), or null
  *   qualities  – typed Qualities on every connection, each with a visual encoding. A Quality with
  *                perWay: true can differ for each direction; it is stored in `when` / `whenBack`
@@ -55,6 +55,7 @@ import { keepFolds, morph, panel } from './panel';
   };
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
+  let count = 0;
   function create(R, opts = {}) {
     const o = Object.assign({ rep: 'graph', view: 'all', speed: 1 }, opts);
     let S, nodes, conns, progress, sel = null, trace = null, busy = false, nextId = 1;
@@ -158,6 +159,8 @@ import { keepFolds, morph, panel } from './panel';
     // ---------- Derived relations & traversal ----------
     const rel = e => { const d = TIER[e.to] - TIER[e.from]; return { dir: d > 0 ? 'forward' : d < 0 ? 'backward' : 'lateral', span: Math.abs(d) }; };
     const relWord = d => S.relations[d] || d;
+    const RELATIONS = ['forward', 'backward', 'lateral'];
+    const ownRelColor = d => { const c = S.relations.colors && S.relations.colors[d]; return typeof c === 'string' && CSS.supports('color', c) ? c : undefined; };
     const relText = e => { const r = rel(e); return `${relWord(r.dir)}${r.span > 1 ? ` · spans ${r.span}` : ''}`; };
     const glyph = (e, back) => { const r = rel(e).dir; const d = back ? { forward: 'backward', backward: 'forward', lateral: 'lateral' }[r] : r; return d === 'forward' ? '↓' : d === 'backward' ? '↑' : '↔'; };
     const gateOpen = e => !progressOn() || e.requires.every(r => progress.has(r));
@@ -234,10 +237,11 @@ import { keepFolds, morph, panel } from './panel';
 
     // ---------- DOM ----------
     R.main.classList.add('eg-main');
-    const MARKERS = [['egFwd', '#8d949e'], ['egBack', '#4fd1c5'], ['egLat', '#b48cff'], ['egOn', '#4a8cff'], ['egAnc', '#7f9cc9'], ['egBlock', '#ff7b7b'], ['egDim', '#4a4f57']];
+    // An id is for the whole page, and two graphs can have other colours: each has its own arrowheads.
+    const uid = `eg${++count}`, MARKERS = [...RELATIONS, 'on', 'anc', 'blocked', 'sel'];
     R.main.innerHTML = `<div class="eg-wrap">
       <div class="eg-view eg-graph"><div class="eg-canvas"><div class="eg-bands"></div>
-        <svg class="eg-svg"><defs>${MARKERS.map(([m, col]) => `<marker id="${m}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="${col}"/></marker>`).join('')}</defs>
+        <svg class="eg-svg"><defs>${MARKERS.map(m => `<marker id="${uid}-${m}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" class="eg-head ${RELATIONS.includes(m) ? `rel-${m}` : m}"/></marker>`).join('')}</defs>
           <g class="eg-req"></g><g class="eg-edges"></g><path class="eg-rubber" d=""/></svg>
         <div class="eg-labels"></div><div class="eg-nodes"></div></div></div>
       <div class="eg-view eg-alt"></div><div class="ui-toasts"></div>${R.footer ? '' : '<div class="eg-legendbar"></div>'}</div>`;
@@ -405,20 +409,23 @@ import { keepFolds, morph, panel } from './panel';
     const band = (i, label) => `<div class="eg-band" style="top:${TOP + i * TIER_H - 30}px;height:${TIER_H}px"><span>${label}</span></div>`;
 
     // ---------- Highlight ----------
+    // While the colour of a line is picked, what is selected does not cover it.
+    let picking = false;
     function highlight() {
+      const chosen = picking ? null : sel, run = picking ? null : trace;
       let on = null, anc = null, onEdges = new Set(), ancEdges = new Set(), blocked = new Set();
-      if (trace) { on = trace.nodes; onEdges = trace.edges; blocked = trace.blocked; }
-      else if (sel && sel.type === 'node' && nodes[sel.id]) {
-        const f = reach(sel.id, 'out'), b = reach(sel.id, 'in');
+      if (run) { on = run.nodes; onEdges = run.edges; blocked = run.blocked; }
+      else if (chosen && chosen.type === 'node' && nodes[chosen.id]) {
+        const f = reach(chosen.id, 'out'), b = reach(chosen.id, 'in');
         on = f.nodes; onEdges = f.edges; anc = b.nodes; ancEdges = b.edges;
-        if (inProgressView()) moves(sel.id).forEach(m => { if (shown(m.e) && !gateOpen(m.e)) blocked.add(m.e.id); });
-      } else if (sel && sel.type === 'edge') {
-        const e = conns.find(x => x.id === sel.id);
+        if (inProgressView()) moves(chosen.id).forEach(m => { if (shown(m.e) && !gateOpen(m.e)) blocked.add(m.e.id); });
+      } else if (chosen && chosen.type === 'edge') {
+        const e = conns.find(x => x.id === chosen.id);
         if (e) { on = new Set([e.from, e.to, ...e.requires]); onEdges = new Set([e.id]); }
       }
       const any = !!on;
       for (const [id, el] of nodeEls) {
-        el.classList.toggle('sel', !!sel && sel.type === 'node' && sel.id === id);
+        el.classList.toggle('sel', !!chosen && chosen.type === 'node' && chosen.id === id);
         el.classList.toggle('on', any && on.has(id));
         el.classList.toggle('anc', any && !!anc && anc.has(id) && !on.has(id));
         el.classList.toggle('dim', any && !on.has(id) && !(anc && anc.has(id)));
@@ -430,20 +437,33 @@ import { keepFolds, morph, panel } from './panel';
         const r = rel(e), enc = encodeOf(e);
         const state = onEdges.has(e.id) ? 'on' : ancEdges.has(e.id) ? 'anc' : blocked.has(e.id) ? 'blocked' : any ? 'dim' : '';
         const hidden = !shown(e);
-        p.setAttribute('class', `eg-edge rel-${r.dir}${r.span > 1 ? ' skip' : ''}${enc.dash ? ' temp' : ''}${enc.dots ? ' secret' : ''} ${state}${sel && sel.type === 'edge' && sel.id === e.id ? ' sel' : ''}${hidden ? ' hidden' : ''}`);
+        const isSel = !!chosen && chosen.type === 'edge' && chosen.id === e.id;
+        p.setAttribute('class', `eg-edge rel-${r.dir}${r.span > 1 ? ' skip' : ''}${enc.dash ? ' temp' : ''}${enc.dots ? ' secret' : ''} ${state}${isSel ? ' sel' : ''}${hidden ? ' hidden' : ''}`);
         p.style.strokeOpacity = String(enc.opacity);
-        const m = `url(#${state === 'on' ? 'egOn' : state === 'anc' ? 'egAnc' : state === 'blocked' ? 'egBlock' : state === 'dim' ? 'egDim' : r.dir === 'backward' ? 'egBack' : r.dir === 'lateral' ? 'egLat' : 'egFwd'})`;
+        const m = `url(#${uid}-${isSel ? 'sel' : state && state !== 'dim' ? state : r.dir})`;
         p.setAttribute('marker-end', m);
         if (e.direction === 'two-way') p.setAttribute('marker-start', m); else p.removeAttribute('marker-start');
         lb.className = `eg-lbl rel-${r.dir} ${state}${hidden ? ' hidden' : ''}${lb.innerHTML ? '' : ' empty'}`;
       });
       for (const [, q] of reqEls) {
         const ed = conns.find(x => x.id === q.dataset.edge);
-        const rl = (sel && sel.type === 'node' && (q.dataset.req === sel.id || ed?.from === sel.id || (ed?.direction === 'two-way' && ed?.to === sel.id))) || (sel && sel.type === 'edge' && q.dataset.edge === sel.id) || blocked.has(q.dataset.edge);
+        const rl = (chosen && chosen.type === 'node' && (q.dataset.req === chosen.id || ed?.from === chosen.id || (ed?.direction === 'two-way' && ed?.to === chosen.id))) || (chosen && chosen.type === 'edge' && q.dataset.edge === chosen.id) || blocked.has(q.dataset.edge);
         q.setAttribute('class', `eg-reqlink${progress.has(q.dataset.req) ? ' met' : ''}${rl ? ' rel' : ''}${ed && !shown(ed) ? ' hidden' : ''}${progressOn() ? '' : ' hidden'}`);
       }
     }
-    function renderGraph() { L = layout(); drawBands(); syncNodes(); syncEdges(); moveTo(L.pos); highlight(); }
+    // The colours of the lines are one per relation: everything that shows a relation reads them in graph.css.
+    const relPlaces = [wrap, legendEl, R.sidebar].filter(Boolean);
+    function drawRelColors() {
+      for (const el of relPlaces) for (const d of RELATIONS) { const c = ownRelColor(d); if (c) el.style.setProperty(`--eg-${d}`, c); else el.style.removeProperty(`--eg-${d}`); }
+    }
+    // The automatic colour of a relation comes from the stylesheet, and one of them from the Theme.
+    function relColor(d) {
+      const el = document.createElement('i');
+      el.className = `eg-head rel-${d}`; wrap.appendChild(el);
+      const c = getComputedStyle(el).color; el.remove();
+      return c;
+    }
+    function renderGraph() { drawRelColors(); L = layout(); drawBands(); syncNodes(); syncEdges(); moveTo(L.pos); highlight(); }
     function refreshAll() { computeTiers(); syncNodes(); syncEdges(); paint(); highlight(); renderAlt(); side(); footer(); }
 
     // ---------- Other Representations ----------
@@ -698,9 +718,9 @@ import { keepFolds, morph, panel } from './panel';
       const next = withLook(S, path, value);
       if (JSON.stringify(next) === JSON.stringify(S)) return;
       const [a, b, c] = path;
-      const label = b === 'colors' ? `Colour of ${c}` : b === 'group' ? `Colour by ${value || 'Nothing'}` : b === 'tierNames' ? `Name of ${N().tierLabel || 'Tier'} ${c}` : a === 'qualities' ? `Change ${S.qualities[b].label}` : 'Change Words';
+      const label = b === 'colors' ? `Colour of ${a === 'relations' ? relWord(c) : c}` : b === 'group' ? `Colour by ${value || 'Nothing'}` : b === 'tierNames' ? `Name of ${N().tierLabel || 'Tier'} ${c}` : a === 'qualities' ? `Change ${S.qualities[b].label}` : 'Change Words';
       if (a === 'qualities') follow(S.qualities[b], next.qualities[b]);
-      S = next;
+      S = next; picking = false;
       commit(label);
       header(); renderGraph(); renderAlt(); side(); footer();
     }
@@ -714,7 +734,12 @@ import { keepFolds, morph, panel } from './panel';
         e.q[now.key] = !e.had.includes(now.key) && e.q[now.key] === was.default ? now.default : to(e.q[now.key]);
       });
     }
-    function previewColor(g, c) { S = withLook(S, ['node', 'colors', g], c); syncNodes(); }
+    function drawColors(pick = false) {
+      syncNodes(); drawRelColors();
+      if (picking !== pick) { picking = pick; highlight(); }
+    }
+    function previewColor(path, c) { S = withLook(S, path, c); drawColors(path[0] === 'relations'); }
+    const groupColor = g => ['node', 'colors', g], lineColor = d => ['relations', 'colors', d];
     const groupMany = id => Array.isArray(nodes[id]?.[N().group]) || (nodes[id]?.[N().group] == null && Object.values(nodes).some(r => Array.isArray(r[N().group])));
     function setGroups(id, list) {
       const f = N().group, name = nodes[id][N().label];
@@ -725,14 +750,14 @@ import { keepFolds, morph, panel } from './panel';
       refreshAll();
     }
     // The colour picker of the browser, where the menu was.
-    function pickColor(g, at) {
+    function pickColor(path, now, at) {
       const el = document.createElement('input'), base = canvas.getBoundingClientRect(), was = S;
       let done = false;
-      el.type = 'color'; el.className = 'eg-pick'; el.value = hexOf(colorOf(g));
+      el.type = 'color'; el.className = 'eg-pick'; el.value = hexOf(now);
       el.style.left = at.x - base.left + 'px'; el.style.top = at.y - base.top + 'px';
-      el.addEventListener('input', () => previewColor(g, el.value));
-      el.addEventListener('change', () => { const c = el.value; done = true; S = was; setLook(['node', 'colors', g], c); });
-      el.addEventListener('blur', () => { el.remove(); if (!done) { S = was; syncNodes(); } });
+      el.addEventListener('input', () => previewColor(path, el.value));
+      el.addEventListener('change', () => { const c = el.value; done = true; S = was; setLook(path, c); });
+      el.addEventListener('blur', () => { el.remove(); if (!done) { S = was; drawColors(); } });
       canvas.appendChild(el);
       el.focus(); el.showPicker ? el.showPicker() : el.click();
     }
@@ -868,9 +893,10 @@ import { keepFolds, morph, panel } from './panel';
       if (n) select({ type: 'node', id: n.dataset.id }); else if (edge) select({ type: 'edge', id: edge });
       o.menu({ x: e.clientX, y: e.clientY }, n ? [
         { label: 'Add a Connected Node', run: () => addAfter(n.dataset.id) },
-        ...groupsOf(n.dataset.id).map(g => ({ label: `Colour of “${g}”…`, run: () => pickColor(g, { x: e.clientX, y: e.clientY }) })),
+        ...groupsOf(n.dataset.id).map(g => ({ label: `Colour of “${g}”…`, run: () => pickColor(groupColor(g), colorOf(g), { x: e.clientX, y: e.clientY }) })),
         { label: 'Delete Node', detail: 'Delete', run: () => removeNode(n.dataset.id) },
-      ] : edge ? [{ label: 'Delete Connection', detail: 'Delete', run: () => removeEdge(edge) }] : [{ label: 'Add a Node', run: () => addNodeAt(e) }]);
+      ] : edge ? [(d => ({ label: `Colour of “${relWord(d)}”…`, run: () => pickColor(lineColor(d), relColor(d), { x: e.clientX, y: e.clientY }) }))(rel(conns.find(x => x.id === edge)).dir),
+        { label: 'Delete Connection', detail: 'Delete', run: () => removeEdge(edge) }] : [{ label: 'Add a Node', run: () => addNodeAt(e) }]);
     });
     // In the Matrix a cell is a possible connection: Insert connects its row to its column, Delete removes it.
     alt.addEventListener('click', e => {
@@ -912,14 +938,17 @@ import { keepFolds, morph, panel } from './panel';
     const text = (path, value, auto = '', label = '') => `<input class="field dv-in" ${look(path)} value="${esc(value ?? '')}" placeholder="${esc(auto)}"${label ? ` aria-label="${esc(label)}"` : ''}>`;
     const choose = (path, list, value) => `<select class="field dv-in" ${look(path)}>${list.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const row = (label, inner, title = '') => `<div class="row"${title ? ` title="${esc(title)}"` : ''}><label>${label}</label>${inner}</div>`;
-    const swatch = g => `<input type="color" class="eg-sw" data-color="${esc(g)}" value="${hexOf(colorOf(g))}" title="Colour of ${esc(g)}" aria-label="Colour of ${esc(g)}">`;
+    const colorField = (path, name, now) => `<input type="color" class="eg-sw" data-color="${esc(JSON.stringify(path))}" value="${hexOf(now)}" title="Colour of ${esc(name)}" aria-label="Colour of ${esc(name)}">`;
+    const swatch = g => colorField(groupColor(g), g, colorOf(g)), lineSwatch = d => colorField(lineColor(d), relWord(d), relColor(d));
+    const colorRow = (field, name, title, n, path, own) => `<div class="row eg-color"${title ? ` title="${esc(title)}"` : ''}>${field}<span class="eg-cname">${esc(name)}</span><span class="dv-dim">${n}</span>${own ? `<button class="eg-btn" data-autocolor="${esc(JSON.stringify(path))}" title="Back to the colour it gets by itself">Reset</button>` : ''}</div>`;
     const nodeFields = () => [...new Set(Object.values(nodes).flatMap(r => Object.keys(r)))];
     function colorsPanel() {
       const gs = allGroups(), by = N().group || '', most = 40;
       const n = g => Object.keys(nodes).filter(id => groupsOf(id).includes(g)).length;
       return panel('Colours', `<div class="eg-qform">${row('Colour by', choose(['node', 'group'], [['', '— nothing'], ...nodeFields().filter(f => f === by || !Object.values(nodes).some(r => r[f] && typeof r[f] === 'object' && !Array.isArray(r[f]))).map(f => [f, f])], by), `The field that says what colour a ${noun()} has`)}
-        ${gs.slice(0, most).map(g => `<div class="row eg-color">${swatch(g)}<span class="eg-cname">${esc(g)}</span><span class="dv-dim">${n(g)}</span>${ownColor(g) ? `<button class="eg-btn" data-autocolor="${esc(g)}" title="Back to the colour it gets by itself">Reset</button>` : ''}</div>`).join('')}
-        ${gs.length > most ? `<div class="dv-hint">And ${gs.length - most} more. Right-click a ${esc(noun())} for the colour of its own.</div>` : ''}</div>`);
+        ${gs.slice(0, most).map(g => colorRow(swatch(g), g, '', n(g), groupColor(g), ownColor(g))).join('')}
+        ${gs.length > most ? `<div class="dv-hint">And ${gs.length - most} more. Right-click a ${esc(noun())} for the colour of its own.</div>` : ''}
+        <div class="eg-sub">Connections</div>${[['forward', 'down'], ['backward', 'up'], ['lateral', 'across']].map(([d, way]) => colorRow(lineSwatch(d), relWord(d), `A connection that goes ${way}`, conns.filter(e => rel(e).dir === d).length, lineColor(d), ownRelColor(d))).join('')}</div>`);
     }
     function wordsPanel() {
       const tiers = [...new Set(Object.values(TIER))].sort((a, b) => a - b), word = N().tierLabel || 'Tier';
@@ -989,7 +1018,7 @@ import { keepFolds, morph, panel } from './panel';
       } else if (sel && sel.type === 'edge' && conns.find(x => x.id === sel.id)) {
         const e = conns.find(x => x.id === sel.id), twoWay = e.direction === 'two-way';
         out.title = `${nm(e.from)} ${twoWay ? '⇄' : '→'} ${nm(e.to)}`;
-        out.rows.push(['Relation', `<span class="eg-kind rel-${rel(e).dir}">${esc(relText(e))}</span> <span class="dv-dim">derived</span>`]);
+        out.rows.push(['Relation', `${lineSwatch(rel(e).dir)} <span class="eg-kind rel-${rel(e).dir}">${esc(relText(e))}</span> <span class="dv-dim">derived</span>`]);
         if (progressOn()) out.rows.push(['Gate', e.requires.length ? (gateOpen(e) ? '<span class="eg-open">open</span>' : '<span class="eg-locked">locked</span>') : '<span class="dv-dim">no requirement</span>']);
         out.panels.push(panel('Connection', `<div class="eg-qform">
           <div class="row"><label>Direction</label>${field({ type: 'choice', options: ['one-way', 'two-way'] }, e.direction, 'data-q="direction"')}<button class="eg-btn" data-act="flip" title="Swap the ends">⇆ flip</button></div>
@@ -1034,7 +1063,7 @@ import { keepFolds, morph, panel } from './panel';
         if (seg && sel && sel.type === 'edge') return setQuality(sel.id, seg.closest('[data-q]').dataset.q, seg.dataset.val);
         const oq = e.target.closest('[data-openq]'); if (oq) { openQ = openQ === oq.dataset.openq ? null : oq.dataset.openq; return side(); }
         const mq = e.target.closest('[data-moveq]'); if (mq) return moveQuality(openQ, Number(mq.dataset.moveq));
-        const ac = e.target.closest('[data-autocolor]'); if (ac) return setLook(['node', 'colors', ac.dataset.autocolor]);
+        const ac = e.target.closest('[data-autocolor]'); if (ac) return setLook(JSON.parse(ac.dataset.autocolor));
         const ug = e.target.closest('[data-ungroup]'); if (ug && sel && sel.type === 'node') return setGroups(sel.id, groupsOf(sel.id).filter((_, i) => i !== Number(ug.dataset.ungroup)));
         const lseg = e.target.closest('[data-look] [data-val]'); if (lseg) return setLook(JSON.parse(lseg.closest('[data-look]').dataset.look), lseg.dataset.val);
         const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1054,7 +1083,7 @@ import { keepFolds, morph, panel } from './panel';
         const t = e.target, k = t.dataset.q;
         const val = () => t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) / 100 : t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value;
         if (t.dataset.draft) { if (!draft) return; draft[t.dataset.draft] = val(); if (t.dataset.draft === 'type' && draft.encode === 'opacity') draft.encode = 'badge'; return side(); }
-        if (t.dataset.color !== undefined) { const c = t.value; if (before) S = before; before = null; return setLook(['node', 'colors', t.dataset.color], c); }
+        if (t.dataset.color !== undefined) { const c = t.value; if (before) S = before; before = null; return setLook(JSON.parse(t.dataset.color), c); }
         if (t.dataset.look) return changed(t, JSON.parse(t.dataset.look), val());
         if (t.classList.contains('eg-addfield')) { const f = `{${t.value}}`; return setLook(['node', 'subtitle'], N().subtitle ? `${N().subtitle} ${f}` : f); }
         if ((t.classList.contains('eg-addgroup') || t.classList.contains('eg-setgroup')) && sel && sel.type === 'node') {
@@ -1088,9 +1117,9 @@ import { keepFolds, morph, panel } from './panel';
         const t = e.target;
         if (t.type === 'range') t.nextElementSibling.textContent = t.value + '%';
         else if (t.dataset.draft === 'label' || t.dataset.draft === 'options') draft[t.dataset.draft] = t.value;
-        else if (t.dataset.color !== undefined) { before = before || S; previewColor(t.dataset.color, t.value); }
+        else if (t.dataset.color !== undefined) { before = before || S; previewColor(JSON.parse(t.dataset.color), t.value); }
       });
-      R.sidebar.addEventListener('focusout', () => { if (before) { S = before; before = null; syncNodes(); } });
+      R.sidebar.addEventListener('focusout', () => { if (before) { S = before; before = null; drawColors(); } });
       // Enter is done with a field, Esc leaves it as it was, as in the rest of Properties. So Undo is the app's again.
       R.sidebar.addEventListener('keydown', e => {
         const t = e.target;
@@ -1108,11 +1137,11 @@ import { keepFolds, morph, panel } from './panel';
     if (R.header) R.header.addEventListener('click', e => { const v = e.target.closest('[data-view]'); if (v) setView(v.dataset.view); });
     function footer() {
       if (!legendEl) return;
-      const sw = (cls, mk, two) => `<svg width="34" height="12"><path d="M3 6H29" class="eg-edge ${cls}" marker-end="url(#${mk})"${two ? ` marker-start="url(#${mk})"` : ''}/></svg>`;
-      const enc = S.qualities.filter(q => q.encode === 'dash' || q.encode === 'dots' || q.encode === 'opacity').map(q => `<span>${sw(`rel-forward${q.encode === 'dash' ? ' temp' : q.encode === 'dots' ? ' secret' : ''}`, 'egFwd')}${q.encode === 'opacity' ? 'fainter = lower ' : ''}${esc(q.label.toLowerCase())}</span>`).join('');
+      const sw = (cls, d, two) => `<svg width="34" height="12"><path d="M3 6H29" class="eg-edge ${cls}" marker-end="url(#${uid}-${d})"${two ? ` marker-start="url(#${uid}-${d})"` : ''}/></svg>`;
+      const enc = S.qualities.filter(q => q.encode === 'dash' || q.encode === 'dots' || q.encode === 'opacity').map(q => `<span>${sw(`rel-forward${q.encode === 'dash' ? ' temp' : q.encode === 'dots' ? ' secret' : ''}`, 'forward')}${q.encode === 'opacity' ? 'fainter = lower ' : ''}${esc(q.label.toLowerCase())}</span>`).join('');
       legendEl.innerHTML = `<div class="eg-legend">
-        <span>${sw('rel-forward', 'egFwd')}${esc(relWord('forward'))}</span><span>${sw('rel-backward', 'egBack')}${esc(relWord('backward'))}</span><span>${sw('rel-lateral', 'egLat')}${esc(relWord('lateral'))}</span>
-        <span>${sw('rel-forward', 'egFwd', true)}two-way</span>${enc}
+        ${RELATIONS.map(d => `<span>${sw(`rel-${d}`, d)}${esc(relWord(d))}</span>`).join('')}
+        <span>${sw('rel-forward', 'forward', true)}two-way</span>${enc}
         ${progressOn() ? '<span><svg width="26" height="12"><path d="M3 6H23" class="eg-reqlink rel"/></svg>requirement</span>' : ''}
         <span class="eg-sp"></span><span class="dv-dim">${progressOn() ? `${progress.size} ${esc(progName())} · ${conns.filter(e => e.requires.length && gateOpen(e)).length} of ${conns.filter(e => e.requires.length).length} requirements met` : `${Object.keys(nodes).length} ${esc(nouns())} · ${conns.length} connections`}</span></div>`;
     }

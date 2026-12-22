@@ -1438,3 +1438,23 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 | The editor's panels vs Fields that the host draws | Field describes one value in the Document's data. These need a list of groups that comes from the values, parts that open, and a colour that shows while it is picked. Worth another look when a second editor needs the same. |
 | A node's group in the Graph's panel vs in the Item's fields | The first offers the groups there are, with their colours, and works for lists. As with the Tier. |
 | Bring Forward vs dragging in the Outliner | The Outliner does not reorder what is in a Document (I15). If it does, it should use the same Command. |
+
+
+# Forty-fourth review: the colours of the lines (2026-12-22)
+
+## 162. A colour is a place in the look (applied)
+**Found:** the swatch, the picker and Reset knew only the colours of groups.
+
+**Applied:** each takes the place it changes, so the lines use the same ones. There is nothing for lines alone but the list of the three.
+
+## 163. The colours of a relation, written out in nine places (applied)
+**Found:** the line, its arrowhead, label, Matrix cell, Tree link and the marks in Properties each had their own shades, for each relation.
+
+**Applied:** one colour for a relation, in the stylesheet, and every shade is made from it. Arrowheads now belong to their own graph, since two on one page shared them.
+
+## Checked and kept (forty-fourth review)
+
+| Pair | Why they stay |
+|---|---|
+| Line colours in the graph vs in the Theme | The colours of nodes are the graph's, and those of its lines go with them. The automatic grey does follow the Theme. |
+| One colour for each relation vs for each connection | What makes one connection different is a Quality, which has its own ways to be drawn. A colour for a choice would be another of those. |

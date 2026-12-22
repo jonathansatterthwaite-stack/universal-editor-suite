@@ -144,11 +144,12 @@ Click an empty place in the graph, so that nothing is selected. [Properties](edi
 
 | Panel | What it changes |
 |---|---|
-| **Colours** | **Colour by** picks the field that gives each node its colour. Click a square to change that colour for all the nodes that have it. **Reset** goes back to the one it got by itself. |
+| **Colours** | **Colour by** picks the field that gives each node its colour. Click a square to change that colour for all the nodes that have it. **Reset** goes back to the one it got by itself. **Connections** has the colours of the lines that go down, up and across. |
 | **Words** | What the app calls a node and a row, the name of each row, and what it says about a connection that goes down, up or across. **Small text** shows one of the fields under each name: pick it from **+ Field**. |
 | **Qualities of a connection** | What each connection has besides its two ends, such as a level, a price or a chance. Click one to change its name, its choices and how it is drawn, or to move or remove it. **Add a Quality…** makes a new one. |
 
-Right-clicking a node also offers its colour. To give one node another colour, click it, and in
+Right-clicking a node or a connection also offers its colour. A connection that is selected is drawn in its own way, so click an
+empty place to see the colour you picked. To give one node another colour, click it, and in
 Properties change the field that its colour comes from.
 
 Removing a quality only stops showing it. Its values stay in your data, and adding a quality of that name brings them back.

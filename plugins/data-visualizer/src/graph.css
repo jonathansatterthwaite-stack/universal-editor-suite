@@ -17,9 +17,16 @@
 .eg-band:nth-child(odd) { background: rgba(255, 255, 255, .025); }
 .eg-band span { position: absolute; left: 12px; top: 12px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-faint); }
 .eg-svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.eg-edge { fill: none; stroke: var(--text-dim); stroke-width: 1.8; transition: stroke .3s, stroke-width .3s, opacity .3s; cursor: pointer; }
-.eg-edge.rel-backward { stroke: #4fd1c5; }
-.eg-edge.rel-lateral { stroke: #b48cff; stroke-dasharray: 6 4; }
+/* A relation has one colour: the graph's own (--eg-…, set by graph.js), or else the automatic one. */
+.rel-forward { --rel: var(--eg-forward, var(--text-dim)); }
+.rel-backward { --rel: var(--eg-backward, #4fd1c5); }
+.rel-lateral { --rel: var(--eg-lateral, #b48cff); }
+.rel-forward, .rel-backward, .rel-lateral { --rel-text: light-dark(color-mix(in srgb, var(--rel) 60%, #000), color-mix(in srgb, var(--rel) 60%, #fff)); }
+/* Arrowheads, also for the legend while the drawing is hidden. */
+.eg-head { color: var(--rel); fill: currentColor; visibility: visible; }
+.eg-head.on { color: var(--accent); } .eg-head.anc { color: #7f9cc9; } .eg-head.blocked { color: #ff7b7b; } .eg-head.sel { color: var(--text); }
+.eg-edge { fill: none; stroke: var(--rel); stroke-width: 1.8; transition: stroke .3s, stroke-width .3s, opacity .3s; cursor: pointer; }
+.eg-edge.rel-lateral { stroke-dasharray: 6 4; }
 .eg-edge.temp { stroke-dasharray: 10 3 2 3; }
 .eg-edge.secret { stroke-dasharray: 1.5 4; stroke-linecap: round; }
 .eg-edge.on { stroke: var(--accent); stroke-width: 2.6; }
@@ -71,12 +78,10 @@
 
 .eg-lbl {
   position: absolute; left: 0; top: 0; translate: -50% -50%; display: flex; align-items: center; gap: 4px; white-space: nowrap; z-index: 3;
-  padding: 1px 6px; border-radius: 9px; background: var(--area-bg); border: 1px solid var(--border); font-size: 10.5px; color: var(--text-dim); cursor: pointer; transition: opacity .3s, color .3s, border-color .3s;
+  padding: 1px 6px; border-radius: 9px; background: var(--area-bg); border: 1px solid color-mix(in srgb, var(--rel) 40%, var(--area-bg)); font-size: 10.5px; color: var(--rel-text); cursor: pointer; transition: opacity .3s, color .3s, border-color .3s;
 }
-.eg-lbl.rel-lateral { border-color: #4a3d6b; color: light-dark(color-mix(in srgb, #c9b4ff 52%, #000), #c9b4ff); }
-.eg-lbl.rel-backward { border-color: #2c5a56; color: light-dark(color-mix(in srgb, #a8ece5 52%, #000), #a8ece5); }
 .eg-lbl .eg-dim { color: var(--text-faint); }
-.eg-lbl.on { color: var(--on-accent); border-color: var(--accent); }
+.eg-lbl.on { color: var(--text); border-color: var(--accent); }
 .eg-lbl.blocked { border-color: #7a3a3a; color: light-dark(color-mix(in srgb, #ffbdbd 52%, #000), #ffbdbd); }
 .eg-lbl.dim { opacity: .25; }
 .eg-gate { display: inline-flex; align-items: center; gap: 3px; }
@@ -98,11 +103,9 @@
 .eg-mx td.st { border-left: 2px solid var(--text-faint); }
 .eg-mx td.diag { background: repeating-linear-gradient(135deg, var(--area-bg) 0 4px, var(--panel-bg) 4px 8px); }
 .eg-mx td.has { cursor: pointer; font-weight: 700; }
-.eg-mx td.has.rel-forward { background: rgba(141, 148, 158, .25); color: var(--text); }
-.eg-mx td.has.rel-backward { background: rgba(79, 209, 197, .22); color: light-dark(color-mix(in srgb, #b9f2ec 52%, #000), #b9f2ec); }
-.eg-mx td.has.rel-lateral { background: rgba(180, 140, 255, .22); color: light-dark(color-mix(in srgb, #d9c8ff 52%, #000), #d9c8ff); }
+.eg-mx td.has { background: color-mix(in srgb, var(--rel) 23%, transparent); color: var(--rel-text); }
 .eg-mx td.mirror { opacity: .6; }
-.eg-mx td.temp { outline: 1px dashed #c9b4ff; outline-offset: -3px; }
+.eg-mx td.temp { outline: 1px dashed var(--rel-text); outline-offset: -3px; }
 .eg-mx td.secret { font-style: italic; opacity: .55; }
 .eg-mx td.sel { outline: 2px solid var(--text); }
 .eg-mx td b { position: absolute; right: 1px; top: 0; }
@@ -112,9 +115,7 @@
 
 .eg-kind { font: 11px var(--mono); padding: 1px 6px; border-radius: 3px; }
 .eg-kind { white-space: nowrap; }
-.eg-kind.rel-forward { background: rgba(141, 148, 158, .2); color: var(--text); }
-.eg-kind.rel-backward { background: rgba(79, 209, 197, .16); color: light-dark(color-mix(in srgb, #b9f2ec 52%, #000), #b9f2ec); }
-.eg-kind.rel-lateral { background: rgba(180, 140, 255, .18); color: light-dark(color-mix(in srgb, #d9c8ff 52%, #000), #d9c8ff); }
+.eg-kind { background: color-mix(in srgb, var(--rel) 18%, transparent); color: var(--rel-text); }
 .eg-req-chip { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: rgba(240, 180, 60, .14); color: light-dark(color-mix(in srgb, #f3cf7a 52%, #000), #f3cf7a); border: 1px solid rgba(240, 180, 60, .35); }
 .eg-req-chip.met { background: rgba(92, 207, 138, .14); color: light-dark(color-mix(in srgb, #a9ecc4 52%, #000), #a9ecc4); border-color: rgba(92, 207, 138, .4); }
 .eg-open { color: var(--ok); } .eg-locked { color: light-dark(color-mix(in srgb, #ff8b8b 52%, #000), #ff8b8b); }
@@ -125,9 +126,7 @@
 .eg-tr[style*="--d:0"]::before { display: none; }
 .eg-tr-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .eg-tr-st { color: var(--text-faint); font-size: 11px; }
-.eg-tr-via { font-size: 11px; color: light-dark(color-mix(in srgb, #8fb2ff 52%, #000), #8fb2ff); }
-.eg-tr-via.rel-lateral { color: light-dark(color-mix(in srgb, #c9b4ff 52%, #000), #c9b4ff); }
-.eg-tr-via.rel-backward { color: light-dark(color-mix(in srgb, #8fe6dd 52%, #000), #8fe6dd); }
+.eg-tr-via { font-size: 11px; color: var(--rel-text); }
 .eg-tr-dup { color: light-dark(color-mix(in srgb, #f3cf7a 52%, #000), #f3cf7a); }
 .eg-tr-note { font-size: 11px; color: var(--text-faint); font-style: italic; }
 
@@ -136,7 +135,7 @@
 .eg-row:hover { background: rgba(255, 255, 255, .04); }
 .eg-row .eg-cond { color: var(--text-dim); font-size: 11px; }
 .eg-row .eg-gate { font-size: 11px; }
-.eg-k.rel-forward { color: var(--text); } .eg-k.rel-lateral { color: light-dark(color-mix(in srgb, #c9b4ff 52%, #000), #c9b4ff); } .eg-k.rel-backward { color: light-dark(color-mix(in srgb, #8fe6dd 52%, #000), #8fe6dd); }
+.eg-k { color: var(--rel-text); }
 .eg-btn { border: 1px solid var(--field-border); background: var(--field-bg); color: var(--text-dim); font: 11.5px var(--font); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
 .eg-btn.on { color: var(--ok); border-color: rgba(92, 207, 138, .5); }
 .eg-issue { padding: 4px 10px; font-size: 11.5px; line-height: 1.4; color: var(--text-dim); }

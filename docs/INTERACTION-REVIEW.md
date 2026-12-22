@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied. I9, I13–I17, I26–I30, I37–I39 and I47–I49 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I48. I9, I13–I17, I26–I30, I37–I39, I47 and I49 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -335,10 +335,13 @@ one looks first.
 
 **Proposed:** lists as something Properties can show, as it does headings and images.
 
-## I48. The colours of the connection lines (open)
+## I48. The colours of the connection lines (applied)
 **Found:** down is grey, up is green and across is purple, in every graph.
 
-**Proposed:** swatches beside the three words. The lines also use colour for what is selected and locked, so those have to stay apart from what is picked.
+**Applied (2026-12-22):** a swatch for each, with Reset, under **Connections** in the Colours panel. The same swatch is there with a connection selected, and in its right-click menu.
+Selected and locked lines keep their own colours, so while a line colour is being picked nothing is drawn as selected: otherwise the lines would be white or
+faint, and the pick could not be seen. Also put right: a selected line was white with a blue arrowhead, and in the Light theme the labels of what a node leads to were white on
+white.
 
 ## I49. The order of the cards (open)
 **Found:** cards stand in the order of the file, and can be put in another order only in the text.
