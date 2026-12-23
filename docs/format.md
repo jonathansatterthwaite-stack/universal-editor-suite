@@ -81,6 +81,9 @@ kind has to go on reading what it wrote before (an open point, §6).
   - `{ "type": "image", "attrs": { "src", "alt", "width" } }` is a picture among the text. `src` is an attachment (§5),
     `alt` says what it shows, and `width` is in pixels, or `null` for the picture's own.
 
+  Left out, `level` and `start` are 1, `alt` is empty and `width` is `null`. The app fills them in as it reads the file,
+  and writes them when the Document is next changed and saved.
+
   A file with a block or mark that is not listed here is kept as it is, and the editor says so instead of showing it.
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
   `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible" }`. Places and sizes

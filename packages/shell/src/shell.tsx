@@ -1189,7 +1189,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     changed: id => {
       properties.refresh();
       // Its kinds' code is in: views that list Items (the Outliner) read them again.
-      if (registry.status(id) === 'active' && registry.manifest(id)?.contributes?.documentKinds?.length) store.kindsChanged();
+      if (registry.status(id) === 'active' && registry.manifest(id)?.contributes?.documentKinds?.length) project.settling(() => store.kindsChanged());
     },
   });
   kindNow = id => registry.kind(id);

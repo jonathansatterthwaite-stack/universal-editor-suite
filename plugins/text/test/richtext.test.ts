@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import file from '../../example-documents/project/Field guide.richtext.json';
 import type { Json } from '@chimerikal/plugin-api';
 import { findMatches } from '../../../packages/core/src/find';
-import { changedBlocks, count, describe as panels, edited, emptyRich, hasMark, headings, imageEdit, images, markEdit, numberedAt, outline, parse, pointerAt, positionOf, safeHref, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
+import { changedBlocks, count, describe as panels, edited, emptyRich, hasMark, headings, imageEdit, images, markEdit, numberedAt, outline, parse, pointerAt, positionOf, safeHref, settle, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
 
 const guide = file.data as unknown as Json;
 const p = (text: string, ...marks: string[]): Json => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', ...(marks.length ? { marks: marks.map(type => ({ type })) } : {}), text }] } : {}) });
@@ -14,6 +14,20 @@ const go = (data: Json, from: number, to: number, e: Edit) => back(edited(parse(
 describe('a Rich Text Document', () => {
   it('comes back the same from the editor, so opening one changes nothing', () => {
     for (const d of [guide, emptyRich()]) expect(JSON.stringify(back(parse(d)))).toBe(JSON.stringify(d));
+  });
+
+  it('has what a file left out, and is otherwise left alone', () => {
+    const bare = rich({ type: 'heading', content: [{ type: 'text', text: 'H' }] }, { type: 'quote', content: [{ type: 'numbers', attrs: null, content: [{ type: 'item', content: [p('x')] }] }] }, p('y'));
+    const all = settle(bare, {}) as { content: Json[] };
+    expect(all).toEqual(back(parse(bare)));
+    expect(panels(all, '/content/1/content/0')).toMatchObject([{ fields: [{ path: '/content/1/content/0/attrs/start' }, {}] }]);
+    expect(all.content[2]).toBe((bare as { content: Json[] }).content[2]);
+    // Nothing to add: the same object, so that no change is seen. Blocks from before are not looked at again.
+    for (const d of [guide, all, emptyRich()]) expect(settle(d, {})).toBe(d);
+    expect(settle(bare, { was: bare })).toBe(bare);
+    // What is wrong stays so, for the message about it.
+    for (const bad of [null, 3, [], {}, { content: 'x' }, { content: [null, 1, { type: 'hologram' }, { type: 'heading', attrs: [1] }, { type: 'heading', attrs: { level: 'big' } }] }] as Json[]) expect(settle(bad, {})).toBe(bad);
+    expect(settle(rich({ type: 'image', attrs: { src: 'a', extra: 1 } }), {})).toEqual(rich({ type: 'image', attrs: { src: 'a', extra: 1, alt: '', width: null } }));
   });
 
   it('refuses what it does not know, and says what that is', () => {

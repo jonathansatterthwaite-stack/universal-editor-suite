@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47, I48 and I49. I9, I13–I17, I26–I30, I37–I39 and I50 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. I9, I13–I17, I26–I30 and I37–I39 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -350,11 +350,12 @@ white.
 **Applied (2026-12-23):** drag a card by its header, press Alt+Up or Alt+Down, or right-click it. The code moves with it. Where that would break the file, the card
 goes back and a message says why. List items had only the drag: the same keys and menu items now move them too.
 
-## I50. Headings and lists written by hand without `attrs` (open)
+## I50. Headings and lists written by hand without `attrs` (applied)
 **Found:** a Rich Text file may leave `attrs` out. The app never does. In such a file Properties shows no number for the list or heading, and typing one gives an error, until
 the text of it is edited once.
 
-**Proposed:** fill in what a file leaves out when it is read, for every kind.
+**Applied (2026-12-23):** what the file leaves out is filled in as it is read, so Properties shows level 1 and first number 1, and both can be set. Opening such a file does not
+mark it as changed, and it is written only once you change it.
 
 ## Checked and kept
 

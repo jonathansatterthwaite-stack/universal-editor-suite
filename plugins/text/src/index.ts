@@ -12,7 +12,7 @@ import type { Step } from 'prosemirror-transform';
 import { IMAGE_TYPES, measure } from './image';
 import {
   MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, numberedAt, numberedLists, outline, parse,
-  pointerAt, positionOf, safeHref, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
+  pointerAt, positionOf, safeHref, settle, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
 import { createSource, formatted, type Format, type Source } from './source';
 import { style } from './style';
@@ -27,6 +27,7 @@ export const richKind: DocumentKind = {
   id: RICH,
   create: emptyRich,
   items: outline,
+  settle,
   itemName: (data, item) => headings(data).find(h => h.item === item)?.text ?? images(data).find(p => p.item === item)?.name ?? (numberedLists(data).includes(item) ? WRAPS.numbers : undefined),
   describe,
 };

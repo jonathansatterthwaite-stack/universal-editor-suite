@@ -94,6 +94,27 @@ export function parse(data: Json | undefined): PMNode {
   return doc;
 }
 
+/** What a file may leave out: for each type, the attributes that have a default. */
+const DEFAULTS = new Map(Object.entries(schema.spec.nodes.toObject() as Record<string, { attrs?: Record<string, { default?: Json }> }>).flatMap(([type, { attrs }]) => {
+  const own = Object.entries(attrs ?? {}).flatMap(([k, a]) => (a.default === undefined ? [] : [[k, a.default] as const]));
+  return own.length ? [[type, own] as const] : [];
+}));
+/** The data with what a file left out filled in, so that a Field for it has a place. Blocks that were there before (`was`) have been seen to. */
+export function settle(data: Json, { was }: { was?: Json }): Json {
+  const listOf = (d: unknown) => (d as { content?: unknown } | null | undefined)?.content;
+  const old = listOf(was), had = new Set<unknown>(Array.isArray(old) ? old : []);
+  const fill = (n: Json): Json => {
+    if (typeof n !== 'object' || !n || Array.isArray(n) || had.has(n)) return n;
+    const attrs = (n.attrs ?? {}) as Record<string, Json>;
+    const missing = typeof attrs === 'object' && !Array.isArray(attrs) ? (DEFAULTS.get(n.type as string) ?? []).filter(([k]) => attrs[k] === undefined) : [];
+    const content = Array.isArray(n.content) ? n.content.map(fill) : undefined;
+    const inside = !!content && content.some((c, i) => c !== (n.content as Json[])[i]);
+    if (!missing.length && !inside) return n;
+    return { ...n, ...(missing.length ? { attrs: { ...Object.fromEntries(missing), ...attrs } } : {}), ...(inside ? { content: content! } : {}) };
+  };
+  return fill(data);
+}
+
 /** The blocks that differ between two documents: take `remove` out at `at`, and put `insert` there. */
 export function changedBlocks(a: PMNode, b: PMNode): { at: number; remove: number; insert: Blocks } | undefined {
   let s = 0, e = 0;

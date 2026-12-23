@@ -131,10 +131,11 @@ function setup(start: Record<string, string>, confirm: boolean | ((m: string) =>
     ['data', { id: 'data', title: 'Data', plugin: 'p', extension: '.py', plain: true, opens: ['.js'], was: [{ id: 'data', extension: '.data.json' }], settle: d => (d && typeof d === 'object' && !Array.isArray(d) && typeof d.text !== 'string' ? { text: `x = ${String(d.x)}\n`, beside: { was: 'old' } } : d) }],
     ['files.folder', { id: 'files.folder', title: 'Folder', plugin: 'o', transient: true }],
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
+    ['full', { id: 'full', title: 'Full', plugin: 'p', extension: '.full.json', settle: d => ({ size: 1, ...(d as object) }) }],
   ]);
   const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k) });
   void new CommandRegistry();
-  return { undo, store, fs, kinds, notes, project, replaced: () => replaced };
+  return { undo, store, fs, kinds, ready, notes, project, replaced: () => replaced };
 }
 
 describe('the Project', () => {
@@ -151,6 +152,23 @@ describe('the Project', () => {
     expect(t.replaced()).toBe(1);
     expect(t.notes.some(n => n.includes('bad.scene.json was not opened: it is not a JSON file'))).toBe(true);
     expect(t.project.docAt('art/Yard.scene.json')).toBe(t.store.documents()[0]!.id);
+  });
+
+  it('a file whose kind fills in what it left out is as saved as before', async () => {
+    const t = setup({ 'a.full.json': docFileText('full', { n: 1 }), 'b.full.json': docFileText('full', { n: 2 }) });
+    await t.project.open();
+    const [a, b] = t.store.documents().map(x => x.id) as [string, string];
+    t.store.change(b, 'Edit', () => ({ n: 3 }));
+    // Its code arrives later.
+    t.ready.add('full');
+    t.project.settling(() => t.store.kindsChanged());
+    expect([t.store.get(a), t.store.get(b)]).toEqual([{ size: 1, n: 1 }, { size: 1, n: 3 }]);
+    expect([t.project.unsaved(a), t.project.unsaved(b)]).toEqual([false, true]);
+    await t.project.save();
+    expect([t.fs.disk.get('a.full.json'), t.fs.disk.get('b.full.json')]).toEqual([docFileText('full', { n: 1 }), docFileText('full', { size: 1, n: 3 })]);
+    // And with the code there from the start.
+    await t.project.open();
+    expect(t.project.pending()).toBe(false);
   });
 
   it('opens files from before their kind was renamed, and gives them its new extension at the next save', async () => {

@@ -224,6 +224,8 @@ export interface HostProject extends ProjectService {
   removed(): string[];
   /** Whether Save has something to do. */
   pending(): boolean;
+  /** Let kinds whose code arrived fill in the Documents that are there. What was saved still is: the user changed nothing. */
+  settling(f: () => void): void;
   /** Put a Document that has no file yet in a folder of the Project. */
   place(doc: string, dir: string): void;
   /** The user's changes to the folder, each one Undo step. They say so and change nothing if that cannot be done. */
@@ -1086,6 +1088,14 @@ export function createProject(d: ProjectDeps): HostProject {
     },
     pending: () => savable().some(x => unsaved(x.id)) || removed().length > 0 || changes.length > 0,
     unsaved,
+    settling(f) {
+      // The files of plain ones hold their text, which may be made only now.
+      const same = savable().filter(x => saved.has(x.id) && !isPlain(x.id) && !unsaved(x.id)).map(x => x.id);
+      f();
+      const filled = same.filter(id => d.store.info(id) && unsaved(id));
+      for (const id of filled) saved.set(id, { ...saved.get(id)!, text: textOf(id) });
+      if (filled.length) emit();
+    },
     open,
     save,
     saveAs,

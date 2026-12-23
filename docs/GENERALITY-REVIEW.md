@@ -1508,3 +1508,20 @@ lists are found by the same function.
 |---|---|
 | First number in Properties vs typing `5.` in an empty paragraph | One changes a list, the other makes one. |
 | Bulleted lists and quotes are no Items | They have nothing to set. The section they are in is shown instead. |
+
+
+
+# Forty-seventh review: what a file leaves out (2026-12-23)
+
+## 169. Filling in what is missing (applied)
+**Found:** a Field needs a place in the data, and a Rich Text written by hand may lack it. A default on each Field, or a setter that makes what is missing, would each have been
+one more rule for every kind.
+
+**Applied:** the `settle` of a kind, which Data already had, does it for Rich Text, from the defaults in its schema. So a new attribute with a default needs nothing more.
+The Project keeps such a file as saved, also when the kind's code arrives after the file was read.
+
+## Checked and kept (forty-seventh review)
+
+| Pair | Why they stay |
+|---|---|
+| Drawing has no `settle` | Its Fields are all directly in a shape or in the Document, so there is always a place for them. |

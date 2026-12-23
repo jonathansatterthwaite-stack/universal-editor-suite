@@ -344,7 +344,8 @@ export interface DocumentKind {
   /** Its Items as a tree, for the Outliner. Since 0.10.1. */
   items?(data: Json): OutlineItem[];
   /**
-   * For data that says one thing in two ways, such as a file's text and the values read from it. The host calls it with
+   * For data that says one thing in two ways, such as a file's text and the values read from it, or that a file may
+   * leave parts out of, to fill them in. The host calls it as the Document is read, and with
    * the data after every change, before anyone sees it, and takes what it returns: part of the same Undo step. Return
    * `data` itself if nothing has to follow. `was`: the data before the change, if there was any. `name`: the Document's,
    * for a kind whose file's ending says something. Throw to refuse the change; the message is shown. Since 0.10.17.
