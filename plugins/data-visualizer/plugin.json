@@ -2,7 +2,7 @@
   "id": "core.data-visualizer",
   "name": "Data Visualizer",
   "version": "0.2.0",
-  "apiVersion": "^0.10.17",
+  "apiVersion": "^0.10.19",
   "description": "See data structures as cards and graphs, and watch every operation on them.",
   "main": "src/index.ts",
   "contributes": {
@@ -63,6 +63,10 @@
         "id": "dataviz.graph",
         "title": "Data: Edit Graph",
         "when": "open.data-visualizer"
+      },
+      {
+        "id": "dataviz.type",
+        "title": "Data: Change Type"
       },
       {
         "id": "dataviz.language",

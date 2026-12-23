@@ -1,7 +1,8 @@
 /**
  * The one renderer for property Panels (GLOSSARY: Panel). The Properties editor calls `ctx.properties.mount`,
  * so a Field looks and behaves the same everywhere, and every edit is one Undo step. A Document kind describes
- * its Items as Panels of Fields; without a description, the host derives one.
+ * its Items as Panels of Fields and lists (fields.ts); without a description, the host derives one. The user's own
+ * properties (customprops.ts) come last.
  *
  * Editors have no Sidebar. What an Editor has to say about its own view (code, Step through, actions) it adds
  * as Editor panels (`ctx.properties.contribute`). A view that follows the Selection shows them below the Fields,
@@ -9,34 +10,14 @@
  *
  * The same renderer shows the app's Preferences (target `'preferences'`): one Panel per Plugin, a Field per setting.
  */
-import type { DocumentKind, EditorPanels, Field, FieldType, Json, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
-import { type DataStore, type Settings, chordLabel, chordOf, getAt, isMacPlatform, joinPointer, parsePointer } from '@chimerikal/core';
+import type { DocumentKind, EditorPanels, Json, MenuItemSpec, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
+import { type DataStore, type Settings, getAt, joinPointer, parsePointer } from '@chimerikal/core';
+import { customList } from './customprops';
+import { type HostField, type HostList, createFields, humanize } from './fields';
 
-/**
- * A Field plus, for the host's own Fields, a setter that isn't a JSON Pointer, a dim `note` after the control,
- * and buttons that run something (`actions`). A Field with `actionsOnly` has no value, only its buttons.
- */
-export type HostField = Field & { set?: (v: Json) => void; hint?: string; note?: string; actions?: { label: string; run: () => void; title?: string }[]; actionsOnly?: boolean; keys?: boolean };
+export type { HostField } from './fields';
 /** `closed`: shown folded until the user opens it (a long list, such as the Keymap). */
-export type HostPanel = { title: string; fields: HostField[]; closed?: boolean };
-
-const COLOR = /^#[0-9a-f]{6}$/i;
-const humanize = (k: string) => (/^\d+$/.test(k) ? `Item ${k}` : k.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()));
-
-function inferType(v: Json | undefined): FieldType | undefined {
-  if (typeof v === 'number') return 'number';
-  if (typeof v === 'boolean') return 'boolean';
-  if (typeof v === 'string') return COLOR.test(v) ? 'color' : 'text';
-  return undefined;
-}
-
-function summary(v: Json | undefined): string {
-  if (v === undefined) return '—';
-  if (v === null) return 'none';
-  if (Array.isArray(v)) return `list of ${v.length}`;
-  if (typeof v === 'object') return `record of ${Object.keys(v).length}`;
-  return String(v);
-}
+export type HostPanel = { title: string; fields: HostField[]; list?: HostList; closed?: boolean };
 
 /** The host's own description: every field of the value at the Item's JSON Pointer. */
 export function derivePanels(data: Json | undefined, item?: string): PropertyPanel[] {
@@ -75,7 +56,7 @@ type Contribution = { owner: string; panels: EditorPanels; seq: number };
 
 export function createProperties(
   store: DataStore,
-  kinds: () => Map<string, DocumentKind & { title?: string }>,
+  kinds: () => Map<string, DocumentKind & { title?: string; transient?: boolean }>,
   settings: Settings,
   onError: (msg: string) => void,
   /** Edits run as Commands, so each Undo step says which call made it. */
@@ -83,6 +64,7 @@ export function createProperties(
   titleOf: (owner: string) => string = () => 'Editor',
   /** The host's own Panels in Preferences, after the app's settings (the Plugins list). */
   hostPreferences: () => HostPanel[] = () => [],
+  openMenu: (anchor: HTMLElement, items: MenuItemSpec[]) => void = () => {},
 ): HostProperties {
   const resolve = (t: PropertyTarget) => {
     if (t === 'preferences') return undefined;
@@ -93,8 +75,9 @@ export function createProperties(
     const doc = store.active();
     if (!doc) return undefined;
     if (t === 'document') return { doc };
+    // With nothing selected, what everything else is in.
     const item = store.selection(doc).active;
-    return item === undefined ? undefined : { doc, item };
+    return item === undefined ? { doc } : { doc, item };
   };
 
   const itemName = (doc: string, item: string) => {
@@ -117,7 +100,18 @@ export function createProperties(
       onError(`The “${kind?.title ?? info.kind}” Document kind could not describe this: ${e instanceof Error ? e.message : String(e)}`);
       panels = derivePanels(data, item);
     }
-    if (item !== undefined) return panels;
+    let at: string | undefined;
+    try {
+      at = kind?.custom?.(data!, item);
+    } catch {
+      // It has no place for them after all.
+    }
+    const own: HostPanel[] = at === undefined ? [] : [{
+      title: 'Custom Properties',
+      fields: [],
+      list: customList(getAt(data, at), at, (path, value, label) => void run('data.set', { doc, path, value, label })),
+    }];
+    if (item !== undefined) return [...panels, ...own];
     const host: HostPanel = {
       title: 'Document',
       fields: [
@@ -125,7 +119,8 @@ export function createProperties(
         { label: 'Kind', type: 'text', readonly: true, value: kind?.title ?? info.kind },
       ],
     };
-    return [host, ...panels];
+    // An open folder is no Document to the user: it has its own name, and is of no kind.
+    return [...(kind?.transient ? [] : [host]), ...panels, ...own];
   }
 
   /** Preferences: a Panel for each Plugin that declares settings, the app's own first. */
@@ -219,168 +214,64 @@ export function createProperties(
     /** Panels seen already: one that starts folded is folded only the first time. */
     const seen = new Set<string>();
     let shape = '';
-    let controls: { field: HostField; doc: string; el: HTMLElement; update(v: Json | undefined): void }[] = [];
+    let drawn: { title: string; update(p: HostPanel): void }[] = [];
+    /** The row picked in each list, for as long as this view is there. */
+    const picks = new Map<string, { at?: number }>();
+    let at: { doc: string; item?: string } = { doc: '' };
+    let head: HTMLElement[] = [];
 
-    const valueOf = (f: HostField, doc: string) => (f.path === undefined || 'value' in f ? f.value : getAt(store.get(doc), f.path));
-
-    function commit(f: HostField, doc: string, v: Json) {
+    const valueOf = (f: HostField) => (f.path === undefined || 'value' in f ? f.value : getAt(store.get(at.doc), f.path));
+    /** Do what the user asked for, and draw what came of it. */
+    function act(f: () => void): boolean {
       try {
-        if (f.set) f.set(v);
-        else if (f.path !== undefined) run('data.set', { doc, path: f.path, value: v, label: `Change ${f.label}` });
+        f();
+        return true;
       } catch (e) {
         onError(e instanceof Error ? e.message : String(e));
+        return false;
+      } finally {
+        render();
       }
-      render();
     }
-
-    function control(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
-      if (!f.actions?.length && f.note === undefined) return valueControl(f, doc);
-      const box = document.createElement('span');
-      box.className = 'ck-fwith';
-      const c = f.actionsOnly ? undefined : valueControl(f, doc);
-      if (c) box.append(c.el);
-      const note = document.createElement('span');
-      note.className = 'ck-fnote';
-      if (f.note !== undefined) box.append(note);
-      for (const a of f.actions ?? []) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'ck-fbtn';
-        b.textContent = a.label;
-        if (a.title) b.title = a.title;
-        b.addEventListener('click', e => {
-          e.preventDefault();
-          (controls.find(x => x.el === box)?.field.actions?.find(x => x.label === a.label) ?? a).run();
-        });
-        box.append(b);
-      }
-      return {
-        el: box,
-        update: v => {
-          c?.update(v);
-          note.textContent = (controls.find(x => x.el === box)?.field ?? f).note ?? '';
-        },
-      };
-    }
-
-    function valueControl(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
-      if (f.keys && f.set) return keyControl(f, doc);
-      const v0 = valueOf(f, doc);
-      const type = f.type ?? inferType(v0);
-      if (f.readonly || !type || (f.path === undefined && !f.set)) {
-        const s = document.createElement('span');
-        s.className = 'ck-fval';
-        return { el: s, update: v => (s.textContent = summary(v) + (f.unit && typeof v === 'number' ? ` ${f.unit}` : '')) };
-      }
-      if (type === 'boolean') {
-        const c = document.createElement('input');
-        c.type = 'checkbox';
-        c.addEventListener('change', () => commit(f, doc, c.checked));
-        return { el: c, update: v => (c.checked = v === true) };
-      }
-      if (type === 'choice') {
-        const s = document.createElement('select');
-        for (const o of f.options ?? []) s.append(new Option(o.label ?? humanize(o.value), o.value));
-        s.addEventListener('change', () => commit(f, doc, s.value));
-        return { el: s, update: v => (s.value = String(v ?? '')) };
-      }
-      if (type === 'color') {
-        const wrap = document.createElement('span');
-        wrap.className = 'ck-fcolor';
-        const c = document.createElement('input');
-        c.type = 'color';
-        const hex = document.createElement('span');
-        wrap.append(c, hex);
-        c.addEventListener('change', () => commit(f, doc, c.value));
-        return { el: wrap, update: v => ((c.value = typeof v === 'string' && COLOR.test(v) ? v : '#000000'), (hex.textContent = String(v ?? '').toUpperCase())) };
-      }
-      const i = document.createElement('input');
-      i.type = type === 'number' ? 'number' : 'text';
-      i.spellcheck = false;
-      if (type === 'number') {
-        if (f.min !== undefined) i.min = String(f.min);
-        if (f.max !== undefined) i.max = String(f.max);
-        i.step = String(f.step ?? 'any');
-      }
-      let shown = '';
-      i.addEventListener('change', () => {
-        if (type !== 'number') return commit(f, doc, i.value);
-        const n = f.whole ? Math.round(Number(i.value)) : Number(i.value);
-        if (i.value.trim() === '' || !Number.isFinite(n)) return void (i.value = shown);
-        commit(f, doc, Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, n)));
-      });
-      i.addEventListener('keydown', e => {
-        if (e.key === 'Enter') i.blur();
-        if (e.key === 'Escape') {
-          i.value = shown;
-          i.blur();
-          e.stopPropagation();
+    const fields = createFields({
+      // An Area can go to another window.
+      get doc() {
+        return root.ownerDocument;
+      },
+      valueOf,
+      commit: (f, v) => void act(() => {
+        const { doc, item } = at;
+        if (f.set) f.set(v);
+        else if (f.command) run(f.command.id, { doc, ...(item === undefined ? {} : { item }), ...f.command.args, [f.command.arg]: v });
+        else if (f.path !== undefined) run('data.set', { doc, path: f.path, value: v, label: `Change ${f.label}` });
+      }),
+      preview(f, v) {
+        if (f.set || f.command || f.path === undefined) return;
+        try {
+          store.preview(at.doc, f.path, v);
+        } catch {
+          // Letting go says why it cannot be so.
         }
-      });
-      const box = document.createElement('span');
-      box.className = 'ck-finput';
-      box.append(i);
-      if (f.unit) {
-        const u = document.createElement('span');
-        u.className = 'ck-funit';
-        u.textContent = f.unit;
-        box.append(u);
-      }
-      return { el: box, update: v => (shown = i.value = v === undefined || v === null ? '' : String(v)) };
-    }
-
-    /**
-     * A key: a button that shows its chord. Click it and press keys to change it; Backspace or Delete takes it off,
-     * Esc or a click elsewhere keeps it.
-     */
-    function keyControl(f: HostField, doc: string): { el: HTMLElement; update(v: Json | undefined): void } {
-      const b = root.ownerDocument.createElement('button');
-      b.type = 'button';
-      b.className = 'ck-fkeys';
-      let shown = '';
-      let stop: (() => void) | undefined;
-      const view = () => root.ownerDocument.defaultView ?? window;
-      const done = () => {
-        stop?.();
-        stop = undefined;
-        b.classList.remove('rec');
-        b.textContent = chordLabel(shown, isMacPlatform()) || 'None';
-      };
-      b.addEventListener('click', e => {
-        e.preventDefault();
-        if (stop) return done();
-        b.classList.add('rec');
-        b.textContent = 'Press a key…';
-        const onKey = (ev: KeyboardEvent) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
-          done();
-          const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey;
-          if (ev.key === 'Escape' && plain) return;
-          commit(f, doc, (ev.key === 'Backspace' || ev.key === 'Delete') && plain ? '' : chordOf(ev));
-        };
-        const away = (ev: PointerEvent) => ev.target !== b && done();
-        view().addEventListener('keydown', onKey, true);
-        view().addEventListener('pointerdown', away, true);
-        stop = () => {
-          view().removeEventListener('keydown', onKey, true);
-          view().removeEventListener('pointerdown', away, true);
-        };
-      });
-      return {
-        el: b,
-        update: v => {
-          shown = typeof v === 'string' ? v : '';
-          if (!stop) b.textContent = chordLabel(shown, isMacPlatform()) || 'None';
-          b.classList.toggle('none', !shown);
-        },
-      };
-    }
+      },
+      cancel: () => at.doc && store.endPreview(at.doc),
+      menu: openMenu,
+      length: l => (v => (Array.isArray(v) ? v.length : 0))(getAt(store.get(at.doc), l.path)),
+      add: (l, value, label) => act(() => run('data.insert', { doc: at.doc, path: `${l.path}/-`, value, label })),
+      remove: (l, i) => act(() => {
+        const { doc } = at, row = l.rows[i];
+        run('data.remove', { doc, path: `${l.path}/${i}`, label: `Remove ${row?.name ?? l.noun}`, ...(l.tidy ? { tidy: true } : {}) });
+        const sel = store.selection(doc);
+        if (row?.item !== undefined && sel.items.includes(row.item)) store.select(doc, sel.items.filter(x => x !== row.item));
+      }),
+      move: (l, i, to) => act(() => run('data.move', { doc: at.doc, path: `${l.path}/${i}`, to, label: `Move ${l.rows[i]?.name ?? l.noun}` })),
+      // Where the view follows the Selection, it would leave the list for the Item.
+      picked: row => void (row.item !== undefined && target !== 'selection' && store.select(at.doc, [row.item])),
+      active: () => (at.doc && target !== 'selection' ? store.selection(at.doc).active : undefined),
+    });
 
     function message(text: string) {
       shape = 'msg:' + text;
-      controls = [];
+      drawn = [];
       const m = document.createElement('div');
       m.className = 'ck-props-empty';
       m.textContent = text;
@@ -389,34 +280,26 @@ export function createProperties(
 
     function render() {
       if (target === 'preferences') return draw('Preferences', 'The same in every Workspace and window', '', preferencePanels());
-      const at = resolve(target);
+      const now = resolve(target);
       showExtra();
-      if (!at) {
-        const doc = store.active();
-        if (typeof target === 'object') return message('The pinned Document is gone.');
-        if (!doc) return message('No Document is active. Click in an editor that shows one.');
-        return message(`Nothing is selected in “${store.info(doc)?.name}”.`);
-      }
-      const { doc, item } = at;
+      if (!now) return message(typeof target === 'object' ? 'The pinned Document is gone.' : 'No Document is active. Click in an editor that shows one.');
+      const { doc, item } = now;
       const sel = store.selection(doc);
-      const head = item !== undefined ? itemName(doc, item) : store.info(doc)!.name;
-      const sub = item !== undefined ? store.info(doc)!.name + (sel.items.length > 1 && sel.items.includes(item) ? ` · ${sel.items.length} selected, showing the active one` : '') : `${kinds().get(store.info(doc)!.kind)?.title ?? store.info(doc)!.kind} Document`;
-      draw(head, sub, doc, describe(doc, item), item);
+      const name = item !== undefined ? itemName(doc, item) : store.info(doc)!.name;
+      const sub = item !== undefined ? store.info(doc)!.name + (sel.items.length > 1 && sel.items.includes(item) ? ` · ${sel.items.length} selected, showing the active one` : '') : `${kinds().get(store.info(doc)!.kind)?.title ?? store.info(doc)!.kind} ${kinds().get(store.info(doc)!.kind)?.transient ? '' : 'Document'}`.trim();
+      draw(name, sub, doc, describe(doc, item), item);
     }
 
-    /** Draw these Panels, rebuilding only when their shape changed. `doc` is '' for Preferences. */
-    function draw(head: string, sub: string, doc: string, panels: HostPanel[], item?: string) {
-      const sig = JSON.stringify([doc, item, head, sub, panels.map(p => [p.title, p.fields.map(f => [f.path, f.label, f.type ?? inferType(valueOf(f, doc)) ?? '-', f.readonly, f.options, f.unit, f.note !== undefined, f.actions?.map(a => a.label), f.actionsOnly, f.keys])])]);
+    /** Draw these Panels, making them again only when they are other ones. `doc` is '' for Preferences. */
+    function draw(name: string, sub: string, doc: string, panels: HostPanel[], item?: string) {
+      at = { doc, ...(item === undefined ? {} : { item }) };
+      const sig = JSON.stringify([doc, item, panels.map(p => [p.title, !!p.list])]);
       if (sig !== shape) {
         shape = sig;
-        controls = [];
         const h = document.createElement('div');
         h.className = 'ck-props-head';
-        const b = document.createElement('b');
-        b.textContent = head;
-        const s = document.createElement('span');
-        s.textContent = sub;
-        h.append(b, s);
+        head = [document.createElement('b'), document.createElement('span')];
+        h.append(...head);
         const out: HTMLElement[] = [h];
         if (!panels.length) {
           const m = document.createElement('div');
@@ -424,7 +307,7 @@ export function createProperties(
           m.textContent = 'Nothing to show for this Item.';
           out.push(m);
         }
-        for (const p of panels) {
+        drawn = panels.map(p => {
           const d = document.createElement('details');
           d.className = 'ck-panel';
           if (!seen.has(p.title)) {
@@ -435,34 +318,30 @@ export function createProperties(
           d.addEventListener('toggle', () => (d.open ? closed.delete(p.title) : closed.add(p.title)));
           const sm = document.createElement('summary');
           sm.textContent = p.title;
-          const grid = document.createElement('div');
-          grid.className = 'ck-fields';
-          for (const f of p.fields) {
-            const lab = document.createElement('label');
-            lab.className = 'ck-field';
-            const l = document.createElement('span');
-            l.className = 'ck-flabel';
-            l.textContent = f.label;
-            l.title = (f as HostField).hint ?? (f.path || f.label);
-            const c = control(f, doc);
-            lab.append(l, c.el);
-            grid.append(lab);
-            controls.push({ field: f, doc, el: c.el, update: c.update });
-          }
-          d.append(sm, grid);
+          const grid = fields.grid();
+          const key = `${doc}\n${item ?? ''}\n${p.list?.path}`;
+          const list = p.list && fields.list(p.title, picks.get(key) ?? picks.set(key, {}).get(key)!);
+          d.append(sm, grid.el, ...(list ? [list.el] : []));
           out.push(d);
-        }
+          return { title: p.title, update: now => (grid.update(now.fields), now.list && list?.update(now.list)) };
+        });
         root.replaceChildren(...out);
       }
-      // Refresh values in place, from the Fields just described (a computed value changes without changing the
-      // shape), but never under the user's cursor.
-      const fresh = panels.flatMap(p => p.fields);
-      controls.forEach((c, i) => (c.field = fresh[i] ?? c.field));
-      // The Properties editor may be in another window: ask its own document what has focus.
-      const focused = root.ownerDocument.activeElement as HTMLInputElement | null;
-      const typing = focused?.tagName === 'INPUT' && (focused.type === 'text' || focused.type === 'number') ? focused : null;
-      for (const c of controls) if (!typing || !c.el.contains(typing)) c.update(valueOf(c.field, c.doc));
+      head[0]!.textContent = name;
+      head[1]!.textContent = sub;
+      drawn.forEach((d, i) => d.update(panels[i]!));
     }
+
+    // A change made with Tab may draw the next field again just as it gets the focus: go on to the new one.
+    root.addEventListener('keydown', e => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey) return;
+      const all = () => [...root.querySelectorAll<HTMLElement>('input,select,textarea,button,summary')].filter(x => x.tabIndex >= 0 && !(x as HTMLInputElement).disabled && x.getClientRects().length);
+      const next = all().indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1);
+      setTimeout(() => {
+        const now = root.ownerDocument.activeElement;
+        if (next > 0 && (!now || now === root.ownerDocument.body)) all()[next]?.focus();
+      });
+    });
 
     let queued = false;
     const later = () => {
@@ -478,6 +357,7 @@ export function createProperties(
     renders.add(later);
     render();
     return () => {
+      if (at.doc) store.endPreview(at.doc);
       off();
       offSettings();
       renders.delete(later);

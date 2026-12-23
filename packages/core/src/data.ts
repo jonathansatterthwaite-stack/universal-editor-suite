@@ -54,6 +54,7 @@ export class DataStore {
 
   /** Put what is still going on in the Document now (in every Document, without `doc`). */
   flush(doc?: string) {
+    for (const id of [...this.previews.keys()]) if (doc === undefined || id === doc) this.endPreview(id);
     for (const [commit, g] of [...this.going]) if (doc === undefined || g.doc === doc) this.finish(commit);
   }
 
@@ -134,6 +135,74 @@ export class DataStore {
     const now = Array.isArray(was) ? [...was] : was && typeof was === 'object' ? { ...was } : was;
     setAt(now ?? null, joinPointer([last]), plain(value), inside);
     this.step(doc, label ?? `Change ${last}`, diff(was!, now!, tokens));
+  }
+
+  /** Put a value in a list, as one Undo step. The index is where it goes (`-`: at the end). A list that is not there yet is made. */
+  insertAt(doc: string, pointer: string, value: Json, label = 'Add') {
+    const tokens = parsePointer(pointer), at = tokens.pop();
+    if (at === undefined || (at !== '-' && !/^\d+$/.test(at))) throw new Error(`“${pointer}” is not a place in a list.`);
+    this.change(doc, label, draft => {
+      let cur = draft;
+      tokens.forEach((t, i) => {
+        const next = Array.isArray(cur) ? cur[Number(t)] : cur && typeof cur === 'object' && Object.hasOwn(cur, t) ? cur[t] : undefined;
+        if (next !== undefined) cur = next;
+        else if (cur && typeof cur === 'object' && !Array.isArray(cur)) cur = cur[t] = i === tokens.length - 1 ? [] : {};
+        else throw new Error(`Nothing at ${joinPointer(tokens.slice(0, i)) || 'the root'} to add to.`);
+      });
+      if (!Array.isArray(cur)) throw new Error(`There is no list at ${joinPointer(tokens) || 'the root'}.`);
+      cur.splice(at === '-' ? cur.length : Math.min(Number(at), cur.length), 0, plain(value));
+    });
+  }
+
+  /** Take a value out of a list, as one Undo step. `tidy`: when it was the last one, the list goes too, and what only held that. */
+  removeAt(doc: string, pointer: string, label = 'Remove', tidy = false) {
+    this.change(doc, label, draft => {
+      const tokens = parsePointer(pointer), i = Number(tokens.pop());
+      const list = getAt(draft, joinPointer(tokens));
+      if (!Array.isArray(list) || !(i in list)) throw new Error(`There is nothing at ${pointer}.`);
+      list.splice(i, 1);
+      for (let empty: Json = list; tidy && tokens.length && !Object.keys(empty as object).length; ) {
+        const k = tokens.pop()!, holder = getAt(draft, joinPointer(tokens));
+        if (!holder || typeof holder !== 'object' || Array.isArray(holder)) break;
+        delete holder[k];
+        empty = holder;
+      }
+    });
+  }
+
+  /** Give a value in a list another place in it, as one Undo step. */
+  moveAt(doc: string, pointer: string, to: number, label = 'Move') {
+    this.change(doc, label, draft => {
+      const tokens = parsePointer(pointer), i = Number(tokens.pop());
+      const list = getAt(draft, joinPointer(tokens));
+      if (!Array.isArray(list) || !(i in list) || !(to in list)) throw new Error(`Nothing can move from ${pointer} to ${to}.`);
+      list.splice(to, 0, ...list.splice(i, 1));
+    });
+  }
+
+  private previews = new Map<string, { data: Json; state: State }>();
+  /**
+   * Show what a value would be, such as while a number is dragged. It is no Undo step, and gone at `endPreview` or as soon
+   * as anything else needs the Document; then `set` the value to keep it.
+   */
+  preview(doc: string, pointer: string, value: Json) {
+    if (!this.previews.has(doc)) this.flush(doc);
+    const d = this.need(doc), was = this.previews.get(doc) ?? { data: d.data, state: d.state };
+    const tokens = parsePointer(pointer), last = tokens.pop();
+    if (last === undefined) throw new Error('Cannot set the whole Document.');
+    const inside = joinPointer(tokens), old = getAt(was.data, inside);
+    const now = Array.isArray(old) ? [...old] : old && typeof old === 'object' ? { ...old } : null;
+    setAt(now, joinPointer([last]), plain(value), inside);
+    const data = this.settled(d.info, apply(was.data, diff(old!, now!, tokens)), was.data);
+    this.previews.set(doc, was);
+    this.put(doc, {}, frozen(data), 'reload', 'Preview');
+  }
+  /** Back to how the Document really is. */
+  endPreview(doc: string) {
+    const was = this.previews.get(doc);
+    if (!was) return;
+    this.previews.delete(doc);
+    if (this.docs.get(doc)) this.put(doc, was.state, was.data, 'reload', 'Preview');
   }
 
   /** Replace the data from its source (a folder on disk). Not an Undo step. */

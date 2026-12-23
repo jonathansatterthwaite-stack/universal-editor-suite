@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.18';
+export const API_VERSION = '0.10.19';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -303,7 +303,12 @@ export interface OutlineItem {
 
 // ---- Properties: Panels of Fields, described by a Document kind and drawn by the host ----
 
-export type FieldType = 'text' | 'number' | 'boolean' | 'choice' | 'color';
+/**
+ * How a value is edited. Numbers can be dragged as well as typed. Since 0.10.19:
+ * `factor` and `percent` are numbers drawn as a bar that fills, from 0 to 1 and from 0 to 100 unless `min` and `max` say
+ * otherwise; `date` is text such as `2026-12-31`; `lines` is a list of texts, one on each line.
+ */
+export type FieldType = 'text' | 'number' | 'factor' | 'percent' | 'boolean' | 'choice' | 'color' | 'date' | 'lines';
 
 export interface Field {
   /** JSON Pointer to the value inside the Document's data. Editing the Field sets it there. */
@@ -313,7 +318,20 @@ export interface Field {
   label: string;
   /** Defaults to the type of the current value. */
   type?: FieldType;
+  /** What it is for, in a tooltip. Since 0.10.19. */
+  description?: string;
   readonly?: boolean;
+  /** Text on several lines. Since 0.10.19. */
+  multiline?: boolean;
+  /** An empty text is refused. Since 0.10.19. */
+  required?: boolean;
+  /** A number or date that may be left empty, which is `null`. Since 0.10.19. */
+  optional?: boolean;
+  /**
+   * For a value that is not simply a place in the data: the Command that changes it. It gets the Document as `doc`, the
+   * Item as `item`, `args`, and the new value under the name `arg`. Since 0.10.19.
+   */
+  command?: { id: string; arg: string; args?: Record<string, Json> };
   min?: number;
   max?: number;
   step?: number;
@@ -326,6 +344,57 @@ export interface Field {
 export interface PropertyPanel {
   title: string;
   fields: Field[];
+  /** Since 0.10.19. */
+  list?: PropertyList;
+}
+
+/**
+ * A list in the data, such as the shapes of a Drawing: a row for each, and buttons to add, remove and move them. The host
+ * does all of that, each one Undo step, so the kind only says what is there. Since 0.10.19.
+ */
+export interface PropertyList {
+  /** JSON Pointer to the list in the data. One that is not there yet is made by the first thing added. */
+  path: string;
+  /** What one of them is called, such as "shape". */
+  noun: string;
+  /** One for each value in the list, in its order. There may be fewer: the host says how many more there are. */
+  rows: PropertyRow[];
+  /** What can be added, at the end. With more than one, the button opens a menu. Without any, there is no button. */
+  add?: { label: string; value: Json }[];
+  /** False when none can be taken out, or moved. */
+  remove?: boolean;
+  move?: boolean;
+  /** Said while the list is empty, or why nothing can be added. */
+  note?: string;
+}
+
+export interface PropertyRow {
+  name: string;
+  /** JSON Pointer to the name, if it can be changed. */
+  rename?: string;
+  /** A short word beside the name, such as "circle". */
+  detail?: string;
+  /** Its most important value, edited in the row itself. */
+  field?: Field;
+  /** What is shown below the list while this row is picked. */
+  fields?: Field[];
+  /** The Item it is, if it is one: it is selected with the row, where that does not change what Properties shows. */
+  item?: string;
+}
+
+/** A property that the user gave a Document or an Item: a Field with its value. Since 0.10.19. */
+export interface CustomProperty {
+  name: string;
+  type: FieldType;
+  value: Json;
+  min?: number | null;
+  max?: number | null;
+  step?: number | null;
+  whole?: boolean;
+  unit?: string;
+  multiline?: boolean;
+  /** What a `choice` can be. */
+  choices?: string[];
 }
 
 /**
@@ -337,6 +406,12 @@ export interface DocumentKind {
   id: string;
   /** Panels for one Item, or for the Document itself when `item` is undefined. */
   describe?(data: Json, item?: string): PropertyPanel[];
+  /**
+   * Where the user's own properties of an Item, or of the Document, are kept: a JSON Pointer to a list of
+   * `CustomProperty`, which may not be there yet. Properties shows them, and adds and removes them. Undefined, or no
+   * `custom` at all: it has no place for them. Keep what is there through every change. Since 0.10.19.
+   */
+  custom?(data: Json, item?: string): string | undefined;
   /** A short name for an Item, such as "Blur". */
   itemName?(data: Json, item: string): string | undefined;
   /** The data of a new, empty Document of this kind (`data.new`). Without it, a new one starts as `{}`. Since 0.10.1. */
@@ -653,7 +728,8 @@ export interface EditorContext {
 
 /** One setting a Plugin declares in its manifest. The user changes it in Edit > Preferences. */
 export interface SettingSpec {
-  type: 'boolean' | 'number' | 'text' | 'choice';
+  /** As for a Field in Properties, but `lines`. */
+  type: Exclude<FieldType, 'lines'>;
   default: Json;
   title: string;
   description?: string;

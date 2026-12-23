@@ -2,7 +2,7 @@
   "id": "core.text",
   "name": "Text",
   "version": "0.1.0",
-  "apiVersion": "^0.10.18",
+  "apiVersion": "^0.10.19",
   "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
   "main": "src/index.ts",
   "contributes": {
@@ -26,6 +26,7 @@
       { "id": "text.view", "title": "Text: Formatted or Markdown", "when": "open.text" },
       { "id": "text.rich", "title": "Text: Make Rich Text", "when": "open.text" },
       { "id": "text.plain", "title": "Text: Make Plain Text", "when": "open.text" },
+      { "id": "text.endings", "title": "Text: Change Line Endings" },
       { "id": "text.link", "title": "Text: Link…", "when": "open.text" },
       { "id": "text.image", "title": "Text: Image…", "when": "open.text" },
       { "id": "text.replace", "title": "Text: Replace Text" },

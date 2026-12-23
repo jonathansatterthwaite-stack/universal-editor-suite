@@ -238,3 +238,58 @@ describe('a kind that says one thing in two ways', () => {
     expect(now().list).toEqual([8]);
   });
 });
+
+describe('lists and previews', () => {
+  const setup = (data: Json) => {
+    const undo = new UndoStack(), store = new DataStore(undo), id = store.add({ kind: 'k', name: 'n' }, data);
+    return { undo, store, id, get: () => store.get(id) };
+  };
+  it('puts in, moves and takes out, each as one Undo step', () => {
+    const t = setup({ l: [1, 2, 3] });
+    t.store.insertAt(t.id, '/l/-', 4);
+    t.store.insertAt(t.id, '/l/0', 0);
+    t.store.moveAt(t.id, '/l/0', 4);
+    t.store.removeAt(t.id, '/l/1');
+    expect(t.get()).toEqual({ l: [1, 3, 4, 0] });
+    for (let i = 0; i < 4; i++) t.undo.undo();
+    expect(t.get()).toEqual({ l: [1, 2, 3] });
+    for (const bad of [() => t.store.moveAt(t.id, '/l/0', 3), () => t.store.removeAt(t.id, '/l/3'), () => t.store.insertAt(t.id, '/l', 1), () => t.store.insertAt(t.id, '/l/0/x/-', 1)]) expect(bad).toThrow();
+    expect([t.get(), t.undo.position]).toEqual([{ l: [1, 2, 3] }, 0]);
+  });
+  it('makes a list that is not there, and tidies one that is empty again', () => {
+    const t = setup({ a: 1 });
+    t.store.insertAt(t.id, '/b/c/-', 'x');
+    expect(t.get()).toEqual({ a: 1, b: { c: ['x'] } });
+    t.store.removeAt(t.id, '/b/c/0', 'Remove', true);
+    expect(t.get()).toEqual({ a: 1 });
+    t.undo.undo();
+    t.store.set(t.id, '/b/d', 2);
+    t.store.removeAt(t.id, '/b/c/0', 'Remove', true);
+    expect(t.get()).toEqual({ a: 1, b: { d: 2 } });
+    const e = setup({ l: [1] });
+    e.store.removeAt(e.id, '/l/0');
+    expect(e.get()).toEqual({ l: [] });
+  });
+  it('a preview is seen but is no step, and goes before anything else is done', () => {
+    const t = setup({ a: 1, b: 1 }), was = t.get(), heard: string[] = [];
+    t.store.onChange(e => e.type === 'data' && heard.push(e.cause));
+    t.store.preview(t.id, '/a', 5);
+    t.store.preview(t.id, '/a', 6);
+    expect([t.get(), t.undo.position]).toEqual([{ a: 6, b: 1 }, 0]);
+    t.store.endPreview(t.id);
+    expect([t.get() === was, heard]).toEqual([true, ['reload', 'reload', 'reload']]);
+    t.store.preview(t.id, '/a', 7);
+    t.store.set(t.id, '/b', 2);
+    expect(t.get()).toEqual({ a: 1, b: 2 });
+    t.store.preview(t.id, '/a', 8);
+    t.undo.undo();
+    expect(t.get()).toEqual({ a: 1, b: 1 });
+    t.undo.redo();
+    expect(t.get()).toEqual({ a: 1, b: 2 });
+    expect(() => t.store.preview(t.id, '/x/y', 1)).toThrow();
+    t.store.preview(t.id, '/a', 9);
+    t.store.delete(t.id);
+    t.undo.undo();
+    expect(t.get()).toEqual({ a: 1, b: 2 });
+  });
+});

@@ -50,7 +50,8 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Enter | Show the Document in an editor, or open the folder |
 | Shift+Up, Shift+Down | Select several |
 | Ctrl+A | Select everything in the tree, or everything in the Document |
-| F2 | Rename a Document, folder or file |
+| F2 | Rename a Document, folder or file, or the chosen row of a list in Properties |
+| Alt+Up, Alt+Down | Move the chosen row of a list in Properties |
 | Delete | Delete it, at the next save |
 
 ## Data Visualizer

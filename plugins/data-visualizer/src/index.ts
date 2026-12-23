@@ -14,8 +14,8 @@
  *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
-import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
-import { LANGS, isCode, isColl, langOf, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang } from './code';
+import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyList, PropertyPanel, PropertyRow } from '@chimerikal/plugin-api';
+import { LANGS, besideOf, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -133,8 +133,8 @@ export const dataVisualizer: EditorType<DataVizState> = {
               const { vars, pins, schemas } = state as unknown as Data & { schemas: Record<string, Json> };
               try {
                 ctx.data.change(d, label, (data: Data) => {
-                  const { beside: _, ...rest } = data;
-                  return { ...rest, vars, pins, ...(Object.keys(schemas).length ? { beside: { schemas } } : {}) };
+                  const { beside, ...rest } = data;
+                  return { ...rest, vars, pins, ...besideOf(beside, schemas) };
                 });
               } catch (e) {
                 return { no: `That was not done: ${e instanceof Error ? e.message : String(e)}.` };
@@ -277,6 +277,63 @@ function scalarField(v: unknown, ptr: string, label: string, l: Lang): Field {
   return { path: ptr, label, type: typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'boolean' : 'number' };
 }
 
+const LISTS: Coll['kind'][] = ['list', 'tuple', 'set', 'linked'];
+/** The type of a value, to choose another where the value can become that. */
+function typeField(v: unknown, item: string, l: Lang, why = ''): Field {
+  const now = typeOf(v, l) + (why ? ` (${why})` : '');
+  const kinds = (ks: Coll['kind'][]) => ks.map(kind => ({ value: kind as string, label: typeOf({ kind, items: [] }, l) }));
+  if (why || isCode(v) || (isColl(v) && (l === 'json' || !LISTS.includes(v.kind)))) return { label: 'Type', value: now };
+  const plain = { number: 'Number', text: 'Text', boolean: 'True or false', none: DataViz.lit(null, l) };
+  // A set holds no lists.
+  const options = isColl(v) ? kinds(LISTS.filter(k => k !== 'set' || v.kind === 'set' || !v.items.some(it => isColl(it.v) && it.v.kind !== 'tuple'))) : [...Object.entries(plain).map(([value, label]) => ({ value, label })), ...kinds(['list', 'dict'])];
+  const value = isColl(v) ? v.kind : v === null || v === undefined ? 'none' : typeof v === 'string' ? 'text' : (typeof v as string);
+  return { label: 'Type', type: 'choice', value, options, command: { id: 'dataviz.type', arg: 'type', args: { item } } };
+}
+/** The key or field of an Item, to change where that can be. */
+function keyField(it: Coll['items'][number], parent: Coll, ptr: string, l: Lang): Field[] {
+  if (parent.kind !== 'dict' && parent.kind !== 'record') return [];
+  const label = parent.kind === 'dict' ? 'Key' : 'Field';
+  if (parent.type || (typeof it.k !== 'string' && typeof it.k !== 'number')) return [{ label, value: parent.kind === 'dict' ? DataViz.lit(it.k, l) : String(it.k) }];
+  return [{ path: ptr.replace(/v$/, 'k'), label, type: typeof it.k === 'number' ? 'number' : 'text', required: parent.kind === 'record' }];
+}
+/** More rows than this are too many to look through: the cards and the text have them all. */
+const MOST_ROWS = 200;
+const free = (base: string, taken: ReadonlySet<unknown>) => {
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
+  return name;
+};
+/** What a Collection holds, as a list: values to change in place, and to add, remove and move where its kind lets you. */
+function itemsList(c: Coll, ptr: string, l: Lang): PropertyList {
+  const keyed = c.kind === 'dict' || c.kind === 'record', fixed = c.kind === 'tuple' || (c.kind === 'record' && !!c.type);
+  const has = new Set(c.items.map(it => (keyed ? it.k : it.v)));
+  const numbers = c.items.map(it => it.k).filter(k => typeof k === 'number');
+  // A dict that counts goes on counting.
+  const key = c.kind === 'dict' && numbers.length && numbers.length === c.items.length ? Math.max(...numbers) + 1 : free(c.kind === 'dict' ? 'key' : 'field', has);
+  let number = 0;
+  while (c.kind === 'set' && has.has(number)) number++;
+  const one = (label: string, v: Json) => ({ label, value: { ...(keyed ? { k: key } : {}), v } as Json });
+  const some = [one('Number', number), one('Text', c.kind === 'set' ? free('text', has) : ''), ...(c.kind === 'set' ? [] : [one('True or false', false), one(DataViz.lit(null, l), null), ...(['list', 'dict'] as const).map(kind => one(typeOf({ kind, items: [] }, l), { kind, items: [] } as unknown as Json))])];
+  return {
+    path: `${ptr}/items`,
+    noun: c.kind === 'record' ? 'field' : 'item',
+    rows: c.items.slice(0, MOST_ROWS).map((it, i): PropertyRow => {
+      const at = `${ptr}/items/${i}/v`, value = scalarField(it.v, at, 'Value', l);
+      const name = keyed ? (typeof it.k === 'string' ? it.k : DataViz.lit(it.k, l)) : c.kind === 'set' ? DataViz.lit(it.v, l) : `[${i}]`;
+      // Values that cannot change in place, and those with more in them, are told and not edited.
+      const still = c.kind === 'tuple' || c.kind === 'set' || !value.path;
+      return {
+        name,
+        item: it.id,
+        ...(keyed && !c.type && typeof it.k === 'string' ? { rename: `${ptr}/items/${i}/k` } : {}),
+        ...(still ? (c.kind === 'set' ? {} : { detail: isColl(it.v) ? `${typeOf(it.v, l)} · ${sizeOf(it.v)}` : DataViz.lit(it.v, l) }) : { field: { ...value, label: name } }),
+        ...(c.kind === 'tuple' || c.kind === 'set' ? {} : { fields: [...keyField(it, c, at, l), typeField(it.v, it.id, l)] }),
+      };
+    }),
+    ...(fixed ? { remove: false, move: false, ...(c.items.length ? {} : { note: 'Empty' }) } : { add: some, ...(c.kind === 'set' ? { move: false } : {}) }),
+  };
+}
+
 /** The Bindings and what they hold, for the Outliner: each Item by its Path. */
 function outline(data: Json): OutlineItem[] {
   const vars = varsOf(data), l = langIn(data);
@@ -310,8 +367,13 @@ export const dataKind: DocumentKind = {
     if (item === undefined) {
       const d = dataOf(data), problem = problemOf(d);
       return [
-        { title: 'File', fields: [{ label: 'Written in', value: LANGS[l].title }, { label: 'Lines', value: d.text.split(/\r\n?|\n/).length }, ...(problem ? [{ label: 'Not shown', value: problem }] : [])] },
-        { title: 'Collections', fields: varsOf(data).map(v => ({ label: v.name ?? '?', value: `${typeOf(v, l)} · ${sizeOf(v)}` })) },
+        { title: 'File', fields: [{ label: 'Written in', type: 'choice', value: l, options: Object.entries(LANGS).map(([value, x]) => ({ value, label: x.title })), command: { id: 'dataviz.language', arg: 'language' } }, { label: 'Lines', value: d.text.split(/\r\n?|\n/).length }, ...(problem ? [{ label: 'Not shown', value: problem }] : [])] },
+        { title: 'Collections', fields: [], list: {
+          path: '/vars',
+          noun: 'collection',
+          rows: varsOf(data).map((v, i) => ({ name: v.name ?? '?', rename: `/vars/${i}/name`, detail: `${typeOf(v, l)} · ${sizeOf(v)}`, item: v.id, fields: [typeField(v, v.id, l)] })),
+          add: problem ? [] : (l === 'json' ? (['list', 'dict'] as const) : (['list', 'dict', 'set', 'tuple'] as const)).map(kind => ({ label: typeOf({ kind, items: [] }, l), value: { kind, name: free('data', new Set(varsOf(data).map(v => v.name))), items: [] } as unknown as Json })),
+        } },
       ];
     }
     const f = find(data, item);
@@ -324,11 +386,12 @@ export const dataKind: DocumentKind = {
           title: 'Collection',
           fields: [
             f.depth ? { label: 'Path', value: f.path } : { path: `${f.ptr}/name`, label: 'Name', type: 'text' },
-            { label: 'Type', value: typeOf(c, l) },
+            typeField(c, c.id, l),
             { label: 'Size', value: sizeOf(c) },
             ...(f.depth ? [{ label: 'Depth', value: f.depth }] : []),
           ],
         },
+        { title: c.kind === 'record' ? 'Fields' : 'Items', fields: [], list: itemsList(c, f.ptr, l) },
         { title: 'Rules', fields: facts.map(([a, b]) => ({ label: a, value: b })) },
       ];
     }
@@ -337,27 +400,24 @@ export const dataKind: DocumentKind = {
     // A Tuple can't change and a Set Item can't change in place: their values are shown, not edited.
     const fixed = parent.kind === 'tuple' ? 'tuples can’t be changed' : parent.kind === 'set' ? 'set items can’t change in place' : '';
     const value: Field = { ...scalarField(v, f.ptr, 'Value', l), ...(fixed ? { readonly: true } : {}) };
-    // An Item holding a Record or a dict (a graph node, a row): its plain fields can be edited here, one by one.
-    const inner: PropertyPanel[] =
-      isColl(v) && (v.kind === 'record' || v.kind === 'dict')
-        ? [{ title: typeOf(v, l), fields: v.items.map((x, j) => scalarField(x.v, `${f.ptr}/items/${j}/v`, String(x.k), l)) }]
-        : [];
+    // An Item holding a Record, a dict or a list (a graph node, a row): what is in that can be edited here, one by one.
+    const inner: PropertyPanel[] = isColl(v) ? [{ title: typeOf(v, l), fields: [], list: itemsList(v, f.ptr, l) }] : [];
     return [
       {
         title: 'Item',
         fields: [
           { label: 'Path', value: f.path },
-          ...(parent.kind !== 'dict' && parent.kind !== 'record' ? []
-            : typeof it.k === 'string' && !parent.type ? [{ path: f.ptr.replace(/v$/, 'k'), label: parent.kind === 'dict' ? 'Key' : 'Field', type: 'text' } satisfies Field]
-            : [{ label: parent.kind === 'dict' ? 'Key' : 'Field', value: parent.kind === 'dict' ? pyLit(it.k) : String(it.k) }]),
+          ...keyField(it, parent, f.ptr, l),
           value,
-          { label: 'Type', value: typeOf(v, l) + (fixed ? ` (${fixed})` : '') },
+          typeField(v, it.id, l, fixed),
           { label: 'Depth', value: f.depth + 1 },
         ],
       },
       ...inner,
     ];
   },
+  // Its file is only its text: they go beside it. What an Item has is in the data itself.
+  custom: (_data, item) => (item === undefined ? '/beside/properties' : undefined),
 };
 
 // ---- The Plugin (plugin.json declares the rest) ----
@@ -379,6 +439,16 @@ export function activate(ctx: PluginContext) {
         const result = c.run(v, a ?? {});
         if (on) on.result = result;
         return result;
+      },
+    }),
+  );
+  offs.push(
+    ctx.commands.register<{ doc: string; item: string; type: ValueType }>({
+      id: 'dataviz.type',
+      run(a) {
+        ctx.data.flush(a.doc);
+        const vars = ofType(dataOf(ctx.data.get(a.doc)).vars, a.item, a.type);
+        ctx.data.change(a.doc, 'Change Type', (d: Data) => void (d.vars = vars));
       },
     }),
   );

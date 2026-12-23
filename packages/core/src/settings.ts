@@ -29,6 +29,19 @@ export function migratePrefs(raw: unknown): StoredPrefs {
   return { version: PREFS_VERSION, values: p.values && typeof p.values === 'object' && !Array.isArray(p.values) ? { ...p.values } : {} };
 }
 
+/** The limits of a number: a factor goes from 0 to 1 and a percentage from 0 to 100, unless they say something else. `bar`: it is drawn as part of a whole. */
+export function numberOf(f: { type?: string; min?: number; max?: number; step?: number; unit?: string; whole?: boolean }) {
+  const bar = f.type === 'factor' || f.type === 'percent';
+  return {
+    ...(bar ? { min: 0, max: f.type === 'percent' ? 100 : 1, step: f.type === 'percent' ? 1 : 0.01 } : {}),
+    ...(f.type === 'percent' ? { unit: '%' } : {}),
+    ...Object.fromEntries((['min', 'max', 'step', 'unit', 'whole'] as const).flatMap(k => (f[k] === undefined || f[k] === null ? [] : [[k, f[k]]]))),
+    bar,
+  } as { min?: number; max?: number; step?: number; unit?: string; whole?: boolean; bar: boolean };
+}
+export const COLOR = /^#[0-9a-f]{6}$/i;
+export const DATE = /^\d{4}-\d\d-\d\d$/;
+
 /** Why `value` does not fit `spec`, or undefined if it does. */
 export function checkSetting(spec: SettingSpec, value: unknown): string | undefined {
   switch (spec.type) {
@@ -36,11 +49,19 @@ export function checkSetting(spec: SettingSpec, value: unknown): string | undefi
       return typeof value === 'boolean' ? undefined : 'it must be true or false';
     case 'text':
       return typeof value === 'string' ? undefined : 'it must be text';
+    case 'color':
+      return typeof value === 'string' && COLOR.test(value) ? undefined : 'it must be a colour such as #3366ff';
+    case 'date':
+      return typeof value === 'string' && (!value || DATE.test(value)) ? undefined : 'it must be a date such as 2026-12-31';
     case 'number':
+    case 'factor':
+    case 'percent': {
+      const { min, max } = numberOf(spec);
       if (typeof value !== 'number' || !Number.isFinite(value)) return 'it must be a number';
-      if (spec.min !== undefined && value < spec.min) return `it must be at least ${spec.min}`;
-      if (spec.max !== undefined && value > spec.max) return `it must be at most ${spec.max}`;
+      if (min !== undefined && value < min) return `it must be at least ${min}`;
+      if (max !== undefined && value > max) return `it must be at most ${max}`;
       return undefined;
+    }
     case 'choice':
       return (spec.options ?? []).some(o => o.value === value) ? undefined : `it must be one of ${(spec.options ?? []).map(o => o.value).join(', ')}`;
     default:

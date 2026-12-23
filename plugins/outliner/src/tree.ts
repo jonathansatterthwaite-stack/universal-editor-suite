@@ -2,7 +2,7 @@
  * The Project's folder as a Document: its listing, read folder by folder as they are opened, and how Properties
  * describes what is in it. rows.ts makes the rows of the tree from it.
  */
-import type { Json, ProjectEntry, PropertyPanel } from '@chimerikal/plugin-api';
+import type { Field, Json, ProjectEntry, PropertyPanel } from '@chimerikal/plugin-api';
 
 /** One entry of a Folder Document. `children` is set once the folder has been read. */
 export interface FileNode {
@@ -99,8 +99,8 @@ export function describe(data: Json, item: string | undefined): PropertyPanel[] 
   const node = d.items[item];
   if (!node) return [];
   const name = baseName(item);
-  const fields = [
-    { label: 'Name', value: name },
+  const fields: Field[] = [
+    node.change === 'deleted' ? { label: 'Name', value: name } : { label: 'Name', value: name, type: 'text', required: true, command: { id: 'outliner.rename', arg: 'name', args: { path: item } } },
     { label: 'Type', value: typeName(name, node.kind) },
     { label: 'Path', value: `${folderName}/${item}` },
   ];

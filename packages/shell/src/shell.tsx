@@ -303,6 +303,9 @@ interface Win {
   dispose(): void;
 }
 
+/** An item as Plugins write it, for the app's menu. */
+const menuItem = (it: MenuItemSpec): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run });
+
 const SIDE_WORD: Record<Side, string> = { left: 'left', right: 'right', top: 'top', bottom: 'bottom' };
 const ARROW: Record<Side, string> = { left: '←', right: '→', top: '↑', bottom: '↓' };
 const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
@@ -408,7 +411,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const properties = createProperties(store, () => registry.kinds(), settings, msg => activeWin.notify(msg, { kind: 'error' }), (id, a) => run(id, a), owner => {
     const i = owner.indexOf('/');
     return wins.get(owner.slice(0, i))?.titleOf(owner.slice(i + 1)) ?? 'Editor';
-  }, () => pluginPreferences());
+  }, () => pluginPreferences(), (anchor, items) => ([...wins.values()].find(w => w.view.document === anchor.ownerDocument) ?? activeWin).popup(anchor, items.map(menuItem)));
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
@@ -624,6 +627,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ doc: string; path: string; value: Json; label?: string }>({
     id: 'data.set', title: 'Set Value', run: a => store.set(a.doc, a.path, a.value, a.label),
   });
+  // Lists in a Document, for Properties: `path` ends in the place in the list.
+  command<{ doc: string; path: string; value: Json; label?: string }>({ id: 'data.insert', title: 'Add to List', run: a => store.insertAt(a.doc, a.path, a.value, a.label) });
+  command<{ doc: string; path: string; label?: string; tidy?: boolean }>({ id: 'data.remove', title: 'Remove from List', run: a => store.removeAt(a.doc, a.path, a.label, a.tidy) });
+  command<{ doc: string; path: string; to: number; label?: string }>({ id: 'data.move', title: 'Move in List', run: a => store.moveAt(a.doc, a.path, a.to, a.label) });
   command<{ doc: string; name: string }>({ id: 'data.rename', title: 'Rename Document', run: a => store.rename(a.doc, project.nameFor(a.doc, a.name)) });
   // New, Duplicate and Delete are Undo steps; the new Document becomes the active one.
   const docNames = () => store.documents().map(d => d.name);
@@ -1845,7 +1852,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         setMenu({ ...at, items, ...(closed ? { closed } : {}) });
       }
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
-        popup(anchor, items.map((it): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run })));
+        popup(anchor, items.map(menuItem));
       /** The editors with a Document selector, by key: how the host shows one of them a Document. */
       const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void }>();
       /** Whether an editor is made for this kind of Document, and whether it can show one at all. */

@@ -1226,8 +1226,16 @@ export interface Data {
   vars: Binding[];
   /** Collections open as a card of their own, by id. Not in the file. */
   pins: string[];
-  beside?: { schemas: Record<string, Json> };
+  beside?: Beside;
 }
+
+/** `schemas`: the settings of the graphs. Whatever else is there, such as the user's own properties, is kept. */
+export type Beside = { schemas?: Record<string, Json>; [more: string]: Json | undefined };
+/** What goes beside the text: nothing, if there is nothing to say. */
+export const besideOf = (was: Beside | undefined, schemas: Record<string, Json>): { beside?: Beside } => {
+  const { schemas: _, ...more } = was ?? {}, all = { ...more, ...(Object.keys(schemas).length ? { schemas } : {}) };
+  return Object.keys(all).length ? { beside: all } : {};
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const cleanValue = (v: unknown): Value => {
@@ -1242,6 +1250,60 @@ const cleanVars = (v: unknown): Binding[] =>
     const { id, ...rest } = cleanValue(c) as Coll;
     return { id, name: c.name ?? 'data', ...rest };
   });
+
+/** A key that a dict has twice, as it is shown. Only the last of them would be kept. */
+function twiceIn(list: readonly Coll[]): string | undefined {
+  for (const c of list) {
+    const seen = new Set<string>();
+    for (const it of c.items) {
+      const k = canon(it.k ?? null);
+      if ((c.kind === 'dict' || c.kind === 'record') && (seen.size === seen.add(k).size)) return isColl(it.k) || isCode(it.k) ? 'like that' : `“${String(it.k)}”`;
+      const inside = isColl(it.v) ? twiceIn([it.v]) : undefined;
+      if (inside) return inside;
+    }
+  }
+  return undefined;
+}
+
+export type ValueType = 'number' | 'text' | 'boolean' | 'none' | Kind;
+/** The values with one of them, a Collection's or an Item's by its id, as another type. It says the same as far as it can. */
+export function ofType(vars: readonly Binding[], id: string, type: ValueType): Binding[] {
+  const to = (v: Value): Value => {
+    if (isCode(v)) throw new Error('only the program knows that value');
+    if (isColl(v)) {
+      if (!['list', 'tuple', 'set', 'linked'].includes(v.kind) || !['list', 'tuple', 'set', 'linked'].includes(type)) throw new Error(`a ${v.kind} cannot become a ${type}`);
+      if (type !== 'set') return { ...v, kind: type as Kind };
+      const inside = v.items.find(it => isColl(it.v) && it.v.kind !== 'tuple');
+      if (inside) throw new Error(`a set cannot hold a ${(inside.v as Coll).kind}`);
+      const seen = new Set<string>();
+      return { ...v, kind: 'set', items: v.items.filter(it => seen.size !== seen.add(canon(it.v)).size) };
+    }
+    const text = v === null ? '' : String(v);
+    switch (type) {
+      case 'number': return v === true ? 1 : text.trim() && Number.isFinite(Number(text)) ? Number(text) : 0;
+      case 'text': return text;
+      case 'boolean': return typeof v === 'string' ? !!v.trim() && !/^(false|no|off|0)$/i.test(v.trim()) : !!v;
+      case 'none': return null;
+      case 'list':
+      case 'dict': return { id: uid(), kind: type, items: [] };
+      default: throw new Error(`a single value cannot become a ${type}`);
+    }
+  };
+  let done = false;
+  const walk = <T extends Coll>(c: T): T => {
+    if (c.id === id) return (done = true), to(c) as T;
+    let any = false;
+    const items = c.items.map(it => {
+      const v: Value = it.id === id ? ((done = true), to(it.v)) : isColl(it.v) ? walk(it.v) : it.v;
+      if (v !== it.v) any = true;
+      return v === it.v ? it : { ...it, v };
+    });
+    return any ? { ...c, items } : c;
+  };
+  const out = vars.map(walk);
+  if (!done) throw new Error('that value is not there any more');
+  return out;
+}
 
 /** Graph settings name the Bindings they are about: they follow when those get other names. */
 function renameSchemas(schemas: Record<string, Json>, names: Map<string, string>): Record<string, Json> {
@@ -1303,9 +1365,9 @@ export function translated(d: Data, lang: Lang): { data: Data; lost: string[] } 
   d.vars.forEach((v, i) => walk(v, vars[i]!));
   if (codes) lost.push(`${codes} ${codes === 1 ? 'value that is code (now the text of it)' : 'values that are code (now the text of them)'}`);
   if (sets) lost.push(`the kind of ${sets === 1 ? '1 collection (now a list)' : `${sets} collections (now lists)`}`);
-  const schemas = d.beside && renameSchemas(d.beside.schemas, new Map(d.vars.map((v, i) => [v.name, vars[i]!.name])));
+  const schemas = renameSchemas(d.beside?.schemas ?? {}, new Map(d.vars.map((v, i) => [v.name, vars[i]!.name])));
   const text = write(vars, lang);
-  return { data: { text, lang, vars: keepAll(vars, read(text, lang)), pins: d.pins, ...(schemas ? { beside: { schemas } } : {}) }, lost };
+  return { data: { text, lang, vars: keepAll(vars, read(text, lang)), pins: d.pins, ...besideOf(d.beside, schemas) }, lost };
 }
 /** The file is its values, and the definitions the app wrote for them. */
 const onlyValues = (d: Data) => {
@@ -1323,21 +1385,22 @@ export function settle(raw: Json, o: { was?: Json; name: string }): Json {
   const was = isObj(o.was) ? (o.was as unknown as Partial<Data>) : undefined;
   const lang = langOf(o.name);
   const schemas = isObj(given.beside) && isObj(given.beside.schemas) ? given.beside.schemas : isObj(given.schemas) ? given.schemas : {};
-  const beside = Object.keys(schemas).length ? { beside: { schemas: schemas as Record<string, Json> } } : {};
+  const own = isObj(given.beside) ? (given.beside as Beside) : undefined;
+  const beside = besideOf(own, schemas as Record<string, Json>);
   const pins = Array.isArray(given.pins) ? (given.pins as string[]) : [];
   const done = (text: string, vars: Binding[], more: object = beside): Json => ({ text, lang, vars, pins, ...more }) as unknown as Json;
   // Graph settings go with a collection that gets another name, however it got it.
   const follow = (now: Binding[]) => {
     const names = new Map(cleanVars(was?.vars).map(v => [v.id, v.name]));
     const to = new Map(now.flatMap(v => (names.has(v.id) ? [[names.get(v.id)!, v.name] as const] : [])));
-    return Object.keys(schemas).length ? { beside: { schemas: renameSchemas(schemas as Record<string, Json>, to) } } : {};
+    return besideOf(own, renameSchemas(schemas as Record<string, Json>, to));
   };
   // Saved before its file was code, or made from values: the text is yet to come.
   if (typeof given.text !== 'string') {
     const vars = cleanVars(given.vars);
     const fits = fitAll(vars, lang, 'py'), text = write(fits, lang);
     const renamed = renameSchemas(schemas as Record<string, Json>, new Map(vars.map((v, i) => [v.name, fits[i]!.name])));
-    return done(text, keepAll(fits, read(text, lang)), Object.keys(renamed).length ? { beside: { schemas: renamed } } : {});
+    return done(text, keepAll(fits, read(text, lang)), besideOf(own, renamed));
   }
   const { text } = given;
   const vars = cleanVars(given.vars);
@@ -1350,6 +1413,8 @@ export function settle(raw: Json, o: { was?: Json; name: string }): Json {
     return done(text, keepAll(vars, read(text, lang)));
   }
   if (was && was.text === text && canonAll(cleanVars(was.vars)) !== canonAll(vars)) {
+    const twice = twiceIn(vars);
+    if (twice && !twiceIn(cleanVars(was.vars))) throw new Error(`there is already a key ${twice}`);
     // What the text holds now is what the old values say.
     const wanted = fitAll(followKeys(cleanVars(was.vars), vars, schemas as Record<string, Json>), lang, lang);
     const next = rewrite(text, cleanVars(was.vars), wanted, lang);

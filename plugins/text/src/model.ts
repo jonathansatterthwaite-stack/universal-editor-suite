@@ -421,6 +421,7 @@ export function count(data: Json | undefined): { words: number; characters: numb
   return { words, characters: text.replace(/\n/g, '').length };
 }
 
+const at = (data: Json, item: string): unknown => item.split('/').slice(1).reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], data);
 export function describe(data: Json, item?: string): PropertyPanel[] {
   if (item === undefined) {
     const c = count(data);
@@ -430,12 +431,15 @@ export function describe(data: Json, item?: string): PropertyPanel[] {
   if (p)
     return [{ title: 'Image', fields: [
       { path: `${item}/attrs/alt`, label: 'Description', type: 'text' },
-      { path: `${item}/attrs/width`, label: 'Width', type: 'number', min: 16, max: 10000, step: 1, unit: 'px' },
+      { path: `${item}/attrs/width`, label: 'Width', type: 'number', min: 16, max: 10000, step: 1, unit: 'px', optional: true, description: 'Empty: as wide as the picture is.' },
       { label: 'File', value: p.file || 'none' },
     ] }];
   const list = allOf('numbers', data).find(x => x.item === item);
   if (list) return [{ title: 'Numbering', fields: [{ path: `${item}/attrs/start`, label: 'First number', type: 'number', min: 0, max: 99999, step: 1, whole: true }, { label: 'Items', value: list.children }] }];
   const h = headings(data).find(x => x.item === item);
   if (!h) return [];
-  return [{ title: 'Heading', fields: [{ label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1, whole: true }] }];
+  // Of one piece, it can be typed here. With formats in it, only in the text.
+  const inside = (at(data, item) as { content?: { type?: string }[] } | undefined)?.content;
+  const whole = inside?.length === 1 && inside[0]?.type === 'text';
+  return [{ title: 'Heading', fields: [whole ? { path: `${item}/content/0/text`, label: 'Text', type: 'text', required: true } : { label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1, whole: true }] }];
 }

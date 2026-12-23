@@ -30,7 +30,10 @@ you deleted is crossed out. Point at one to see what Save will do. Ctrl+Z undoes
 
 ## Properties
 
-Properties shows the details of what you select, and lets you change most of them. Grey values are only for reading.
+Properties shows the details of what you select, and lets you change them. Grey values are only for reading. With nothing
+selected, it shows the Document you are working in.
+
+![A drawing and its properties: the list of shapes, and four custom properties](images/properties.png)
 
 The button beside its name chooses what to show:
 
@@ -39,6 +42,42 @@ The button beside its name chooses what to show:
 - **Preferences**: the app's settings
 
 Click the **pin** to keep showing the same thing while you select others.
+
+### Change a value
+
+- **Drag a number sideways** to change it, or click it and type. Hold Shift while you drag for smaller steps. Esc puts it back.
+- A **bar** is a number between two ends, such as a percentage. It is dragged and typed in the same way.
+- Other values have a text box, a dropdown, a checkbox, a colour or a date.
+
+You see the change while you drag, and it is one step to undo.
+
+### Lists
+
+A list, such as the shapes of a drawing, shows one row for each thing in it. Click a row to see more about it below the list.
+
+| Button | Key | |
+|---|---|---|
+| **+** | | Add one. If there are several kinds, a menu asks which. |
+| **−** | Delete | Remove the chosen one |
+| **▴ ▾** | Alt+Up, Alt+Down | Move the chosen one |
+| | F2, or double-click | Rename it |
+
+A right-click on a row has the same choices.
+
+### Add your own properties
+
+**Custom Properties**, at the bottom, holds what you want to note about a Document, such as its status or a due date. Any
+Document can have them, and so can each shape of a drawing.
+
+1. Click **+** and pick a kind: Number, Factor, Percentage, Text, Dropdown, Checkbox, Colour or Date. A factor goes from 0 to 1.
+2. Double-click its name to change it.
+3. Set its value in the list.
+
+Below the list you can change its type, and more that depends on the type: the lowest and highest number, the step and unit,
+or the choices of a dropdown, one on each line.
+
+They are saved with the Document. A plain file, such as `notes.txt` or `party.py`, has no place for them, so they go in a small
+file beside it, `notes.txt.view.json`. Keep the two together.
 
 ## Undo History
 
@@ -56,9 +95,10 @@ The Drawing Editor is small, and mostly an example of what the app can do.
 
 - **+ Add** adds a shape. **Delete**, the button or the key, removes the selected ones. Ctrl+A selects all.
 - Drag a shape to move it. Hold Shift or Ctrl and click to select several.
-- Change a shape's name, kind, position, size and colour in Properties.
+- Change a shape's name, kind, position, size, colour and opacity in Properties.
 - Where shapes overlap, right-click one to bring it to the front or send it back. Ctrl+] and Ctrl+[ move it one step.
-- Set the size and background of the canvas in Properties, with **Document** chosen.
+- Click an empty place, and Properties shows the size and background of the canvas, and a list of the shapes. There you can
+  also add, hide, reorder and remove them.
 
 ## For testing
 

@@ -98,7 +98,7 @@ const CSS = `
 let styled = false;
 
 /** The open Outliners, focused last first: Commands without arguments act on the first. */
-const live: { run(cmd: 'refresh' | 'collapse'): unknown }[] = [];
+const live: { run(cmd: 'refresh' | 'collapse'): unknown; rename(path: string, name: string): void }[] = [];
 
 export const folderKind: DocumentKind = {
   id: FOLDER_KIND,
@@ -221,6 +221,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       let next = now;
       for (const [path, entries] of read) if (entries && next.items[path]?.kind === 'folder') next = withListing(next, path, entries, exclude);
       ctx.data.reload(doc, next as never);
+      // Undo of a new or renamed one, for example: nothing is at that path any more.
+      const { items, active } = ctx.data.selection(doc), there = items.filter(i => next.items[i]);
+      if (there.length < items.length) ctx.data.select(doc, there, there.includes(active!) ? active : undefined);
     }
     const openFolder = () => ctx.project.open().catch(report);
 
@@ -300,6 +303,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (r.doc) {
         ctx.data.show(r.doc);
         ctx.data.setActive(r.doc);
+        // The Document itself, not what was selected in it: Properties shows what was clicked.
+        if (r.item === undefined && !add && !e.shiftKey && ctx.data.selection(r.doc).items.length) ctx.data.select(r.doc, []);
       }
       if (r.item !== undefined) {
         picked.clear();
@@ -380,6 +385,13 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         for (const k of keys) if (rowOf(k)) picked.add(k);
         later();
       });
+    }
+    /** Rename a file or folder, and stay with it. */
+    function renamePath(path: string, name: string) {
+      if (!run('project.rename', { path, name })) return;
+      const to = join(parentOf(path), name.trim());
+      moveOpen(path, to);
+      keep([pathKey(to)]);
     }
     function moveOpen(from: string, to: string) {
       for (const k of [...open]) if (k === pathKey(from) || k.startsWith(`${pathKey(from)}/`)) open.add(pathKey(to + k.slice(pathKey(from).length)));
@@ -469,11 +481,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         const name = input.value.trim();
         if (ok && name && name !== r.name) {
           if (r.doc) run('data.rename', { doc: r.doc, name });
-          else if (r.path && run('project.rename', { path: r.path, name })) {
-            const to = join(parentOf(r.path), name);
-            moveOpen(r.path, to);
-            keep([pathKey(to)]);
-          }
+          else if (r.path) renamePath(r.path, name);
         }
         later();
         if (stay) tree.focus({ preventScroll: true });
@@ -789,7 +797,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
 
     // Coming back to the window may mean files changed: read the open folders again.
     const onFocus = () => void refresh();
-    const self = { run: (c: 'refresh' | 'collapse') => (c === 'refresh' ? refresh() : collapseAll()) };
+    const self = { run: (c: 'refresh' | 'collapse') => (c === 'refresh' ? refresh() : collapseAll()), rename: renamePath };
 
     let stop = () => {};
     return {
@@ -849,4 +857,6 @@ export const documentKinds = [folderKind];
  */
 export function activate(ctx: PluginContext) {
   for (const [id, c] of [['outliner.refresh', 'refresh'], ['outliner.collapseAll', 'collapse']] as const) ctx.commands.register({ id, run: () => live[0]?.run(c) });
+  // For Properties, which would else stay with the old name.
+  ctx.commands.register<{ path: string; name: string }>({ id: 'outliner.rename', run: a => (live[0] ? live[0].rename(a.path, a.name) : void ctx.commands.run('project.rename', a)) });
 }

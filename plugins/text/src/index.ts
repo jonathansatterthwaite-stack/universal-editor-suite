@@ -16,7 +16,7 @@ import {
 } from './model';
 import { createSource, formatted, type Format, type Source } from './source';
 import { style } from './style';
-import { TEXT, shown, textFormat, textKind, textOf, typed } from './text';
+import { TEXT, shown, textFormat, textKind, textOf, typed, withEndings } from './text';
 import { createView, type RichView } from './view';
 
 const RICH = 'richtext';
@@ -28,6 +28,8 @@ export const richKind: DocumentKind = {
   create: emptyRich,
   items: outline,
   settle,
+  // Only of the whole Document: a heading or a list is lost and made again as the text is edited.
+  custom: (_data, item) => (item === undefined ? '/properties' : undefined),
   itemName: (data, item) => headings(data).find(h => h.item === item)?.text ?? images(data).find(p => p.item === item)?.name ?? (numberedLists(data).includes(item) ? WRAPS.numbers : undefined),
   describe,
 };
@@ -651,13 +653,20 @@ export function activate(ctx: PluginContext) {
         // The code for it comes when it is first needed. Then run again, so the Undo step is this call.
         if (!convert) return code().then(() => void ctx.commands.run(id, { doc }), e => ctx.notify(`“${info.name}” was not changed: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' }));
         ctx.data.flush(doc);
-        ctx.data.convert(doc, kind, to(convert, doc), label);
+        // The user's own properties come along: a plain file has them beside it.
+        const was = ctx.data.get(doc) as { properties?: Json; beside?: { properties?: Json } };
+        const own = was.properties ?? was.beside?.properties;
+        ctx.data.convert(doc, kind, { ...(to(convert, doc) as object), ...(own ? (kind === TEXT ? { beside: { properties: own } } : { properties: own }) : {}) }, label);
         // To go on writing: the button that was pressed is gone.
         if (live[0]?.doc() === doc) live[0].focus();
       },
     });
   become('text.rich', RICH, 'Make Rich Text', (c, doc) => c.richOf(shown(textOf(ctx.data.get(doc)))));
   become('text.plain', TEXT, 'Make Plain Text', (c, doc) => ({ text: c.plainText(parse(ctx.data.get(doc)), true) }));
+  ctx.commands.register<{ doc: string; ending: string }>({
+    id: 'text.endings',
+    run: a => a.ending !== 'mixed' && ctx.data.change(a.doc, 'Change Line Endings', d => void (d.text = withEndings(textOf(d), a.ending))),
+  });
   // Not an Undo step: it changes what is seen, not the text.
   ctx.commands.register<{ as?: View }>({
     id: 'text.view',

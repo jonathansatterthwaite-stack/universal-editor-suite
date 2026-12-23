@@ -240,6 +240,44 @@
 .ck-finput input[type=number] { text-align: right; -moz-appearance: textfield; }
 .ck-finput input::-webkit-inner-spin-button, .ck-finput input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ck-funit { color: var(--text-faint); padding-right: 6px; font-size: 11px; }
+.ck-funit:empty { display: none; }
+/* A number is dragged until it is typed in. */
+.ck-fnum { cursor: ew-resize; touch-action: pan-y; }
+.ck-fnum input:not(:focus) { cursor: ew-resize; user-select: none; }
+.ck-fnum:hover { border-color: var(--text-faint); }
+.ck-fnum.drag, .ck-fnum:focus-within { border-color: var(--accent); }
+.ck-fbar { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 55%, var(--field-bg)) var(--fill, 0%), var(--field-bg) var(--fill, 0%)); }
+.ck-ftext { height: auto; }
+.ck-ftext textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 220px; field-sizing: content; resize: vertical; background: none; border: 0; outline: 0; color: var(--text); font: inherit; line-height: 1.4; padding: 3px 6px; user-select: text; }
+.ck-field:has(.ck-ftext) .ck-flabel { align-self: start; padding-top: 4px; }
+.ck-finput input[type=date] { color-scheme: inherit; }
+
+/* A list with its buttons beside it (Blender's), and the Fields of the picked row below. */
+.ck-listbox { padding: 2px 8px 8px; }
+.ck-listbox > .ck-fields { padding: 8px 0 0; }
+.ck-fields[hidden], .ck-list-tools[hidden], .ck-list-btn[hidden] { display: none; }
+.ck-list { display: flex; gap: 4px; align-items: flex-start; }
+.ck-list-rows { flex: 1; min-width: 0; min-height: 48px; max-height: 224px; overflow: auto; resize: vertical; background: var(--field-bg); border: 1px solid var(--field-border); border-radius: 4px; padding: 2px; }
+.ck-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 24px; padding: 0 4px 0 0; border-radius: 3px; }
+.ck-list-row:has(.ck-list-detail + *) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ck-list-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.ck-list-row.on { background: var(--accent-soft); }
+.ck-list-name { min-width: 0; height: 22px; padding: 0 6px; background: none; border: 0; border-radius: 3px; color: var(--text); font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.ck-list-name:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+input.ck-list-name { background: var(--region-bg); outline: 1px solid var(--accent); outline-offset: -1px; user-select: text; cursor: text; }
+.ck-list-detail { color: var(--text-dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.ck-list-row .ck-finput, .ck-list-row select { width: clamp(70px, 38cqi, 150px); height: 20px; background-color: var(--region-bg); }
+.ck-list-row .ck-fbar { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 55%, var(--region-bg)) var(--fill, 0%), var(--region-bg) var(--fill, 0%)); }
+.ck-list-row select { color: var(--text); border: 1px solid var(--field-border); border-radius: 4px; font: inherit; padding: 0 4px; outline: 0; }
+.ck-list-row input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.ck-listbox { container-type: inline-size; }
+.ck-list-note { padding: 4px 6px; color: var(--text-faint); }
+.ck-list-tools { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.ck-list-btn { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: var(--button-bg); color: var(--text); font: inherit; cursor: pointer; }
+.ck-list-btn:hover { background: var(--button-hover); }
+.ck-list-btn:disabled { opacity: .4; cursor: default; background: var(--button-bg); }
+.ck-list-btn:nth-child(3) { margin-top: 4px; }
+.ck-list-btn:nth-child(n+3) { font-size: 16px; line-height: 1; }
 .ck-fields select { height: 22px; min-width: 0; background: var(--field-bg); color: var(--text); border: 1px solid var(--field-border); border-radius: 4px; font: inherit; padding: 0 4px; outline: 0; }
 .ck-fields select:focus { border-color: var(--accent); }
 .ck-fields input[type=checkbox] { justify-self: start; margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }

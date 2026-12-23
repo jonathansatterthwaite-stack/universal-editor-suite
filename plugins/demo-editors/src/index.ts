@@ -232,6 +232,8 @@ type SceneShape = {
   size: number;
   color: string;
   visible: boolean;
+  /** In percent; without it, 100. */
+  opacity?: number;
 };
 export type Scene = {
   width: number;
@@ -261,6 +263,19 @@ export function reordered<T extends { id: string }>(shapes: readonly T[], items:
   return out.some((s, i) => s !== shapes[i]) ? out : undefined;
 }
 
+/** A new shape. Each lands somewhere else, but not anywhere: the same number of shapes gives the same place. */
+function shapeFor(sc: Scene, shape?: ShapeKind): SceneShape {
+  const n = sc.shapes.length + 1, at = (k: number) => (n * k) % 1;
+  let id = `shape${n}`;
+  for (let k = n; sc.shapes.some(s => s.id === id); k++) id = `shape${k}`;
+  const kinds: ShapeKind[] = ['circle', 'square', 'triangle'];
+  return {
+    id, name: `Shape ${n}`, shape: shape ?? kinds[n % 3]!, x: Math.round(sc.width * (0.2 + 0.6 * at(0.618))), y: Math.round(sc.height * (0.25 + 0.5 * at(0.755))),
+    size: 50, color: hslToHex((n * 67) % 360, 70, 62), visible: true,
+  };
+}
+const SHAPES: Record<ShapeKind, string> = { circle: 'Circle', square: 'Square', triangle: 'Triangle' };
+
 /** How Properties describes a Scene and its shapes. Item ids are the shapes' `id` fields, so they survive reordering. */
 export const sceneKind: DocumentKind = {
   id: 'scene',
@@ -276,35 +291,51 @@ export const sceneKind: DocumentKind = {
             { path: '/width', label: 'Width', type: 'number', min: 100, max: 4000, step: 10, unit: 'px' },
             { path: '/height', label: 'Height', type: 'number', min: 100, max: 4000, step: 10, unit: 'px' },
             { path: '/background', label: 'Background', type: 'color' },
-            { path: '/shapes', label: 'Shapes', readonly: true },
           ],
+        },
+        {
+          title: 'Shapes',
+          fields: [],
+          list: {
+            path: '/shapes',
+            noun: 'shape',
+            rows: shapesOf(data).map((s, k) => ({ name: s.name, rename: `/shapes/${k}/name`, detail: SHAPES[s.shape] ?? s.shape, item: s.id, field: { path: `/shapes/${k}/visible`, label: 'Visible', type: 'boolean' as const }, fields: shapePanels(s, k).flatMap(x => x.fields).filter(f => f.label !== 'Name' && f.label !== 'Visible') })),
+            add: Array.isArray((data as { shapes?: unknown } | null)?.shapes) ? (Object.keys(SHAPES) as ShapeKind[]).map(k => ({ label: SHAPES[k], value: shapeFor(data as unknown as Scene, k) as unknown as Json })) : [],
+          },
         },
       ];
     }
     const i = shapesOf(data).findIndex(s => s.id === item);
-    if (i < 0) return [];
-    const p = (k: keyof SceneShape) => `/shapes/${i}/${k}`;
-    return [
-      {
-        title: 'Shape',
-        fields: [
-          { path: p('name'), label: 'Name', type: 'text' },
-          { path: p('shape'), label: 'Shape', type: 'choice', options: [{ value: 'circle' }, { value: 'square' }, { value: 'triangle' }] },
-          { path: p('visible'), label: 'Visible', type: 'boolean' },
-        ],
-      },
-      {
-        title: 'Transform',
-        fields: [
-          { path: p('x'), label: 'X', type: 'number', step: 1, unit: 'px' },
-          { path: p('y'), label: 'Y', type: 'number', step: 1, unit: 'px' },
-          { path: p('size'), label: 'Size', type: 'number', min: 4, max: 1000, step: 1, unit: 'px' },
-        ],
-      },
-      { title: 'Appearance', fields: [{ path: p('color'), label: 'Color', type: 'color' }] },
-    ];
+    return i < 0 ? [] : shapePanels(shapesOf(data)[i]!, i);
+  },
+  custom(data, item) {
+    if (item === undefined) return '/properties';
+    const i = shapesOf(data).findIndex(s => s.id === item);
+    return i < 0 ? undefined : `/shapes/${i}/properties`;
   },
 };
+function shapePanels(s: SceneShape, i: number): PropertyPanel[] {
+  const p = (k: keyof SceneShape) => `/shapes/${i}/${k}`;
+  return [
+    {
+      title: 'Shape',
+      fields: [
+        { path: p('name'), label: 'Name', type: 'text', required: true },
+        { path: p('shape'), label: 'Shape', type: 'choice', options: Object.entries(SHAPES).map(([value, label]) => ({ value, label })) },
+        { path: p('visible'), label: 'Visible', type: 'boolean' },
+      ],
+    },
+    {
+      title: 'Transform',
+      fields: [
+        { path: p('x'), label: 'X', type: 'number', step: 1, unit: 'px' },
+        { path: p('y'), label: 'Y', type: 'number', step: 1, unit: 'px' },
+        { path: p('size'), label: 'Size', type: 'number', min: 4, max: 1000, step: 1, unit: 'px' },
+      ],
+    },
+    { title: 'Appearance', fields: [{ path: p('color'), label: 'Colour', type: 'color' }, { path: p('opacity'), value: s.opacity ?? 100, label: 'Opacity', type: 'percent' }] },
+  ];
+}
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
@@ -353,6 +384,7 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       for (const s of sc.shapes) {
         const el = shapeEl(s);
         el.setAttribute('fill', s.color);
+        if (s.opacity !== undefined) el.setAttribute('fill-opacity', String(s.opacity / 100));
         el.setAttribute('class', 'shape' + (s.visible ? '' : ' hidden'));
         el.dataset.id = s.id;
         kids.push(el);
@@ -440,15 +472,7 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
 
     function newShape(): SceneShape | undefined {
       const sc = scene();
-      if (!sc) return;
-      const n = sc.shapes.length + 1;
-      let id = `shape${n}`;
-      for (let k = n; sc.shapes.some(s => s.id === id); k++) id = `shape${k}`;
-      const kinds: ShapeKind[] = ['circle', 'square', 'triangle'];
-      return {
-        id, name: `Shape ${n}`, shape: kinds[n % 3]!, x: Math.round(sc.width * (0.2 + 0.6 * Math.random())), y: Math.round(sc.height * (0.25 + 0.5 * Math.random())),
-        size: 50, color: hslToHex((n * 67) % 360, 70, 62), visible: true,
-      };
+      return sc && shapeFor(sc);
     }
     addBtn.addEventListener('click', () => ctx.commands.run('shapes.add'));
     // A rich tooltip: what Add does, shown as it happens.

@@ -69,6 +69,21 @@ kind has to go on reading what it wrote before (an open point, §6).
 
 ## 3. What each kind holds
 
+A Document may also have the user's own `properties`, in the order they are shown:
+`[{ "name", "type", "value", ... }]`. In `scene` and `richtext` they are a key of the data, and each shape of a scene can have its own. For
+`text` and `dataviz.data` they are in the file beside it (`.view.json`).
+
+| `type` | `value` | More, all optional |
+|---|---|---|
+| `number`, `factor`, `percent` | a number; 65% is `65` | `min`, `max`, `step`, `unit`, `whole` |
+| `text` | a string | `multiline` |
+| `choice` | one of `choices` | `choices`, a list of strings |
+| `boolean` | `true` or `false` | |
+| `color` | `"#rrggbb"` | |
+| `date` | `"2027-01-15"`, or `""` for none | |
+
+An entry of another shape is kept, and shown only by its name.
+
 - **`text`**: `{ "text": string }` in the app and in the session; its file is that string.
 - **`richtext`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
   `{ "type", "attrs"?, "content"? }`:
@@ -86,7 +101,7 @@ kind has to go on reading what it wrote before (an open point, §6).
 
   A file with a block or mark that is not listed here is kept as it is, and the editor says so instead of showing it.
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
-  `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible" }`. Places and sizes
+  `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible", "opacity"? }`. `opacity` is in percent, 100 if left out. Places and sizes
   are in the scene's own pixels, and colours are CSS colours.
 - **`dataviz.data`**, data as code: the file is Python, JSON or JavaScript, and its ending says which. The app reads it and **never runs it**.
   - Read are the collections given to a name at the top level: `scores = [12, 7, 31]`, `const scores = [12, 7, 31]`, or the
@@ -101,7 +116,7 @@ kind has to go on reading what it wrote before (an open point, §6).
   - New files are written so that they run: the classes they use are defined at the top.
   - What cannot be read, such as a bracket without its end, is said with its line, and what can be read is shown. Until it is put right, that part
     (in JSON, the whole file) can be changed only in the text. At most 256 KB is read for showing; a longer file is text only.
-  - Beside it (`.view.json`): `{ "schemas": {...} }`, how to draw two variables as a graph ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)).
+  - Beside it (`.view.json`): the user's own `properties` (below), and `{ "schemas": {...} }`, how to draw two variables as a graph ([GRAPH-REPRESENTATION.md](GRAPH-REPRESENTATION.md)).
 
   In the app and the session it is `{ "text", "lang", "vars", "pins", "beside"? }`, with what the text holds in `vars`:
   - A variable is a Collection with a `name`: `{ "id", "kind", "items": [...] }`, where `kind` is `list`, `tuple`,

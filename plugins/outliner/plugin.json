@@ -2,7 +2,7 @@
   "id": "core.outliner",
   "name": "Outliner",
   "version": "0.1.0",
-  "apiVersion": "^0.10.15",
+  "apiVersion": "^0.10.19",
   "description": "One tree of the Project: its folder, the Documents in it, and what is in them.",
   "main": "src/index.ts",
   "permissions": [
@@ -32,6 +32,7 @@
       }
     ],
     "commands": [
+      { "id": "outliner.rename", "title": "Outliner: Rename File or Folder" },
       {
         "id": "outliner.refresh",
         "title": "Outliner: Refresh",

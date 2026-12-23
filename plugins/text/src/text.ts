@@ -38,10 +38,16 @@ export function typed(old: string, now: string): string {
 }
 
 const ENDINGS: Record<string, string> = { '\r\n': 'Windows (CRLF)', '\n': 'Unix (LF)', '\r': 'Old Mac (CR)' };
+/** How the lines of a text end; undefined for one line. */
 const endings = (text: string) => {
   const kinds = [...new Set(text.match(NEWLINE))];
-  return kinds.length > 1 ? 'Mixed' : ENDINGS[kinds[0] ?? ''];
+  return kinds.length > 1 ? 'mixed' : kinds[0];
 };
+/** The same text with every line ending so. */
+export function withEndings(text: string, ending: string): string {
+  if (!Object.hasOwn(ENDINGS, ending)) throw new Error(`Lines cannot end in “${ending}”.`);
+  return text.replace(NEWLINE, ending);
+}
 
 export const textKind: DocumentKind = {
   id: TEXT,
@@ -50,8 +56,12 @@ export const textKind: DocumentKind = {
   describe(data, item): PropertyPanel[] {
     if (item !== undefined) return [];
     const t = shown(textOf(data)), ends = endings(textOf(data));
-    return [{ title: 'Text', fields: [{ label: 'Lines', value: t.split('\n').length }, { label: 'Characters', value: t.length }, ...(ends ? [{ label: 'Line endings', value: ends }] : [])] }];
+    return [{ title: 'Text', fields: [{ label: 'Lines', value: t.split('\n').length }, { label: 'Characters', value: t.length }, ...(ends
+      ? [{ label: 'Line endings', type: 'choice' as const, value: ends, options: [...(ends === 'mixed' ? [{ value: 'mixed', label: 'Mixed' }] : []), ...Object.entries(ENDINGS).filter(([e]) => e !== '\r' || ends === '\r').map(([value, label]) => ({ value, label }))], command: { id: 'text.endings', arg: 'ending' }, description: 'How each line ends in the file. Some programs want one or the other.' }]
+      : [])] }];
   },
+  // Its file is only its text: they go beside it.
+  custom: (_data, item) => (item === undefined ? '/beside/properties' : undefined),
 };
 
 export const textFormat: DocumentFormat = {

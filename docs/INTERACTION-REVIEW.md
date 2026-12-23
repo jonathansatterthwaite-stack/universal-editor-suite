@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. I9, I13–I17, I26–I30 and I37–I39 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I56 are applied and I57 is open. I9, I13–I17, I26–I30 and I37–I39 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -364,3 +364,20 @@ mark it as changed, and it is written only once you change it.
 | The fields of a typed record cannot be renamed in a card | They come from the class in the file, and every record has them. The message says so. |
 | A suggestion that was closed does not come back | The same choice is always in the header. |
 | The type of a Quality cannot be changed | Its values would not fit. Remove it and add another. |
+
+# Seventh review: editing every property (2026-12-23)
+
+Everything each kind of Document stores was checked against what Properties lets you change.
+
+| | Found | Outcome |
+|---|---|---|
+| I51 | Shown but not editable: line endings, the language of a data file, a heading's text, the type of a value, the name of a file, None | Applied. A heading with formats in it is still typed in the text. |
+| I52 | Shapes, collections and their items could not be added, removed or reordered in Properties | Applied, with one list control |
+| I53 | A number could only be typed | Applied: drag it, with bars for percentages and factors |
+| I54 | With nothing selected, Properties was empty | Applied: it shows the Document |
+| I55 | Clicking a file in the Outliner kept showing what was selected inside it | Applied: it shows the file |
+| I56 | The width of a picture could not be cleared again | Applied |
+| I57 | A picture's file cannot be replaced: delete the picture and add another, which loses its width and description | Open |
+
+What stays read-only, and why: counts and sizes, which follow from the content; the fields of a typed record and the items of a tuple or in a set, which the language does not
+let change in place; and values that only the program knows.

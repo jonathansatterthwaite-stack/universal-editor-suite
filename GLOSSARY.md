@@ -260,6 +260,14 @@ _Avoid_: Document type, schema (a Graph schema is something else)
 One labelled control in a Panel that shows and edits one value of a Document, such as Width or Color. Editing it is an Undo step.
 _Avoid_: Property, widget, input; not a Record's field, though a derived Field often shows one
 
+**Property list**:
+A list in a Panel, with the buttons Add, Remove, Move up and Move down, whose picked row shows its own Fields below. It edits a list in the Document, such as the shapes of a Drawing.
+_Avoid_: Collection (that is data), table, stack
+
+**Custom property**:
+A named value that the user adds to a Document or an Item, with a type that says how it is edited: Number, Factor, Percentage, Text, Dropdown, Checkbox, Colour or Date. It is kept with the Document, and beside a plain file.
+_Avoid_: Metadata, tag, attribute; not a Quality, which a Graph's connections have
+
 ### Plugins
 
 **Plugin**:

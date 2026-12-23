@@ -47,6 +47,9 @@ The app tells you why.
 
 Select a collection, and [Properties](editors.md#properties) shows:
 
+- **Type**: make a list a tuple or a set, for example
+- **Items**: what is in it, as a [list](editors.md#lists). Change values there, and add, remove and move them. The chosen
+  one's **Type** makes a number of a text, for example, or a list of None.
 - **Code**: the code for what you just did, in the language of the file
 - **Cost**: how fast each operation is, such as O(1) or O(n)
 - **Operations**: append, insert, remove, sort, reverse, and more

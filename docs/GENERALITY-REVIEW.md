@@ -1525,3 +1525,37 @@ The Project keeps such a file as saved, also when the kind's code arrives after 
 | Pair | Why they stay |
 |---|---|
 | Drawing has no `settle` | Its Fields are all directly in a shape or in the Document, so there is always a place for them. |
+
+
+
+# Forty-eighth review: editing every property (2026-12-23)
+
+## 170. One set of input types (applied)
+**Found:** Properties, Plugins and Preferences share the Field, but it had only text, number, checkbox, choice and colour. A percentage would have been made by each Plugin.
+
+**Applied:** factor, percent, date, several lines and a list of texts are Field types, drawn in one module, so Preferences and every Plugin have them too. Dragging works on
+every number.
+
+## 171. One list control (applied)
+**Found:** shapes, collections, the items of a collection and the user's own properties all need add, remove, reorder and rename.
+
+**Applied:** one Property list for all four, over any list in the data, with three Commands that belong to no kind.
+
+## 172. Custom properties for any kind (applied)
+**Found:** they could have been made for Drawing alone, or as a Plugin.
+
+**Applied:** a kind only says where they go. Each is a Field that describes itself, so there is no second editor for them. They need no rule of their own in the file format:
+`beside` was there for plain files.
+
+## 173. Values set by a Command (applied)
+**Found:** line endings, the language of a file, a value's type and a file's name are not one value at one place in the data, so they were read-only.
+
+**Applied:** a Field may name a Command that takes the new value.
+
+## Checked and kept (forty-eighth review)
+
+| Pair | Why they stay |
+|---|---|
+| Property list vs the rows for a graph's colours and words | Those are keys with a colour or a name, edited on the graph itself, and are not a list in the data. |
+| Custom property vs a dict in a Data Document | One is about the Document. The other is its content, which a program reads. |
+| Percentage vs Factor | Both are bars with the same control. They differ in what is stored, 65 or 0.65, which matters to who reads the file. |
