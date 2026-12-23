@@ -112,12 +112,14 @@ const JSON_NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 
 class Reader {
   at = 0;
-  private classes: Set<string>;
+  private named?: Set<string>;
   constructor(
     readonly t: string,
     readonly lang: Lang,
-  ) {
-    this.classes = new Set([...t.matchAll(/^[ \t]*class[ \t]+([\p{L}_$][\p{L}\p{N}_$]*)/gmu)].map(m => m[1]!));
+  ) {}
+  /** The classes in the text. Not looked for until one is asked for: some only read a comma. */
+  private get classes(): Set<string> {
+    return (this.named ??= new Set([...this.t.matchAll(/^[ \t]*class[ \t]+([\p{L}_$][\p{L}\p{N}_$]*)/gmu)].map(m => m[1]!)));
   }
   private match(re: RegExp): string | undefined {
     re.lastIndex = this.at;
