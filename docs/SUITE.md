@@ -40,7 +40,8 @@ Word/PowerPoint compatibility, macros, transitions/animations, speaker notes,
 presenter view, video/audio, CMYK print output, mobile apps.
 
 3D was on this list until 2026-12-23. There is now a viewer for it, a Plugin like any
-other ([PLAN.md §7.14](PLAN.md)). Modelling, and 3D inside texts and slides, are still not in 1.0.
+other ([PLAN.md §7.14](PLAN.md)). It is for viewing. Modelling is out of scope, and 3D inside
+texts and slides is still not in 1.0.
 
 ---
 

@@ -421,6 +421,8 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 
 ### 7.14 The 3D Viewer (built 2026-12-23)
 
+- **For viewing, not for making.** It shows models and how they move, blended or by formulas. It is not to become a modelling or scene-building tool: joining objects,
+  editing meshes or materials and the like are out of scope (decided 2026-12-23). A viewer starts with the Select tool, so nothing is drawn over a model.
 - **A Plugin like any other** (`plugins/viewer3d`, on the Plugin API only). Drawing is by three.js, which is loaded when a viewer first opens.
   A **3D Scene** is a Document of objects, each a simple shape or a model file kept as an attachment ([format.md §3](format.md)).
 - **One stack of animation layers for each object.** A clip from the file and a procedural motion are the same kind of thing: both have a weight, a speed and
@@ -436,7 +438,7 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
   included, and what is done to them is done to the objects' own place (`drag.ts`), so a drag never changes a layer. The Tools are in a Toolbar.
 - **A drag is a preview:** `ctx.data.preview` (API 0.10.24) shows a value in every editor without an Undo step, so Properties and other viewers follow. Letting go ends it and
   runs one Command. The Drawing Editor drags in the same way.
-- Not yet: one object as the parent of another, export, and compressed glTF.
+- Not yet: export of a picture, and compressed glTF.
 
 ## 8. Workspaces (v1 feature)
 

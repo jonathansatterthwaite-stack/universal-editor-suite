@@ -98,7 +98,7 @@ export const viewer3d: EditorType<State> = {
     let doc = ctx.data.initial('scene3d', initial?.doc);
     const reduced = () => (v => v === 'on' || (v !== 'off' && matchMedia('(prefers-reduced-motion: reduce)').matches))(ctx.settings.get<string>('app.reducedMotion'));
     let playing = initial?.playing ?? !reduced(), speed = initial?.speed ?? 1, time = initial?.time ?? 0;
-    let tool: Tool = initial?.tool && initial.tool in TOOLS ? initial.tool : 'move', own = !!initial?.own;
+    let tool: Tool = initial?.tool && initial.tool in TOOLS ? initial.tool : 'select', own = !!initial?.own;
     const shown = { grid: true, skeleton: false, wire: false, layers: true, ...initial?.shown };
 
     const root = h('div', 'v3-root'), view = h('div', 'v3-view'), canvas = h('canvas'), bar = h('div', 'v3-bar'), note = h('div', 'v3-note'), layers = h('div', 'v3-layers');

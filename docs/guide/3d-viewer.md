@@ -40,14 +40,15 @@ Click an object to select it. Its place, size, colour and animation are then in 
 
 ## Move, turn and resize objects
 
-A selected object has coloured **handles**. Red is X (left and right), green is Y (up and down) and blue is Z (back and forth).
-The tools at the left of the viewer say what the handles do:
+This is only needed to arrange a scene with several objects. Pick a tool at the left of the viewer, and the selected object gets
+coloured **handles**. Red is X (left and right), green is Y (up and down) and blue is Z (back and forth).
+The tool says what they do:
 
 ![The ball is selected, with a red, a green and a blue arrow. The Move tool is on in the toolbar at the left](images/3d-handles.png)
 
 | Tool | Key | Drag |
 |---|---|---|
-| **Select** | W | Nothing: there are no handles |
+| **Select** | W | Nothing: there are no handles. This is how a viewer starts |
 | **Move** | G | An arrow for one direction, a square for two, or the white middle for any |
 | **Rotate** | R | A ring to turn around one axis, or the outer ring to turn it as you see it |
 | **Scale** | S | A box for one direction, or the white middle to keep its shape |
@@ -121,6 +122,5 @@ In a name with spaces, type `_` for each: *Walk speed* is `Walk_speed`.
 
 ## Not yet
 
-- Joining one object to another, such as a hat to a head
 - Exporting a scene, a picture or a video
 - glTF files compressed with Draco or Meshopt. Export the file again without compression.
