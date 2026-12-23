@@ -64,6 +64,25 @@ export function formatted({ text, from, to }: Place, f: Format): Place {
   return lines.length > 1 ? put(start, end, s, 0, s.length) : put(start, end, s, s.length, s.length);
 }
 
+/**
+ * The address written at a place in the text: any that starts with https:// and the like, without the full stop after
+ * it, and in Markdown also the one of a link whose words are there.
+ */
+export function addressAt(text: string, at: number, markdown = false): string | undefined {
+  const start = text.lastIndexOf('\n', at - 1) + 1, end = text.indexOf('\n', at);
+  const line = text.slice(start, end < 0 ? undefined : end), p = at - start;
+  const over = (m: RegExpMatchArray) => m.index! <= p && p <= m.index! + m[0].length;
+  if (markdown) {
+    const m = [...line.matchAll(/\[(?:\\.|[^\]\\])*\]\((?:<([^>]*)>|((?:\\.|[^\s()\\]|\([^\s()]*\))+))[^)]*\)/g)].find(over);
+    if (m) return m[1] ?? m[2]!.replace(/\\(.)/g, '$1');
+  }
+  const m = [...line.matchAll(/\b(?:https?:\/\/|mailto:|tel:)[^\s<>"'`]+/gi)].find(over);
+  let url = m?.[0].replace(/[.,;:!?*\]}]+$/, '');
+  // A bracket at the end is the address's own only if it was opened in it.
+  while (url?.endsWith(')') && url.split(')').length > url.split('(').length) url = url.slice(0, -1).replace(/[.,;:!?]+$/, '');
+  return url;
+}
+
 // ---- the field ----
 
 export interface Source {
@@ -85,7 +104,7 @@ export interface Source {
   resize(): void;
 }
 
-export function createSource(on: { typed(): void; moved(): void; focus(): void; blur(): void; undo(): void; redo(): void; files(files: File[]): boolean }): Source {
+export function createSource(on: { typed(): void; moved(): void; focus(): void; blur(): void; undo(): void; redo(): void; files(files: File[]): boolean; /** Ctrl+click: the caret is there now. */ follow(): void }): Source {
   const ta = Object.assign(document.createElement('textarea'), { className: 'fl-src', spellcheck: false });
   ta.setAttribute('aria-label', 'Document text');
   // Undo and Redo here are the app's, as in the rich text.
@@ -117,6 +136,7 @@ export function createSource(on: { typed(): void; moved(): void; focus(): void; 
   ta.addEventListener('focus', on.focus);
   ta.addEventListener('blur', on.blur);
   for (const e of ['keyup', 'click'] as const) ta.addEventListener(e, on.moved);
+  ta.addEventListener('click', e => (e.ctrlKey || e.metaKey) && on.follow());
   ta.addEventListener('beforeinput', e => {
     if (!e.inputType.startsWith('history')) return;
     e.preventDefault();

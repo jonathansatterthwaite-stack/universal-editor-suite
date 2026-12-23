@@ -1,4 +1,5 @@
 mod folders;
+mod links;
 mod pages;
 
 use std::{collections::HashMap, fs, path::PathBuf};
@@ -159,9 +160,9 @@ fn window_destroy(app: tauri::AppHandle, label: String) -> Result<(), String> {
   Ok(())
 }
 
-/// What the app's other windows may show: what the main window draws in them, and the project's own pages.
+/// What the app's other windows may show: only what the main window draws in them. Links go to the browser (links.rs).
 fn may_open(url: &Url) -> bool {
-  url.as_str() == "about:blank" || (url.scheme() == "https" && url.host_str() == Some("github.com"))
+  url.as_str() == "about:blank"
 }
 
 /// The main window, and how it opens the others (docs/PLAN.md §9). Tauri can open them by itself (`onNewWindow` in its
@@ -203,11 +204,9 @@ mod tests {
   use super::*;
 
   #[test]
-  fn other_windows_show_only_the_app_and_its_own_pages() {
-    for ok in ["about:blank", "https://github.com/some/page"] {
-      assert!(may_open(&ok.parse().unwrap()), "{ok}");
-    }
-    for no in ["http://github.com/", "https://github.com.evil.example/", "https://evil.example/github.com", "file:///C:/x", "about:srcdoc", "data:text/html,x"] {
+  fn other_windows_show_only_the_app() {
+    assert!(may_open(&"about:blank".parse().unwrap()));
+    for no in ["https://example.com/", "file:///C:/x", "about:srcdoc", "data:text/html,x"] {
       assert!(!may_open(&no.parse().unwrap()), "{no}");
     }
   }
@@ -233,7 +232,7 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![store_read, store_write, plugins_where, plugins_list, plugin_read, plugin_write, plugin_remove, set_zoom, window_labels, window_destroy,
       folders::ask, folders::folder_pick, folders::folder_saved, folders::folder_forget, folders::folder_entries, folders::folder_stat,
-      folders::folder_read, folders::folder_read_bytes, folders::folder_write, folders::folder_write_bytes, folders::folder_remove, folders::folder_make, folders::folder_move, folders::file_save, folders::file_open,
+      folders::folder_read, folders::folder_read_bytes, folders::folder_write, folders::folder_write_bytes, folders::folder_remove, folders::folder_make, folders::folder_move, folders::file_save, folders::file_open, links::open_url,
       #[cfg(windows)] pages::page_pdf,
       #[cfg(not(windows))] pages::page_print
     ])

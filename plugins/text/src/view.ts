@@ -9,7 +9,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import type { Step } from 'prosemirror-transform';
 import { imageView, type ImageHost } from './image';
-import { schema } from './model';
+import { safeHref, schema } from './model';
 
 const N = schema.nodes;
 
@@ -96,6 +96,7 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   /** Files pasted or dropped; the selection is where they go. */
   files(files: File[]): void;
   images: ImageHost;
+  links: { open(href: string): void; tip(el: HTMLElement, href: string): void };
 }): RichView {
   const HOST = 'host';
   // ProseMirror takes every drag over the text for its own. Not doing so leaves it to the app, which shows what it will do.
@@ -103,6 +104,15 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
     const theirs = !!e.dataTransfer?.types.includes('Files') && !pictures([...e.dataTransfer.items].filter(i => i.kind === 'file'));
     el.classList.toggle('fl-nodrop', theirs);
     return theirs;
+  };
+  let byPointer = false;
+  /** Ctrl+click on a link is not ProseMirror's: it would move the caret there, which can scroll the link away from the pointer. */
+  const onLink = (e: MouseEvent, then?: (href: string) => void) => {
+    const a = e.button === 0 && (e.ctrlKey || e.metaKey) ? (e.target as Element).closest?.('a[href]') : null;
+    if (!a) return false;
+    e.preventDefault();
+    then?.(a.getAttribute('href')!);
+    return true;
   };
   const view: EditorView = new EditorView(el, {
     state: EditorState.create({ doc, plugins }),
@@ -113,6 +123,17 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       'data-undo': 'app',
     }),
     nodeViews: { image: (node, v, pos) => imageView(node, v, pos, on.images) },
+    markViews: {
+      link(mark) {
+        const dom = document.createElement('a'), href = safeHref(mark.attrs.href);
+        if (href) {
+          dom.href = href;
+          on.links.tip(dom, href);
+        }
+        // A tooltip marks its element while it shows: that is no change to the text.
+        return { dom, contentDOM: dom, ignoreMutation: m => m.type === 'attributes' };
+      },
+    },
     handlePaste(_v, e) {
       const files = [...(e.clipboardData?.files ?? [])];
       // A word processor puts a picture of the text beside the text: the text is meant then.
@@ -130,15 +151,18 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       on.files(files);
       return true;
     },
-    scrollMargin: 40,
-    scrollThreshold: 40,
+    // Room around the caret while writing. Not for the mouse: the text would move under it, and that selects text.
+    get scrollMargin() { return byPointer ? 1 : 40; },
+    get scrollThreshold() { return byPointer ? 0 : 40; },
     handleDOMEvents: {
+      mousedown: (_v, e) => onLink(e),
+      click: (_v, e) => onLink(e, on.links.open),
       dragenter: overText,
       dragover: overText,
       focus: () => (on.focus(), false),
       blur: () => (on.blur(), false),
       // ProseMirror claims these for itself, bound or not. They are the app's: let them through to its keys.
-      keydown: (_v, e) => ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key)) || (e.key === 'Escape' && !e.isComposing),
+      keydown: (_v, e) => ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key)) || (e.altKey && e.key === 'Enter') || (e.key === 'Escape' && !e.isComposing),
       // The browser's own formatting and undo (its context menu, a phone's keyboard) would go around our Commands.
       beforeinput: (_v, e) => {
         const t = (e as InputEvent).inputType;
@@ -150,7 +174,9 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       },
     },
     dispatchTransaction(tr) {
+      byPointer = !!tr.getMeta('pointer');
       view.updateState(view.state.apply(tr));
+      byPointer = false;
       if (tr.docChanged && !tr.getMeta(HOST)) on.typed();
       on.moved();
     },

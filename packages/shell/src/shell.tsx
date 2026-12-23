@@ -36,6 +36,7 @@ import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } 
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
+import { linkTarget } from './links';
 import { DOC_FORMAT, createProject, endingOf, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -96,6 +97,8 @@ export interface ShellOptions {
   ask?: (view: Window, message: string) => boolean | Promise<boolean>;
   /** How pages are printed, and made into PDFs. Defaults to the browser's print dialog. */
   printer?: Printer;
+  /** Open a web, mail or phone address outside the app. Defaults to a new browser tab. */
+  openUrl?: (view: Window, url: string) => unknown;
 }
 
 export interface ShellApi {
@@ -124,8 +127,6 @@ export interface ShellApi {
   workspaces(): { id: string; name: string; window?: string }[];
   /** Save the session now. `final`: the app is closing, so nothing changes it after this. */
   save(o?: { final?: boolean }): Promise<void>;
-  /** Open a web page from the window the user is working in (such as a Help link). */
-  openUrl(url: string): void;
   notify(message: string, opts?: { kind?: 'info' | 'error'; area?: string }): void;
   dispose(): void;
 }
@@ -1697,6 +1698,22 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return id ?? false;
     },
   });
+  // Every link in the app: in the text of Documents, and in the Help menu.
+  command<{ url: string; doc?: string }>({
+    id: 'app.openLink', title: 'Open Link',
+    run: async a => {
+      const w = activeWin, to = linkTarget(a.url, a.doc === undefined ? '' : project.dirOf(a.doc));
+      const no = (why: string) => w.notify(`“${a.url}” was not opened: ${why}.`, { kind: 'error' });
+      if (!to) return no('it is not a web address or a file');
+      if ('file' in to) return project.folder() ? void (await run('project.openFile', { path: to.file })) : no('it is a file, and no folder is open to find it in');
+      try {
+        // A tab opened with `noopener` cannot be asked whether it did open.
+        await (opts.openUrl ? opts.openUrl(w.view, to.address) : w.view.open(to.address, '_blank', 'noopener,noreferrer'));
+      } catch (e) {
+        no(e instanceof Error ? e.message : String(e));
+      }
+    },
+  });
   // What the user does to the Project's folder. The disk follows at the next Save.
   command<{ path: string }>({ id: 'project.newFolder', title: 'New Folder', run: a => project.newFolder(a.path) });
   command<{ path: string; name: string }>({ id: 'project.rename', title: 'Rename', run: a => project.renameEntry(a.path, a.name) });
@@ -3073,9 +3090,6 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     workspaces: () => workspaces.map(w => ({ id: w.id, name: w.name, ...(shownIn(w.id) ? { window: shownIn(w.id)!.id } : {}) })),
     save,
     notify: (m, o) => activeWin.notify(m, o),
-    openUrl: url => {
-      if (!activeWin.view.open(url, '_blank', 'noopener')) activeWin.notify(`Could not open ${url}`, { kind: 'error' });
-    },
     dispose() {
       clearInterval(autosave);
       pictures.stop();

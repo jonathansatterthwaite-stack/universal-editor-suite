@@ -14,7 +14,7 @@ import {
   IMAGE_TYPES, MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, numberedAt, numberedLists, outline, parse,
   pointerAt, positionOf, safeHref, settle, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
-import { createSource, formatted, type Format, type Source } from './source';
+import { addressAt, createSource, formatted, type Format, type Source } from './source';
 import { style } from './style';
 import { TEXT, shown, textFormat, textKind, textOf, typed, withEndings } from './text';
 import { createView, type RichView } from './view';
@@ -59,8 +59,14 @@ interface Live {
   /** Steps a Command made, already in the Document (or about to be). */
   take(steps: readonly Step[]): void;
   askLink(): void;
+  /** Open the link at the caret. */
+  openLink(): void;
   askImage(): void;
 }
+/** What Ctrl+click is called here. */
+const CLICK = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘-click' : 'Ctrl+click';
+/** A heading as links to it name it, on GitHub and elsewhere: `#open-a-folder`. */
+const slug = (text: string) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 /** The one focused last first: a Command without arguments means that one. */
 const live: Live[] = [];
 const showing = (doc: string) => live.filter(e => e.doc() === doc && e.rich());
@@ -314,6 +320,13 @@ const textEditor: EditorType<TextState> = {
       };
       const form = h('form', { className: 'fl-link' }, input, h('button', { type: 'submit', textContent: was.href ? 'Change' : 'Link' }));
       if (was.href) {
+        const open = h('button', { type: 'button', textContent: 'Open' });
+        ctx.tooltips.set(open, { title: 'Open Link', text: `Or ${CLICK} it in the text.`, command: 'text.openLink' });
+        open.addEventListener('click', () => {
+          done();
+          self.openLink();
+        });
+        form.append(open);
         const off = h('button', { type: 'button', textContent: 'Remove' });
         off.addEventListener('click', () => {
           const { from, to } = range();
@@ -333,6 +346,22 @@ const textEditor: EditorType<TextState> = {
       input.focus();
       input.select();
     };
+
+    const followLink = (href: string | undefined) => {
+      if (!href) return ctx.notify('There is no link here.', { area: true });
+      if (!href.startsWith('#')) return void ctx.commands.run('app.openLink', { url: href, doc });
+      flush();
+      let name = href.slice(1);
+      try {
+        name = decodeURIComponent(name);
+      } catch {} // It has a % that is only a %.
+      name = slug(name);
+      const to = plain() ? undefined : headings(ctx.data.get(doc!)).find(x => slug(x.text) === name);
+      if (to) goToItem(to.item);
+      else ctx.notify(`There is no heading here for “${href}”.`, { area: true });
+    };
+    // The pointer says that a click would open a link, while the key is held.
+    for (const e of ['mousemove', 'keydown', 'keyup'] as const) host.addEventListener(e, x => host.classList.toggle('fl-follow', x.ctrlKey || x.metaKey));
 
     // ---- pictures ----
     /** Whether what is selected is a picture. */
@@ -433,7 +462,16 @@ const textEditor: EditorType<TextState> = {
       undo: () => ctx.commands.run('screen.undo'),
       redo: () => ctx.commands.run('screen.redo'),
       files: f => !plain() && (void insertImages(f), true),
+      follow: () => {
+        const href = linkHere();
+        if (href) followLink(href);
+      },
     });
+    const linkHere = () => {
+      if (raw()) return addressAt(source.value(), source.place().from, !plain());
+      const s = rich?.view.state;
+      return s && linkRange(s.doc, s.selection.from, s.selection.to).href;
+    };
     source.wrap(wrapOn);
     const load = (cause = '') => {
       let next: PMNode | undefined;
@@ -480,6 +518,7 @@ const textEditor: EditorType<TextState> = {
           undo: () => ctx.commands.run('screen.undo'),
           redo: () => ctx.commands.run('screen.redo'),
           files: f => void insertImages(f),
+          links: { open: followLink, tip: (el, href) => void ctx.tooltips.set(el, { title: href, text: `${CLICK} to open it.` }) },
           images: {
             get: src => (doc ? ctx.attachments.get(doc, src) : Promise.resolve(undefined)),
             onChange: f => (retry.add(f), () => void retry.delete(f)),
@@ -534,6 +573,7 @@ const textEditor: EditorType<TextState> = {
       },
       focus: () => find.focus(),
       askLink: () => (raw() ? self.format({ mark: 'link' }) : askLink()),
+      openLink: () => followLink(linkHere()),
       askImage,
       source: () => (doc && raw() ? source : undefined),
       format(f) {
@@ -725,6 +765,8 @@ export function activate(ctx: PluginContext) {
     },
   });
   ctx.commands.register({ id: 'text.link', run: () => written({ mark: 'link' }) || here().editor.askLink() });
+  // It looks up the link, then runs `app.openLink` with its address.
+  ctx.commands.register({ id: 'text.openLink', run: () => (live.find(x => x.rich() || x.source()) ?? here().editor).openLink() });
   ctx.commands.register<Partial<Range> & { images?: Picture[] }>({
     id: 'text.image',
     run(a) {

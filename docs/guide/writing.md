@@ -63,6 +63,16 @@ In a list, **Tab** moves an item in and **Shift+Tab** moves it out. Press Enter 
 To carry on the numbers of an earlier list, click in the numbered list and type its **First number** in
 [Properties](editors.md#properties). In Markdown, change the number itself.
 
+### Links
+
+- To add a link, select some words and press **Ctrl+K**, or click **Link** in the header, and type the address. Do the
+  same on a link to change or remove it.
+- To open one, hold **Ctrl** (⌘ on a Mac) and click it. Or put the cursor in it and press **Alt+Enter**. Rest the
+  pointer on a link to see where it goes before you open it.
+- Web pages open in your browser. An address such as `notes/plan.txt` opens that file from your folder, starting where this
+  Document is saved. One such as `#pictures` goes to the heading with that name.
+- Ctrl+click also works in Markdown, and on addresses written out in plain text.
+
 ### Pictures
 
 - Click **Image** in the header, or drag a picture file into the text. You can also paste one.
@@ -74,7 +84,7 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
 
 ### Not there yet
 
-Tables. Links are kept in the text, but clicking one does not open it.
+Tables.
 
 ## Formatted or Markdown
 

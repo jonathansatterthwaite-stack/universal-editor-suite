@@ -22,7 +22,8 @@ const CSS = `
 .fl-doc code { font: .9em/1.5 var(--mono); padding: .1em .3em; border-radius: 3px; background: var(--field-bg); }
 .fl-doc pre { margin: 0 0 .75em; padding: 10px 12px; border-radius: var(--radius); background: var(--field-bg); overflow-x: auto; white-space: pre-wrap; tab-size: 4; }
 .fl-doc pre code { padding: 0; background: none; }
-.fl-doc a { color: var(--accent); text-decoration: underline; }
+.fl-doc a { color: var(--accent); text-decoration: underline; cursor: text; }
+.fl-follow .fl-doc a { cursor: pointer; }
 .fl-doc hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
 .fl-img { position: relative; display: inline-block; max-width: 100%; vertical-align: baseline; line-height: 0; cursor: default; }
 .fl-img img { max-width: 100%; height: auto; border-radius: 2px; -webkit-user-drag: none; }

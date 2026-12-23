@@ -6,7 +6,7 @@ import type { Json } from '@chimerikal/plugin-api';
 import file from '../../example-documents/project/Field guide.richtext.json';
 import { fromSource, headingsIn, toSource } from '../src/formats';
 import { parse } from '../src/model';
-import { formatted, type Format } from '../src/source';
+import { addressAt, formatted, type Format } from '../src/source';
 
 beforeAll(() => {
   const w = new JSDOM('').window;
@@ -110,5 +110,26 @@ describe('the buttons on Markdown', () => {
   });
   it('makes a link, and selects what is left to type', () => {
     expect(formatted({ text: 'see it', from: 4, to: 6 }, { mark: 'link' })).toEqual({ text: 'see [it](https://)', from: 9, to: 17 });
+  });
+});
+
+describe('the address at a place in the text', () => {
+  /** The place is where the | is. */
+  const at = (s: string, markdown = false) => addressAt(s.replace('|', ''), s.indexOf('|'), markdown);
+
+  it('is one that is written out, without what comes after it', () => {
+    expect(at('See https://exa|mple.com/a_(b)?c=1#d, or not.')).toBe('https://example.com/a_(b)?c=1#d');
+    expect(at('(at https://example.com/|a).')).toBe('https://example.com/a');
+    expect(at('one\n|mailto:a@example.com\nthree')).toBe('mailto:a@example.com');
+    expect(at('url = "https://example.com|"')).toBe('https://example.com');
+  });
+  it('is none beside it, on another line, or of another kind', () => {
+    for (const s of ['Se|e https://example.com', 'https://example.com and| more', 'https://example.com\n|', 'file:///C:/|x', 'java|script:x', 'list[i](val|ue)', '|']) expect(at(s), s).toBeUndefined();
+  });
+  it('is in Markdown also the one behind the words of a link', () => {
+    expect(at('A [good |guide](https://example.com/a\\(b\\)) here', true)).toBe('https://example.com/a(b)');
+    expect(at('A [plan](<my pla|n.txt>)', true)).toBe('my plan.txt');
+    expect(at('[a](one) and [b](t|wo)', true)).toBe('two');
+    expect(at('Go to [part](#the-pa|rt)', true)).toBe('#the-part');
   });
 });

@@ -1652,3 +1652,26 @@ picture is selected.
 | New Project vs Close Folder | One Command, New Project. It does the same with and without a folder. |
 | New Project vs Load Factory Settings | The Documents, and the Workspaces with the Preferences. |
 | Recent folders in the Outliner vs Open Recent… | The Outliner shows them where nothing is open yet, the menu always. |
+
+
+
+# Fifty-third review: links (2026-12-23)
+
+## 184. Help had its own way to open pages (applied)
+**Found:** the shell's `openUrl` was only for the Help menu, which had three Commands for three addresses.
+
+**Applied:** `app.openLink` opens any link, and the Help menu's items are that Command with an address each. `openUrl` is gone from the shell's API.
+
+## 185. A link to a file is not a new way to open files (applied)
+**Applied:** it runs `project.openFile`, as a double-click in the Outliner does, with the same messages.
+
+## 186. Links only in text (open)
+A text value in Data and a text field in Properties can hold an address too. They can use the same Command once there is a gesture for it there.
+
+## Checked and kept (fifty-third review)
+
+| Pair | Why they stay |
+|---|---|
+| `text.openLink` vs `app.openLink` | The first finds the link at the caret, then runs the second with its address (PLAN §7.1). |
+| Schemes in `safeHref`, `linkTarget` and `open_url` | The same four. Each guards another door: what a Document keeps, what the shell opens, what the system is given. |
+| Alt+Enter vs Ctrl+click | The keyboard and the mouse. |

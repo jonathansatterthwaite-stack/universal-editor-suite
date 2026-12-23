@@ -28,6 +28,7 @@
       { "id": "text.plain", "title": "Text: Make Plain Text", "when": "open.text" },
       { "id": "text.endings", "title": "Text: Change Line Endings" },
       { "id": "text.link", "title": "Text: Link…", "when": "open.text" },
+      { "id": "text.openLink", "title": "Text: Open Link", "when": "open.text" },
       { "id": "text.image", "title": "Text: Image…", "when": "open.text" },
       { "id": "text.replace", "title": "Text: Replace Text" },
       { "id": "text.blocks", "title": "Text: Replace Blocks" }
@@ -38,6 +39,7 @@
       { "key": "Mod+U", "command": "text.mark", "args": { "mark": "underline" }, "when": "editor == text" },
       { "key": "Mod+Shift+X", "command": "text.mark", "args": { "mark": "strike" }, "when": "editor == text" },
       { "key": "Mod+K", "command": "text.link", "when": "editor == text" },
+      { "key": "Alt+Enter", "command": "text.openLink", "when": "editor == text" },
       { "key": "Mod+/", "command": "text.view", "when": "editor == text" }
     ],
     "menus": [
@@ -50,6 +52,7 @@
       { "menu": "search", "command": "text.plain" },
       { "menu": "search", "command": "text.view" },
       { "menu": "search", "command": "text.link" },
+      { "menu": "search", "command": "text.openLink" },
       { "menu": "search", "command": "text.image" },
       { "menu": "search", "command": "text.style", "args": { "style": "paragraph" }, "label": "Text: Paragraph" },
       { "menu": "search", "command": "text.style", "args": { "style": "heading1" }, "label": "Text: Heading 1" },

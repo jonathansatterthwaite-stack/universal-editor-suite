@@ -122,6 +122,7 @@ mountShell(document.getElementById('app')!, {
   ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
     // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.
     files: nativeFiles((c, a, o) => tauri.core.invoke(c, a, o)), fileDialogs: nativeFileDialogs((c, a, o) => tauri.core.invoke(c, a, o)), printer: nativePrinter((c, a, o) => tauri.core.invoke(c, a, o)),
+    openUrl: (_view: Window, url: string) => tauri.core.invoke('open_url', { url }),
     ask: (_view: Window, message: string) => tauri.core.invoke<boolean>('ask', { message }),
     // A pop-up closed from the page stays in the taskbar: the window itself is closed from Rust.
     windows: {
@@ -139,14 +140,12 @@ mountShell(document.getElementById('app')!, {
 function setUp(shell: ShellApi) {
   // Help links for this app. Plugins and apps add to the top bar's menus the same way.
   const REPO = 'https://github.com/jonathansatterthwaite-stack/universal-editor-suite';
-  for (const [id, title, url, order] of [
-    ['help.docs', 'User Guide', `${REPO}/blob/main/docs/guide/README.md`, 10],
-    ['help.plan', 'Framework Plan', `${REPO}/blob/main/docs/PLAN.md`, 11],
-    ['help.bug', 'Report a Bug', `${REPO}/issues/new`, 20],
-  ] as const) {
-    shell.commands.register({ id, title, module: 'App', run: () => shell.openUrl(url) });
-    shell.menus.add({ menu: 'help', command: id, order, group: order < 20 ? 'docs' : 'support' });
-  }
+  for (const [label, url, order] of [
+    ['User Guide', `${REPO}/blob/main/docs/guide/README.md`, 10],
+    ['Framework Plan', `${REPO}/blob/main/docs/PLAN.md`, 11],
+    ['Report a Bug', `${REPO}/issues/new`, 20],
+  ] as const)
+    shell.menus.add({ menu: 'help', command: 'app.openLink', args: { url }, label, order, group: order < 20 ? 'docs' : 'support' });
 
   // The desktop app saves the session before its window closes.
   tauri?.window.getCurrentWindow().onCloseRequested(() => shell.save({ final: true }));

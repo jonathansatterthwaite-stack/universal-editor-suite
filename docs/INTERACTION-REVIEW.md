@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. I14–I17, I26–I30, I37–I39, I62, I63, I68–I70 and I73 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77 and I78 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -61,7 +61,7 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I11 | A double-click on a Document renames it, or opens it | Applied |
 | I12 | A Text cannot become a Flow | Applied |
 | I13 | No recent Projects, and no way to close one | Applied |
-| I14 | Links in text cannot be opened | **Open** |
+| I14 | Links in text cannot be opened | Applied |
 | I15 | The Outliner renames and deletes only Documents | **Open** |
 | I16 | Shapes cannot be resized or nudged on the canvas | Waits for the Page editor |
 | I17 | No check by keyboard alone or with a screen reader | **Open** |
@@ -127,8 +127,10 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 
 **Applied (2026-12-23):** **File › Open Recent…**, and **New Project**, which asks about unsaved work as Open Folder does. Not a Close Folder beside it: it would do the same, but only with a folder open.
 
-## I14. Links in text cannot be opened (open)
+## I14. Links in text cannot be opened (applied)
 **Proposed:** Ctrl+click opens one in the browser, and its tooltip says so and shows the address.
+
+**Applied (2026-12-23):** so it does, in formatted text, Markdown and plain text. Alt+Enter and **Open** in the link box do it without Ctrl+click.
 
 ## I15. The Outliner renames and deletes only whole things (open)
 **Found:** with a shape or a heading selected, Delete and F2 do nothing. Documents, files and folders can be renamed, moved and deleted there since 2026-12-20.
@@ -421,3 +423,17 @@ Tried in the app: opening two folders, going between them with **Open Recent…*
 | I71 | The Outliner's recent folders were in the order they were first picked, and had folders linked for Plugins among them | Applied: one list for the menu and the Outliner |
 | I72 | A folder that was moved or deleted could not be opened because "access was not allowed" | Applied: the message names the folder and both reasons |
 | I73 | Two recent folders with the same name look the same. The app does not know their paths in a browser | Open |
+
+
+
+## Eleventh review: links (2026-12-23)
+
+Tried in the app: Ctrl+click, Alt+Enter and the link box, on links to web pages, mail, files, headings and a file that is not there, in formatted text, Markdown and plain text, and the Help menu. The desktop app's way to the browser was run once by itself on Windows. Not tried: the desktop window, a second window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I74 | A click near the top or bottom edge of formatted text scrolled it while the button was down, which could select text | Applied: only the keyboard keeps room around the caret |
+| I75 | In a browser, Help links said “Could not open” though they had opened | Applied |
+| I76 | In the desktop app, Help links opened in a bare window without an address bar or a Back button | Applied: they open in the browser |
+| I77 | In Markdown and plain text nothing shows that an address can be opened | Open |
+| I78 | A link box cannot pick a file or a heading: its address has to be typed | Open |
