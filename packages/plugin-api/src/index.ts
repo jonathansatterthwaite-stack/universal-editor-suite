@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.24';
+export const API_VERSION = '0.10.25';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -856,8 +856,11 @@ export interface PluginContributions {
    * `print`: what `write` gives is a whole HTML page that needs no other file, or plain text (by its ending), and the
    * host prints it and makes PDFs of it. The page's own print rules (`@page`, `@media print`) win over the host's paper
    * and margins. Since 0.10.10.
+   *
+   * `opens`, with `import`: such a file in the Project's folder is one to look at. Opening it there reads it into a
+   * Document that is saved, as a new file, only once the user changes it. The file itself is never written. Since 0.10.25.
    */
-  formats?: { id: string; kind: string; title: string; extensions: string[]; import?: boolean; export?: boolean; print?: boolean }[];
+  formats?: { id: string; kind: string; title: string; extensions: string[]; import?: boolean; export?: boolean; print?: boolean; opens?: boolean }[];
   /** Running one loads the Plugin first. The Plugin registers the code in `activate`. */
   commands?: { id: string; title: string; when?: string }[];
   keymap?: { key: string; command: string; args?: Json; when?: string }[];

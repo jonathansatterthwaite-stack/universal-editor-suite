@@ -64,11 +64,8 @@ export function gather(d: DataTransfer): Promise<{ files: Incoming[]; folders: s
 
 const same = (path: string) => path.normalize('NFC').toLowerCase();
 
-/**
- * The file that an address in the file at `from` means, among those that came with it: the one at that place, or else
- * the only one of that name, for files dropped without their folders. Nothing for an address on the web or a disk.
- */
-export function besideOf(from: string, address: string, files: readonly Incoming[]): File | undefined {
+/** The path that an address in the file at `from` means; `..` stops at the top. Nothing for one on the web or a disk. */
+export function pathOfAddress(from: string, address: string): string | undefined {
   if (/^([a-z][a-z0-9+.-]*:|[\\/])/i.test(address.trim())) return undefined;
   const plain = address.trim().split(/[?#]/)[0]!.replace(/\\/g, '/');
   let path = plain;
@@ -82,9 +79,18 @@ export function besideOf(from: string, address: string, files: readonly Incoming
     if (p === '..') at.pop();
     else if (p && p !== '.') at.push(p);
   }
-  const name = path.split('/').pop();
-  if (!name) return undefined;
-  const there = files.find(f => same(f.path) === same(at.join('/')));
+  return path.split('/').pop() ? at.join('/') : undefined;
+}
+
+/**
+ * The file that an address in the file at `from` means, among those that came with it: the one at that place, or else
+ * the only one of that name, for files dropped without their folders. Nothing for an address on the web or a disk.
+ */
+export function besideOf(from: string, address: string, files: readonly Incoming[]): File | undefined {
+  const path = pathOfAddress(from, address);
+  if (path === undefined) return undefined;
+  const name = path.split('/').pop()!;
+  const there = files.find(f => same(f.path) === same(path));
   const named = there ? [there] : files.filter(f => same(f.path.split('/').pop()!) === same(name));
   const file = named.length === 1 ? named[0]!.file : undefined;
   return file && !file.type ? new File([file], file.name, { type: typeOfFile(file.name) }) : file;

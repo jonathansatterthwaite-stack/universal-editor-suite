@@ -570,7 +570,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     const hint = (o: Look) => {
       if (o.kind === 'item') return '';
       if (o.kind === 'doc') {
-        const state = o.saved === undefined ? 'not saved yet' : `${o.was ? `moved from ${o.was}` : `saved as ${o.saved}`}${o.dot ? ', with changes that are not saved yet' : ''}`;
+        const state = o.saved === undefined ? (ctx.project.unsaved(o.doc!) ? 'not saved yet' : 'made from a file to look at it, and saved only if you change it') : `${o.was ? `moved from ${o.was}` : `saved as ${o.saved}`}${o.dot ? ', with changes that are not saved yet' : ''}`;
         return `${o.name}: a ${o.note} Document, ${state}. A double-click shows it in an editor, right-click for more.`;
       }
       const will = o.change === 'deleted' ? 'is deleted' : o.change === 'new' ? 'is made' : o.change === 'moved' ? `is moved here from ${o.was}` : '';

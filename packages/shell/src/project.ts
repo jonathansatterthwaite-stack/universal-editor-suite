@@ -185,9 +185,16 @@ export interface ProjectDeps {
   keepSession?: () => Promise<void>;
   /** Puts the files a Document refers to in the folder it is saved in (attachments.ts). */
   attachments?: { save(doc: string, data: Json, to: { folder: string; dir: string }): Promise<string[]>; hold(data: Json, from: { folder: string; dir: string }): Promise<void>; clear(): void };
+  /**
+   * How to read a file that is for looking at, such as a 3D model, by its name. Undefined for any other. What it
+   * gives becomes a Document that has no file of its own until the user changes it.
+   */
+  look?: (name: string) => ((folder: string, path: string) => Promise<{ kind: string; name: string; data: Json }>) | undefined;
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
+/** A Document made from a file to look at. `path`: that file on the disk, unless it is gone. `stamp`: its size and date when it was read. */
+export interface Look { path?: string; stamp: string }
 /** What the session keeps of the Project. */
 export interface SavedProject {
   folder?: string;
@@ -199,7 +206,7 @@ export interface SavedProject {
    * Save As has copied them, and `fromDir` where in it, if not where the Document is now. `seen`: what its file may
    * hold, as far as the app knows (`hashOf`). `view`: the same for the file beside it.
    */
-  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string; seen?: string[]; view?: string[] }>;
+  docs: Record<string, { path?: string; unsaved?: boolean; to?: string; dir?: string; from?: string; fromDir?: string; seen?: string[]; view?: string[]; look?: Look }>;
   /** What else is to be done in the folder at the next Save. */
   changes?: FolderChange[];
   /** Files no Document has any more, removed at the next Save. */
@@ -265,6 +272,13 @@ export function createProject(d: ProjectDeps): HostProject {
   const dirs = new Map<string, string>();
   /** Where Save As takes a Document's attachments from, until it is saved in the new folder. */
   const from = new Map<string, { folder: string; dir: string }>();
+  /**
+   * Documents made from a file to look at, and what they held then. The file is the user's: it is never in `paths` or
+   * `saved`, so no save writes or removes it. Until the Document is changed there is nothing to save. After that it is
+   * a new Document like any other.
+   */
+  const looks = new Map<string, Look & { text: string }>();
+  const looking = (doc: string) => !paths.has(doc) && looks.get(doc)?.text === textOf(doc);
   /** What the user did to the folder since the last save. */
   let changes: FolderChange[] = [];
   /** Counts what saves did: an Undo step from before one cannot just put the list back as it was. */
@@ -361,7 +375,7 @@ export function createProject(d: ProjectDeps): HostProject {
   }
   /** The text in a Document's file, as the app compares it. */
   const readOwn = (doc: string, folder: string, path: string) => (isPlain(doc) ? readPlain(folder, path) : d.files.read(folder, path));
-  const unsaved = (doc: string) => saved.get(doc)?.text !== textOf(doc);
+  const unsaved = (doc: string) => saved.get(doc)?.text !== textOf(doc) && !looking(doc);
   const info = (): FolderInfo | undefined => (folderId ? d.files.folders().find(f => f.id === folderId) : undefined);
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -420,6 +434,7 @@ export function createProject(d: ProjectDeps): HostProject {
     moving.clear();
     dirs.clear();
     from.clear();
+    looks.clear();
     d.attachments?.clear();
     leftover = [];
     changes = [];
@@ -492,6 +507,7 @@ export function createProject(d: ProjectDeps): HostProject {
     const view = viewOf(id);
     view === undefined ? views.delete(id) : views.set(id, [hashOf(view)]);
     from.delete(id);
+    looks.delete(id);
     step();
   }
 
@@ -519,7 +535,7 @@ export function createProject(d: ProjectDeps): HostProject {
   /** Where each Document should go now. */
   async function plan(f: FolderInfo) {
     const items: SaveItem[] = savable()
-      .filter(x => extOf(x.kind))
+      .filter(x => extOf(x.kind) && !looking(x.id))
       .map(x => ({ id: x.id, ...fileOf(x.id)!, text: textOf(x.id), ...(paths.has(x.id) || dirs.get(x.id) ? { path: paths.get(x.id) ?? joinPath(diskDir(x.id), 'new') } : {}), ...(saved.has(x.id) ? { saved: saved.get(x.id)! } : {}) }))
       // Its folder is not on the disk yet, because something before that went wrong: it waits for the next save.
       .filter(x => paths.has(x.id) || !dirs.get(x.id) || back(changes, dirs.get(x.id)!) !== undefined);
@@ -653,6 +669,7 @@ export function createProject(d: ProjectDeps): HostProject {
         view ? views.set(id, [hashOf(view.text)]) : views.delete(id);
         names.push(name);
       }
+      for (const id of [...looks.keys()]) if (folderId === f.id && (await lookAgain(id).catch(() => false))) names.push(baseOf(looks.get(id)!.path!));
       if (!names.length) return;
       emit();
       d.notify(`Read again, since another program changed ${names.length === 1 ? 'it' : 'them'}: ${names.map(n => `“${n}”`).join(', ')}.`);
@@ -661,10 +678,25 @@ export function createProject(d: ProjectDeps): HostProject {
     return now;
   }
 
+  const stampOf = async (folder: string, path: string) => (s => `${s.size}:${s.modified}`)(await d.files.stat(folder, path));
+  /** Read a file that is looked at again if it changed, unless the user changed the Document. Says whether it did. */
+  async function lookAgain(id: string): Promise<boolean> {
+    const l = looks.get(id), folder = folderId;
+    if (!l?.path || !folder || !d.store.info(id) || !looking(id)) return false;
+    const { path } = l, stamp = await stampOf(folder, path);
+    if (stamp === l.stamp) return false;
+    const r = await d.look?.(baseOf(path))?.(folder, path);
+    if (!r || folder !== folderId || looks.get(id) !== l || !d.store.info(id) || !looking(id)) return false;
+    d.store.reload(id, r.data);
+    looks.set(id, { path, stamp, text: textOf(id) });
+    return true;
+  }
   const opening = new Map<string, Promise<string | undefined>>();
   function openFile(path: string): Promise<string | undefined> {
     const doc = docsByPlace().get(path);
     if (doc) return Promise.resolve(doc);
+    const shown = [...looks].find(([id, l]) => l.path !== undefined && forward(changes, l.path) === path && d.store.info(id) && looking(id))?.[0];
+    if (shown) return lookAgain(shown).then(() => shown, () => shown);
     // A second double-click while it is still being read means the same Document.
     const going = opening.get(path) ?? readIn(path).finally(() => opening.delete(path));
     opening.set(path, going);
@@ -678,7 +710,21 @@ export function createProject(d: ProjectDeps): HostProject {
     const ofDoc = kindOfFile(name, docEndings());
     const plain = [...d.kinds().values()].filter(k => k.plain);
     const kind = kindOfFile(name, plain.flatMap(k => [k.extension!, ...(k.opens ?? []).filter(e => e !== '*')].map(extension => ({ id: k.id, extension }))))?.kind ?? plain.find(k => k.opens?.includes('*'))?.id;
-    if (!ofDoc && !kind) return no(`No editor here opens “${name}”.`);
+    const look = ofDoc ? undefined : d.look?.(name);
+    if (!ofDoc && !kind && !look) return no(`No editor here opens “${name}”.`);
+    if (look)
+      try {
+        const stamp = await stampOf(folder, at), r = await look(folder, at);
+        if (folder !== folderId || back(changes, path) !== at) return no(`“${name}” is not where it was. Try again.`);
+        const id = d.store.add({ kind: r.kind, name: r.name }, r.data);
+        if (parentPath(path)) dirs.set(id, parentPath(path));
+        looks.set(id, { path: at, stamp, text: textOf(id) });
+        revision++;
+        emit();
+        return id;
+      } catch (e) {
+        return no(`“${name}” cannot be opened: ${message(e)}${/[.!?]$/.test(message(e)) ? '' : '.'}`);
+      }
     let made: Parameters<typeof add>[0];
     try {
       if (d.kinds().get(ofDoc?.kind ?? kind!)?.plain) await d.prepare?.(ofDoc?.kind ?? kind!);
@@ -735,6 +781,8 @@ export function createProject(d: ProjectDeps): HostProject {
     if (f.id !== folderId) {
       const old = info();
       const arranged = changes.some(c => c.op !== 'make');
+      // What was opened to look at stays open, but its file is not in the new folder.
+      for (const [id, l] of looks) looks.set(id, { stamp: l.stamp, text: l.text });
       // Their attachments are still in the old folder, for those that are not on their way from one before it.
       if (folderId) for (const x of savable()) if (!from.has(x.id)) from.set(x.id, { folder: folderId, dir: diskDir(x.id) });
       for (const x of savable()) {
@@ -845,6 +893,7 @@ export function createProject(d: ProjectDeps): HostProject {
         if (s) saved.set(id, { ...s, path: after(c, s.path) ?? s.path });
       }
     }
+    for (const [id, l] of looks) if (l.path !== undefined) looks.set(id, { ...l, path: after(c, l.path) } as Look & { text: string });
     leftover = leftover.flatMap(p => after(c, p) ?? []);
     const was = [...known];
     known.clear();
@@ -1130,7 +1179,9 @@ export function createProject(d: ProjectDeps): HostProject {
     settling(f) {
       // The files of plain ones hold their text, which may be made only now.
       const same = savable().filter(x => saved.has(x.id) && !isPlain(x.id) && !unsaved(x.id)).map(x => x.id);
+      const shown = [...looks.keys()].filter(id => d.store.info(id) && looking(id));
       f();
+      for (const id of shown) if (d.store.info(id)) looks.set(id, { ...looks.get(id)!, text: textOf(id) });
       const filled = same.filter(id => d.store.info(id) && unsaved(id));
       for (const id of filled) saved.set(id, { ...saved.get(id)!, text: textOf(id) });
       if (filled.length) emit();
@@ -1157,7 +1208,7 @@ export function createProject(d: ProjectDeps): HostProject {
       ...(recent ? { recent: [...recent] } : {}),
       ...(removed().length ? { removed: removed() } : {}),
       ...(changes.length ? { changes: [...changes] } : {}),
-      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(views.has(x.id) ? { view: views.get(x.id)! } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
+      docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(views.has(x.id) ? { view: views.get(x.id)! } : {}), ...(looking(x.id) ? { look: { ...(looks.get(x.id)!.path === undefined ? {} : { path: looks.get(x.id)!.path }), stamp: looks.get(x.id)!.stamp } } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
     }),
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
@@ -1171,6 +1222,7 @@ export function createProject(d: ProjectDeps): HostProject {
         if (x.to) moving.set(id, { path: x.to, text: fileText(id) }), begun.add(x.to);
         if (x.dir) dirs.set(id, x.dir);
         if (x.path) paths.set(id, x.path);
+        else if (x.look && typeof x.look.stamp === 'string') looks.set(id, { ...x.look, text: textOf(id) });
         if (x.from) from.set(id, { folder: x.from, dir: x.fromDir ?? diskDir(id) });
         if (!x.path) continue;
         // The app may have died just after it wrote what it holds now.

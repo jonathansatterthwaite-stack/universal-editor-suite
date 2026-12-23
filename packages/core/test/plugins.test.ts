@@ -313,7 +313,7 @@ describe('plugin registry', () => {
   it('offers formats from the manifest, with the code that reads and writes them once it is loaded', async () => {
     const { reg, errors } = setup();
     const ex = (formats: object[]) => ({ id: 'ex', name: 'Ex', version: '1.0.0', apiVersion: '^0.8.0', contributes: { formats } }) as unknown as PluginManifest;
-    const md = { id: 'ex.md', kind: 'notes.page', title: 'Markdown', extensions: ['.md'], import: true };
+    const md = { id: 'ex.md', kind: 'notes.page', title: 'Markdown', extensions: ['.md'], import: true, opens: true };
     const txt = { id: 'ex.txt', kind: 'notes.page', title: 'Text', extensions: ['.txt'], import: true, export: true };
     const read = async () => null;
     expect(reg.add({ manifest: ex([md, txt]), load: () => ({ formats: [{ id: 'ex.md', read }, { id: 'ex.txt', read }] }) })).toEqual([]);
@@ -325,7 +325,7 @@ describe('plugin registry', () => {
     expect(reg.add({ manifest: { ...ex([md]), id: 'other' }, load: () => ({}) })[0]).toMatch(/the format ex\.md already comes from Ex/);
     reg.remove('ex');
     expect(reg.formats()).toEqual([]);
-    for (const [f, why] of [[{ ...md, extensions: [] }, /needs extensions/], [{ ...md, extensions: ['md'] }, /needs extensions/], [{ ...md, import: false }, /needs import or export/], [{ ...md, kind: '' }, /has no kind/], [{ ...md, print: true }, /needs export to be true to print/]] as const)
+    for (const [f, why] of [[{ ...md, extensions: [] }, /needs extensions/], [{ ...md, extensions: ['md'] }, /needs extensions/], [{ ...md, import: false }, /needs import or export/], [{ ...md, kind: '' }, /has no kind/], [{ ...md, print: true }, /needs export to be true to print/], [{ ...md, import: false, export: true, opens: true }, /needs import to be true to open/]] as const)
       expect(validateManifest(ex([f]), '0.8.0')[0]).toMatch(why);
   });
   it('knows which files open as a kind', () => {

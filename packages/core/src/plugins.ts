@@ -62,6 +62,8 @@ export interface FormatInfo {
   export?: boolean;
   /** What it writes is a page to print. */
   print?: boolean;
+  /** Its files in the Project can be opened to look at. */
+  opens?: boolean;
   plugin: string;
 }
 
@@ -174,7 +176,9 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
             ? 'needs import or export to be true'
             : x.print === true && x.export !== true
               ? 'needs export to be true to print'
-              : undefined),
+              : x.opens === true && x.import !== true
+                ? 'needs import to be true to open files'
+                : undefined),
   );
   list('commands', x => idTitle(x) ?? (x.when !== undefined && typeof x.when !== 'string' ? 'has a when that is not text' : undefined));
   list('keymap', x => (!str(x.key) ? 'has no key' : !str(x.command) ? 'has no command' : undefined));
@@ -227,7 +231,7 @@ export class PluginRegistry {
       this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.plain ? { plain: true } : {}), ...(k.opens ? { opens: k.opens } : {}), ...(k.was ? { was: k.was } : {}) });
     for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });
     for (const f of c.formats ?? [])
-      this.formatOwner.set(f.id, { id: f.id, kind: f.kind, title: f.title, extensions: [...f.extensions], ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}), ...(f.print ? { print: true } : {}), plugin: m.id });
+      this.formatOwner.set(f.id, { id: f.id, kind: f.kind, title: f.title, extensions: [...f.extensions], ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}), ...(f.print ? { print: true } : {}), ...(f.opens ? { opens: true } : {}), plugin: m.id });
     for (const x of c.commands ?? []) {
       this.commandOwner.set(x.id, { plugin: m.id, title: x.title, when: x.when });
       const c: Command = { id: x.id, title: x.title, module: m.name, when: x.when, run: args => this.standIn(entry, x.id, args) };

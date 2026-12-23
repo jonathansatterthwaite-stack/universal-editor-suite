@@ -172,6 +172,10 @@ first, as copies. If what should move or go is not there any more, there is noth
 Documents in it are kept in the app, so that Undo can bring those Documents back whole. The browser has no way to move a
 folder, so there it is copied and the old one is removed once the copy is complete.
 
+**Files that are only looked at.** A model file (or any file whose format says `opens`) that is opened from the folder becomes a Document with no
+file, and there is nothing to save until it is changed; the session marks it with `look`: the file's path, size and date. If another
+program changes the file, it is read again. Once changed, it is saved as any new Document is, in the same folder and with its own copy of the file (§5). The app never writes to the file it came from.
+
 A save of several files is not one step: after a crash, some files on disk may be new and others old until the next
 save. Where names that differ only in case are one file (Windows and macOS, usually), a Document renamed from `hall` to
 `Hall` keeps its one file, under the new name. (In a browser on macOS the file may keep the old case.)

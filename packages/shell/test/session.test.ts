@@ -46,10 +46,10 @@ describe('session file', () => {
 
   it('keeps everything the Project needs to go on, and nothing that is not it', () => {
     // Every field, so that a new one cannot be left out on the way.
-    const doc: Required<SavedProject['docs'][string]> = { path: 'a.py', unsaved: true, to: 'b.py', dir: 'art', from: 'f0', fromDir: 'old', seen: ['h1', 'h2'], view: ['h3'] };
+    const doc: Required<SavedProject['docs'][string]> = { path: 'a.py', unsaved: true, to: 'b.py', dir: 'art', from: 'f0', fromDir: 'old', seen: ['h1', 'h2'], view: ['h3'], look: { path: 'c.obj', stamp: '3:9' } };
     const project: Required<SavedProject> = { folder: 'f1', recent: ['f1', 'f2'], docs: { doc1: doc }, changes: [{ op: 'make', path: 'new' }], removed: ['c.py'] };
     expect(readSession(JSON.parse(JSON.stringify({ ...good(), project })))!.project).toEqual(project);
-    const bad = { docs: { doc1: { path: 1, seen: 'x', view: [1, 'h'] } } };
+    const bad = { docs: { doc1: { path: 1, seen: 'x', view: [1, 'h'], look: { path: 'c.obj' } } } };
     expect(readSession({ ...good(), project: bad })!.project).toEqual({ docs: { doc1: { view: ['h'] } } });
   });
 

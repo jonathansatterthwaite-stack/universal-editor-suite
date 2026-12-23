@@ -147,7 +147,7 @@ export async function packGltf(file: Blob, beside: FormatHost['beside'], warn: (
   const starts: number[] = [];
   for (const b of g.buffers ?? []) {
     const got = b.uri === undefined ? undefined : await get(b.uri);
-    if (!got) throw new Error(`“${b.uri ?? 'its data'}” is missing. Drop the whole folder, or choose both files together.`);
+    if (!got) throw new Error(`“${b.uri ?? 'its data'}” is missing. Keep both in one folder, and choose or drop them together.`);
     starts.push(put(got.bytes));
   }
   for (const v of g.bufferViews ?? []) {

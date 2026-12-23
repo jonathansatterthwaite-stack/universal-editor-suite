@@ -133,7 +133,14 @@ function setup(start: Record<string, string>, confirm: boolean | ((m: string) =>
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
     ['full', { id: 'full', title: 'Full', plugin: 'p', extension: '.full.json', settle: d => ({ size: 1, ...(d as object) }) }],
   ]);
-  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k) });
+  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k),
+    // A model is a scene to look at.
+    look: n => (n.endsWith('.obj') ? async (f, p) => {
+      const text = await fs.files.read(f, p);
+      if (text === 'bad') throw new Error('it is damaged');
+      return { kind: 'scene', name: n.slice(0, -4), data: { model: text } };
+    } : undefined),
+  });
   void new CommandRegistry();
   return { undo, store, fs, kinds, ready, notes, project, replaced: () => replaced };
 }
@@ -476,6 +483,77 @@ describe('changing the folder', () => {
     expect(u.project.pathOf(hall)).toBe('pictures/Hall.scene.json');
     await u.project.save();
     expect([...u.fs.disk.keys()]).toEqual(['pictures/Hall.scene.json']);
+  });
+});
+
+describe('a file to look at', () => {
+  const start = { 'art/shed.obj': 'v1', 'bad.obj': 'bad', 'x.scene.json': docFileText('scene', 1) };
+  async function opened(files: Record<string, string> = start) {
+    const t = setup(files);
+    await t.project.open();
+    for (const dir of ['', 'art']) await t.project.list(dir);
+    return t;
+  }
+  const edit = (t: ReturnType<typeof setup>, id: string) => t.store.change(id, 'Edit', d => ({ ...(d as object), n: 1 }));
+
+  it('is shown without leaving anything to save, and once however often it is opened', async () => {
+    const t = await opened();
+    const [a, b] = await Promise.all([t.project.openFile('art/shed.obj'), t.project.openFile('art/shed.obj')]);
+    expect([a, await t.project.openFile('art/shed.obj')]).toEqual([b, b]);
+    expect([t.store.info(a!), t.store.get(a!)]).toMatchObject([{ kind: 'scene', name: 'shed' }, { model: 'v1' }]);
+    expect([t.project.pathOf(a!), t.project.dirOf(a!), t.project.unsaved(a!), t.project.pending(), t.undo.steps().length]).toEqual([undefined, 'art', false, false, 0]);
+    await t.project.save();
+    expect(Object.fromEntries(t.fs.disk)).toEqual(start);
+    // Closing it asks nothing and leaves the file.
+    t.store.delete(a!);
+    expect([t.project.pending(), t.project.removed()]).toEqual([false, []]);
+  });
+  it('says why it cannot be opened', async () => {
+    const t = await opened();
+    expect(await t.project.openFile('bad.obj')).toBeUndefined();
+    expect(t.notes.at(-1)).toBe('“bad.obj” cannot be opened: it is damaged.');
+  });
+  it('becomes a new Document beside the file once it is changed, and the file can be looked at again', async () => {
+    const t = await opened();
+    const a = (await t.project.openFile('art/shed.obj'))!;
+    edit(t, a);
+    expect(t.project.unsaved(a)).toBe(true);
+    t.undo.undo();
+    expect(t.project.unsaved(a)).toBe(false);
+    t.undo.redo();
+    const b = (await t.project.openFile('art/shed.obj'))!;
+    expect(b).not.toBe(a);
+    await t.project.save();
+    expect([t.project.pathOf(a), t.project.pathOf(b), t.fs.disk.size]).toEqual(['art/shed.scene.json', undefined, 4]);
+    expect(t.fs.disk.get('art/shed.obj')).toBe('v1');
+    // It has a file now: back at what the model gave, it is a changed Document, not one to look at.
+    t.undo.undo();
+    expect(t.project.unsaved(a)).toBe(true);
+  });
+  it('is read again when another program changed it, but not over the user’s changes', async () => {
+    const t = await opened();
+    const a = (await t.project.openFile('art/shed.obj'))!;
+    t.fs.disk.set('art/shed.obj', 'longer');
+    await t.project.readAgain();
+    expect([t.store.get(a), t.project.unsaved(a), t.notes.at(-1)]).toEqual([{ model: 'longer' }, false, 'Read again, since another program changed it: “shed.obj”.']);
+    edit(t, a);
+    t.fs.disk.set('art/shed.obj', 'v3');
+    await t.project.readAgain();
+    expect(t.store.get(a)).toEqual({ model: 'longer', n: 1 });
+  });
+  it('is still only looked at after a restart and a move of the file', async () => {
+    const t = await opened();
+    const a = (await t.project.openFile('art/shed.obj'))!;
+    const s = JSON.parse(JSON.stringify(t.project.snapshot()));
+    expect(s.docs[a].look.path).toBe('art/shed.obj');
+    t.project.restore(s);
+    expect(t.project.pending()).toBe(false);
+    expect(t.project.renameEntry('art/shed.obj', 'hut.obj')).toBe(true);
+    expect(await t.project.openFile('art/hut.obj')).toBe(a);
+    await t.project.save();
+    expect(await t.project.openFile('art/hut.obj')).toBe(a);
+    expect(t.project.pending()).toBe(false);
+    expect([...t.fs.disk.keys()].sort()).toEqual(['art/hut.obj', 'bad.obj', 'x.scene.json']);
   });
 });
 

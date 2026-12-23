@@ -31,9 +31,9 @@ import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, renameEditors, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
 import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs';
-import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
+import { besideOf, gather, maybeDocuments, pathOfAddress, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
-import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
+import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from './attachments';
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
@@ -522,6 +522,18 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     attachments: { save: (doc, data, to) => attachments.save(doc, data, to), hold: (data, from) => attachments.hold(data, from), clear: () => attachments.clear() },
     keepSession: () => save(),
     prepare: kind => registry.activateFor('kind', kind),
+    look: name => {
+      const format = registry.formats().find(f => f.opens && f.import && endingIn(f, name));
+      return format && (async (folder, path) => {
+        const code = await formatCode(format), notes: string[] = [];
+        if (!code?.read) throw new Error('the plugin for it could not start.');
+        const get = async (p: string) => new File([await files.readBlob(folder, p)], baseName(p), { type: typeOfFile(p) });
+        const host = { ...formatHost(notes), beside: async (address: string) => (p => (p ? get(p).catch(() => undefined) : undefined))(pathOfAddress(path, address)) };
+        const data = await code.read(await get(path), host);
+        if (notes.length) activeWin.notify(andOthers(notes).trim(), { kind: 'error' });
+        return { kind: format.kind, name: freshName(format.kind, name.slice(0, -endingIn(format, name)!.length) || name), data };
+      });
+    },
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
   });

@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77, I78, I87, I88 and I94 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. A fourteenth (2026-12-23), for [opening model files](#fourteenth-review-opening-model-files-2026-12-23): I94 and I95 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77, I78, I87, I88, I96 and I97 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -471,4 +471,17 @@ Tried in the app with a mouse: each Tool, with Ctrl and with Esc, one object and
 | I91 | A click on a handle would select what is behind it | Applied: it selects nothing else |
 | I92 | Dragging an object by its body turns the view, as a model often fills it. Only the handles move it | Kept: looking around comes first in a viewer |
 | I93 | The handles were drawn over every selected model, also for someone who only looks | Applied: a viewer starts with Select, without handles |
-| I94 | A model file in the Project's folder does not open in the viewer when it is double-clicked in the Outliner: `.obj` opens as text. It has to be dropped or imported | Open |
+| I94 | A model file in the Project's folder does not open in the viewer when it is double-clicked in the Outliner: `.obj` opens as text. It has to be dropped or imported | Applied: see the [fourteenth review](#fourteenth-review-opening-model-files-2026-12-23) |
+
+
+
+
+## Fourteenth review: opening model files (2026-12-23)
+
+Tried in the app: double-click and Enter on `.obj` and `.gltf` files, twice on the same one, a damaged file, one with a file missing, one changed by another program, saving before and after a change, a restart, and a Workspace without a 3D Viewer. Not tried: the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I95 | A `.gltf` that lacks a file said to drop the whole folder, also when nothing was dropped | Applied: it says to keep both in one folder |
+| I96 | A model that is looked at has a row of its own beside its file's, and stays open until it is deleted, so many of them fill the Outliner | Open |
+| I97 | `.obj`, `.gltf` and `.ply` files can be text too, but the Text Editor cannot open them any more | Open: a choice in the right-click menu would do, for every file more than one editor can open |

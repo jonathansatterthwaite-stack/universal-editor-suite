@@ -2,7 +2,7 @@
   "id": "core.viewer3d",
   "name": "3D Viewer",
   "version": "0.1.0",
-  "apiVersion": "^0.10.24",
+  "apiVersion": "^0.10.25",
   "description": "Shows 3D shapes and model files, plays their animations, blends them, and moves them with formulas.",
   "main": "src/index.ts",
   "contributes": {
@@ -13,7 +13,7 @@
       { "id": "scene3d", "title": "3D Scene", "extension": ".3d.json" }
     ],
     "formats": [
-      { "id": "scene3d.model", "kind": "scene3d", "title": "3D Model", "extensions": [".glb", ".gltf", ".fbx", ".obj", ".stl", ".ply"], "import": true }
+      { "id": "scene3d.model", "kind": "scene3d", "title": "3D Model", "extensions": [".glb", ".gltf", ".fbx", ".obj", ".stl", ".ply"], "import": true, "opens": true }
     ],
     "commands": [
       { "id": "scene3d.add", "title": "3D: Add Object" },

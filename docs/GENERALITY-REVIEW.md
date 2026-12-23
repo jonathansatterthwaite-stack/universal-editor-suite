@@ -1725,3 +1725,21 @@ The Data Visualizer, the Canvas Demo and the 3D Viewer each have their own code 
 | `scene3d.place` vs `data.set` | A drag can change the place and rotation of several objects, as one step with its own name. |
 | Move, Rotate, Scale vs one set of handles for all | Three at once hide a small object, and are easy to miss. |
 | `shapes.move` vs `scene3d.place` | One adds a distance to flat shapes, the other says where objects are. Their Documents differ. |
+
+
+
+
+# Fifty-sixth review: opening model files (2026-12-23)
+
+## 193. Files to look at (applied)
+**Found:** the shell opened files as text or as Documents, and nothing else. Naming model files there would have been special to one Plugin.
+
+**Applied:** a format in a Plugin's manifest can say `opens`. The shell reads such a file with the same code as an import, so a Plugin for pictures or sound needs no more than that word.
+
+## Checked and kept (fifty-sixth review)
+
+| Pair | Why they stay |
+|---|---|
+| Opening a file to look at vs importing it | The same code reads both. An import is a change the user made: it is an Undo step and is saved. Looking is neither. |
+| `opens` of a kind vs `opens` of a format | Both say which files a double-click opens. A kind's file is the Document itself and is saved in place; a format's file is only read. |
+| Its own copy of the model once saved vs the file where it is | A scene keeps working when the file is changed or moved, as with an import. |

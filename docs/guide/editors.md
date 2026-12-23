@@ -14,7 +14,7 @@ Document in the tree, it stays closed.
 - Click something to select it. Hold Ctrl or Shift to select several things.
 - Click a folder to open or close it.
 - Double-click a Document, or press **Enter**, to show it in an editor. The same opens any
-  [text file](documents.md#text-files-in-the-folder). Other files, such as pictures, are listed but cannot be opened here.
+  [text file](documents.md#text-files-in-the-folder) or [3D model](3d-viewer.md#open-a-model). Other files, such as pictures, are listed but cannot be opened here.
 - Right-click for more, such as duplicating and exporting.
 - What is inside a Drawing or Data can be [copied, pasted and deleted](documents.md#copy-and-paste) here too, several at once.
 

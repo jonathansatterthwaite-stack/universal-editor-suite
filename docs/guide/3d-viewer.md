@@ -12,9 +12,13 @@ Pick the **3D** Workspace in the tabs at the top, or choose **3D Viewer** in the
 Drop a model file on the viewer. It becomes a new **3D Scene**, which is a Document like any other: it can be saved, undone and
 duplicated.
 
+If the file is in the folder of your Project, double-click it in the [Outliner](editors.md#the-outliner) while a 3D Viewer is open. That is for a
+quick look: your folder stays as it was, and a second double-click shows the same scene again. If you change the scene, the next
+Save writes it as a new 3D Scene with its own copy of the model. The model file itself is never changed.
+
 | File | Notes |
 |---|---|
-| glTF (`.glb`, `.gltf`) | The best choice: colours, pictures, animations, bones and shape keys. Drop a `.gltf` together with the files beside it. |
+| glTF (`.glb`, `.gltf`) | The best choice: colours, pictures, animations, bones and shape keys. Drop a `.gltf` together with the files beside it; in the Project's folder they are found. |
 | FBX (`.fbx`) | Also with animations, but pictures outside the file are not read. |
 | OBJ, STL, PLY (`.obj`, `.stl`, `.ply`) | The shape only. You give it a colour. |
 
