@@ -16,6 +16,7 @@ Document in the tree, it stays closed.
 - Double-click a Document, or press **Enter**, to show it in an editor. The same opens any
   [text file](documents.md#text-files-in-the-folder). Other files, such as pictures, are listed but cannot be opened here.
 - Right-click for more, such as duplicating and exporting.
+- What is inside a Drawing or Data can be [copied, pasted and deleted](documents.md#copy-and-paste) here too, several at once.
 
 ### Arrange the folder
 
@@ -113,6 +114,7 @@ Under each step is the Command behind it, which is mainly useful for people writ
 The Drawing Editor is small, and mostly an example of what the app can do.
 
 - **+ Add** adds a shape. **Delete**, the button or the key, removes the selected ones. Ctrl+A selects all.
+- [Copy, paste and duplicate](documents.md#copy-and-paste) shapes with the usual keys, also to another Drawing.
 - Drag a shape to move it. Hold Shift or Ctrl and click to select several.
 - Change a shape's name, kind, position, size, colour and opacity in Properties.
 - Where shapes overlap, right-click one to bring it to the front or send it back. Ctrl+] and Ctrl+[ move it one step.

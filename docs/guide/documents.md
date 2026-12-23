@@ -71,6 +71,27 @@ to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it op
 - A file has to be text in UTF-8, as nearly all are, and no bigger than 2 MB. The app says so if it is not. A `.txt`, `.md` or
   `.html` file in another character set can be [imported](#import-files) instead, which makes a copy.
 
+## Copy and paste
+
+The same keys work everywhere: on shapes, on values and collections, on the nodes of a graph, and on text. They are also in the
+**Edit** menu and when you right-click.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy and paste what is selected |
+| Ctrl+D | Duplicate it, without using the clipboard |
+| Delete | Delete it |
+| Ctrl+A | Select all, in a Drawing or a text |
+
+- You can paste into another Document of the same kind. A copy gets a name of its own, such as *Sun 2*, and is selected.
+- In Data, a value goes after the selected one, or at the end of the selected collection. With nothing selected, it goes back to
+  where it was copied from. A copied collection becomes a new one at the end.
+- Text from other apps can be pasted into Data: one value, a list such as `1, 2, 3`, or cells from a spreadsheet, which come in
+  row by row. What you copy here is plain text in other apps.
+- To copy a whole Document, right-click it in the Outliner and choose **Duplicate**.
+
+If something does not fit, such as a value in a Drawing, the app says why and changes nothing.
+
 ## Undo
 
 **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes. There is one history for everything: every Document, and

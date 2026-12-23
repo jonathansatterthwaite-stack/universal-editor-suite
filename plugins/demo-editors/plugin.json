@@ -2,7 +2,7 @@
   "id": "demo.editors",
   "name": "Demo Editors",
   "version": "0.1.0",
-  "apiVersion": "^0.10.19",
+  "apiVersion": "^0.10.22",
   "description": "Small editors that show what the framework does: the Drawing Editor, a canvas, Info and a crash test.",
   "main": "src/index.ts",
   "contributes": {
@@ -66,10 +66,6 @@
         "title": "Add Shape"
       },
       {
-        "id": "shapes.delete",
-        "title": "Delete Shapes"
-      },
-      {
         "id": "shapes.order",
         "title": "Change What Is in Front"
       }
@@ -82,10 +78,6 @@
       {
         "menu": "search",
         "command": "shapes.add"
-      },
-      {
-        "menu": "search",
-        "command": "shapes.delete"
       },
       { "menu": "search", "command": "shapes.order", "args": { "to": "front" }, "label": "Drawing: Bring to Front" },
       { "menu": "search", "command": "shapes.order", "args": { "to": "forward" }, "label": "Drawing: Bring Forward" },

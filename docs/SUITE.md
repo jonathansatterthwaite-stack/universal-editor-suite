@@ -100,7 +100,7 @@ What falls out of this, with no extra subsystems:
 │                          … and the Data Visualizer (built)                                  │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Core (packages/core): Documents and Selection · Commands · one Undo history · Keymap       │
-│        built: themes · Find · planned: clipboard · search in every Document                 │
+│        built: themes · Find · clipboard · planned: search in every Document                 │
 │  Layout (packages/layout-core): the Area layout and its pure operations                     │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
 │  File: a Project folder of Document files · the session · import/export · print and PDF     │
@@ -145,8 +145,10 @@ before the speed is needed), a custom canvas text engine for the first release
   every block.
 - **Properties** (built). The Properties editor shows the selected Item's Fields,
   described by its Document kind, and the focused Editor's own panels.
-- **Clipboard** (planned). Writes our own format plus HTML, plain text, and
-  PNG/SVG where relevant; reads them back.
+- **Clipboard** (built for Items, [PLAN.md §7.12](PLAN.md)). Cut, Copy, Paste, Duplicate and
+  Delete are the same in every Editor; a Document kind says what its Items are as
+  data and as text. Still to come: writing HTML and PNG/SVG where relevant, and
+  files and whole Documents.
 - **Search & replace** (planned) across all text in a file, including grid cells.
 
 ### 3.3 Saving and the file format

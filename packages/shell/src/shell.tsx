@@ -17,7 +17,7 @@ import {
   areaAt, createLayout, dividers, isError, joinAreas, moveEdge, rectOf, resolveWindowResize, serialize,
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
-import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, isMacPlatform, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
+import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, chordOf, isMacPlatform, normalizeChord, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
 import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
@@ -35,6 +35,7 @@ import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
 import { pictureTaker } from './picture';
+import { DELETE_KEY, createClipboard } from './clipboard';
 import { DOC_FORMAT, createProject, endingOf, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -145,6 +146,12 @@ const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Ctrl+Y', command: 'screen.redo', when: '!ownUndo' },
   { key: 'F3', command: 'app.search' },
   { key: 'Mod+P', command: 'data.print' },
+  // The first three are the browser's too, and it does them (NATIVE).
+  { key: 'Mod+X', command: 'edit.cut' },
+  { key: 'Mod+C', command: 'edit.copy' },
+  { key: 'Mod+V', command: 'edit.paste' },
+  { key: 'Mod+D', command: 'edit.duplicate' },
+  { key: 'Mod+A', command: 'edit.selectAll', when: '!inputFocused' },
   { key: 'Mod+F', command: 'find.open' },
   // Cmd+H hides the app on a Mac.
   { key: isMacPlatform() ? 'Mod+Alt+F' : 'Mod+H', command: 'find.open', args: { replace: true } },
@@ -242,6 +249,11 @@ const isTextInput = (el: Element | null) =>
   !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'range'].includes((el as HTMLInputElement).type)) || (el as HTMLElement).isContentEditable);
 /** A text field undoes its own typing, unless an editor marks it as text of a Document (`data-undo="app"`). */
 const ownUndo = (el: Element | null) => isTextInput(el) && !el!.closest('[data-undo="app"]');
+/**
+ * Keys that are left to the browser, which answers with an event of its own (`clipboard.listen`): only that may use the
+ * system's clipboard without asking. On another key the Command does it.
+ */
+const NATIVE: Record<string, string> = { 'edit.cut': 'X', 'edit.copy': 'C', 'edit.paste': 'V' };
 const TOP_MENUS: { id: TopBarMenu; label: string }[] = [
   { id: 'file', label: 'File' },
   { id: 'edit', label: 'Edit' },
@@ -262,6 +274,8 @@ interface Win {
   when(): WhenContext;
   /** Editor types running in this window. */
   openTypes(): string[];
+  /** The text the user is writing in, also while a menu they opened from there has the focus. */
+  writing(): HTMLElement | undefined;
   /** The Workspace a main window shows. */
   workspaceId(): string | undefined;
   /** Show another Workspace (main windows). */
@@ -401,7 +415,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const focusWindow = (w: Win) => (activeWin = w);
 
   const whenContext = (): WhenContext => {
-    const c: WhenContext = { ...(activeWin ? activeWin.when() : {}), 'undo.can': undo.labels.done.length > 0 || store.editing, 'redo.can': undo.labels.undone.length > 0 };
+    const c: WhenContext = { ...(activeWin ? activeWin.when() : {}), 'undo.can': undo.labels.done.length > 0 || store.editing, 'redo.can': undo.labels.undone.length > 0, ...clipboard?.when() };
     // `open.outliner`: an Outliner is running in some window. Commands that act on an open editor use it.
     for (const w of wins.values()) for (const t of w.openTypes()) c[`open.${t}`] = true;
     return c;
@@ -415,6 +429,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     return wins.get(owner.slice(0, i))?.titleOf(owner.slice(i + 1)) ?? 'Editor';
   }, () => pluginPreferences(), (anchor, items) => ([...wins.values()].find(w => w.view.document === anchor.ownerDocument) ?? activeWin).popup(anchor, items.map(menuItem)), file => attachments.add(file, file.name));
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), all: () => undo.all(), goToStep: id => void undo.goToStep(id), picture: id => undo.picture(id), onChange: f => undo.onChange(f) };
+  let clipboard: ReturnType<typeof createClipboard> | undefined;
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
   const dataApi: Omit<DataService, 'show' | 'selector' | 'initial'> = {
@@ -480,7 +495,20 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (k.describe || k.itemName || registry.status(k.plugin) !== 'active') return [];
       return deriveItems(data);
     },
+    editMenu: o => clip.menu(o),
   };
+
+  const clip = (clipboard = createClipboard({
+    store,
+    kind: id => registry.kind(id),
+    items: d => dataApi.items(d),
+    run: (id, a) => void run(id, a),
+    can: id => commands.enabled(id),
+    keys: id => keyLabel(keymap.chordsFor(id)[0]),
+    notify: (m, o) => activeWin.notify(m, o),
+    writing: () => activeWin?.writing(),
+    system: { read: () => activeWin.view.navigator.clipboard.readText(), write: t => activeWin.view.navigator.clipboard.writeText(t) },
+  }));
 
   // ---- the Project: the folder on disk the Documents are saved in ----
   const project = createProject({
@@ -561,7 +589,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     for (const e of list) {
       if (out.length && (e.group ?? '') !== group) out.push('sep');
       group = e.group ?? '';
-      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]);
+      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]) ?? e.keys;
       out.push({
         label: e.label ?? commands.get(e.command)!.title,
         ...(keys ? { keys } : {}),
@@ -588,7 +616,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const id = e.command + JSON.stringify(e.args ?? null);
       if (!c || seen.has(id)) continue;
       seen.add(id);
-      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]);
+      const keys = keyLabel(keymap.chordsFor(e.command, e.args)[0]) ?? e.keys;
       const path = TOP_MENUS.find(m => m.id === e.menu)?.label;
       out.push({
         id,
@@ -993,6 +1021,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<W>({ id: 'find.next', title: 'Find Next', when: 'find.can', run: a => winOf(a)?.find()?.step(1) });
   command<W>({ id: 'find.previous', title: 'Find Previous', when: 'find.can', run: a => winOf(a)?.find()?.step(-1) });
   command<W>({ id: 'find.close', title: 'Close Find', when: 'find.open', run: a => winOf(a)?.find()?.close() });
+  command({ id: 'edit.cut', title: 'Cut', when: 'edit.can', run: () => clip.edit.copy(true) });
+  command({ id: 'edit.copy', title: 'Copy', when: 'edit.can', run: () => clip.edit.copy() });
+  command({ id: 'edit.paste', title: 'Paste', when: 'edit.canPaste', run: () => clip.edit.paste() });
+  command({ id: 'edit.duplicate', title: 'Duplicate', when: 'edit.canDuplicate', run: () => clip.edit.duplicate() });
+  command({ id: 'edit.delete', title: 'Delete', when: 'edit.can', run: () => clip.edit.remove() });
+  command({ id: 'edit.selectAll', title: 'Select All', when: 'edit.canSelectAll', run: () => clip.edit.selectAll() });
+  command<{ doc: string; items: string[]; label?: string }>({ id: 'items.delete', title: 'Delete Items', run: a => clip.items.remove(a) });
+  command<{ doc: string; at?: string } & ({ items: Json } | { text: string })>({ id: 'items.paste', title: 'Paste Items', run: a => clip.items.paste(a) });
+  command<{ doc: string; items: string[] }>({ id: 'items.duplicate', title: 'Duplicate Items', run: a => clip.items.duplicate(a) });
   command({ id: 'screen.undo', title: 'Undo', when: 'undo.can', run: () => undo.undo() });
   command({ id: 'screen.redo', title: 'Redo', when: 'redo.can', run: () => undo.redo() });
   command({
@@ -1156,6 +1193,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     { menu: 'edit', command: 'screen.undo', order: 10, group: 'undo' },
     { menu: 'edit', command: 'screen.redo', order: 11, group: 'undo' },
     { menu: 'edit', command: 'screen.undo.history', order: 12, group: 'undo' },
+    { menu: 'edit', command: 'edit.cut', order: 14, group: 'clipboard' },
+    { menu: 'edit', command: 'edit.copy', order: 15, group: 'clipboard' },
+    { menu: 'edit', command: 'edit.paste', order: 16, group: 'clipboard' },
+    { menu: 'edit', command: 'edit.duplicate', order: 17, group: 'clipboard' },
+    { menu: 'edit', command: 'edit.delete', order: 18, group: 'clipboard', keys: DELETE_KEY },
+    { menu: 'edit', command: 'edit.selectAll', order: 19, group: 'clipboard' },
     { menu: 'edit', command: 'screen.repeat', order: 20, group: 'repeat' },
     { menu: 'edit', command: 'find.open', order: 24, group: 'find' },
     { menu: 'edit', command: 'find.open', args: { replace: true }, label: 'Find and Replace…', order: 25, group: 'find' },
@@ -1860,6 +1903,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const restarted = new Set<string>();
       /** For an Area that gets another editor: the Document it showed. */
       const handed = new Map<string, string | undefined>();
+      /** What had the focus before a menu took it: what the menu is about, and where the keys go again after it. */
+      let hadFocus: HTMLElement | undefined;
+      const inMenu = (el: Element | null) => !!el?.closest('.ck-menu, .ck-menubar');
       /** Document selectors to tell when their editor shows another Document. */
       const shownSubs = new Map<string, Set<() => void>>();
       const titleOf = (key: string) => {
@@ -2307,15 +2353,30 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const onKey = (e: KeyboardEvent) => {
           if (gestureActive || e.defaultPrevented) return;
           const b = keymap.match(e, whenContext(), b => commands.enabled(b.command));
-          if (!b) return;
+          if (!b || (NATIVE[b.command] && chordOf(e) === normalizeChord(`Mod+${NATIVE[b.command]}`, isMac))) return;
           e.preventDefault();
           run(b.command, b.args);
         };
+        const stopClipboard = clip.listen(view.document, isTextInput);
+        const focused = () => {
+          const el = view.document.activeElement as HTMLElement | null;
+          if (!inMenu(el)) hadFocus = el && el !== view.document.body ? el : undefined;
+        };
+        // A press may also take the focus from everything, which no event tells.
+        const pressed = (e: Event) => {
+          if (!inMenu(e.target as Element) && !hadFocus?.contains(e.target as Node)) hadFocus = undefined;
+          view.setTimeout(focused);
+        };
+        view.addEventListener('focusin', focused);
+        view.addEventListener('pointerdown', pressed, true);
         view.addEventListener('keydown', onKey);
         view.addEventListener('contextmenu', anyMenu);
         return () => {
           ro.disconnect();
           offUndo();
+          stopClipboard();
+          view.removeEventListener('focusin', focused);
+          view.removeEventListener('pointerdown', pressed, true);
           view.removeEventListener('keydown', onKey);
           view.removeEventListener('contextmenu', anyMenu);
           endGesture?.();
@@ -2342,6 +2403,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           };
         },
         openTypes: () => instances.keys().map(k => instances.get(k)!).filter(i => i.status === 'ok').map(i => i.type),
+        writing: () => {
+          const el = view.document.activeElement;
+          if (isTextInput(el)) return el as HTMLElement;
+          return hadFocus?.isConnected && isTextInput(hadFocus) && (!el || el === view.document.body || inMenu(el)) ? hadFocus : undefined;
+        },
         workspaceId: () => wsId,
         showWorkspace,
         remount: () => {
@@ -2876,6 +2942,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
                     barNow = null;
                     setBar(null);
                   }
+                  const el = view.document.activeElement;
+                  if ((!el || el === view.document.body || inMenu(el)) && hadFocus?.isConnected) hadFocus.focus({ preventScroll: true });
                   setMenu(null);
                   m.closed?.();
                 }}

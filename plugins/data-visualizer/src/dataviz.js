@@ -1083,12 +1083,14 @@ import { keepFolds, morph, panel } from './panel';
           { header: 'Value' },
           ...(isColl(it.v) ? [] : [{ label: 'Edit', detail: 'Enter', run: () => { const el = elOf(it.id); if (el) editItem(el); } }]),
           ...(v.kind === 'dict' || (v.kind === 'record' && !v.type) ? [{ label: v.kind === 'dict' ? 'Rename Key' : 'Rename Field', run: () => { const el = elOf(it.id); if (el) renameKey(el); } }] : []),
+          'separator', ...host.editMenu(), 'separator',
           { label: 'Insert Another Here', run: () => toolAct(v, it, 'insert') },
           ...(v.kind === 'list' ? shiftItems(v.items, it) : []),
           { label: 'Delete', detail: 'Delete', run: () => toolAct(v, it, 'delete') },
           'separator',
         ] : []),
         { header: pathOf(v) },
+        ...(it ? [] : [...host.editMenu(), 'separator']),
         { label: 'Add a Value', run: () => quick(v) },
         ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Rename Collection', detail: 'F2', run: () => renameColl(v) }, ...(it ? [] : shiftItems(S.vars, v)), { label: 'Delete Collection', detail: it ? '' : 'Delete', run: () => doOp(v, 'drop') }] : []),
       ]);
@@ -1514,7 +1516,7 @@ import { keepFolds, morph, panel } from './panel';
         motion: { reduced, speed: () => o.speed },   // the host's motion setting and speed, read live
         tool,
         // In the app, keys pressed in another Area are not for this one.
-        focused: () => !host || host.focused(), menu: host && host.menu,
+        focused: () => !host || host.focused(), menu: host && host.menu, editMenu: host && host.editMenu,
         onEdit: graphEdit,
         onSelect: g => { sel = selFromGraph(g); if (host) syncSel(); },
         onInfo: code => { lastCode = code; },

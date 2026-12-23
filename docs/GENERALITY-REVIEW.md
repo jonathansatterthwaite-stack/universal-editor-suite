@@ -1601,3 +1601,34 @@ picture is selected.
 |---|---|
 | Timeline vs a duplicate of a Document | A duplicate is saved and can be worked on beside the first. A timeline is gone when the app closes. |
 | Folding a timeline vs folding in the Outliner | One arrow in a flat list. A shared tree would be more code than both. |
+
+
+
+# Fifty-first review: one clipboard (2026-12-23)
+
+## 178. One clipboard, not one for each editor (applied)
+**Found:** the Drawing Editor, the Data Visualizer and its graphs would each have needed Cut, Copy, Paste and Duplicate, with keys, menus and Undo steps of their own, and the Outliner all of them again.
+
+**Applied:** the host does everything that is the same. Three functions on the Document kind say what is not: `copy`, `paste` and `remove`. A new kind gets all of it, in every editor, by writing those.
+
+## 179. `shapes.delete` was a special form of Delete (applied)
+**Applied:** it is gone. `items.delete` deletes the Items of any Document whose kind can, and the Edit menu, the Outliner, the button and the key all use it.
+
+## 180. Duplicate is a copy and a paste (applied)
+**Applied:** a kind has no `duplicate` of its own: the host copies and pastes after the original, without touching the clipboard.
+
+## 181. The focus after a menu (applied)
+**Found:** the clipboard needed to know which text a menu is about.
+
+**Applied:** a window remembers what had the focus before any menu took it, and every menu gives it back, Plugins' too.
+
+## Checked and kept (fifty-first review)
+
+| Pair | Why they stay |
+|---|---|
+| The Data Visualizer's own Delete vs `items.delete` | Its Delete shows the line of code and plays the motion for that kind of collection. Both leave the same data; merge them if the host's changes can be shown that way. |
+| Delete Node in a graph vs `items.delete` | The same: it says how many connections went along. Both take them. |
+| Insert Another Here vs Duplicate | One makes a new sample value, the other the same one again. |
+| `items.duplicate` vs `data.duplicate` | Items in a Document, and a Document. They have different names and places. |
+| Paste vs Import | A file becomes a Document; a paste goes into one. |
+| Ctrl+C in the Undo History | It copies the Command of a step. Steps are not Items of a Document. |

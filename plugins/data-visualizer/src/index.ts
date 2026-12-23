@@ -15,7 +15,7 @@
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
 import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyList, PropertyPanel, PropertyRow } from '@chimerikal/plugin-api';
-import { LANGS, besideOf, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
+import { LANGS, besideOf, copied, fromText, pasted, removed, type Copied, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -156,6 +156,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
             redo: () => ctx.commands.run('screen.redo'),
             focused: () => focused,
             menu: (anchor, items) => ctx.menu.open(anchor, items),
+            editMenu: () => ctx.data.editMenu({ delete: false }),
             run(id, args) {
               const was = acting;
               const call: typeof acting = (acting = { viz: v });
@@ -418,6 +419,17 @@ export const dataKind: DocumentKind = {
   },
   // Its file is only its text: they go beside it. What an Item has is in the data itself.
   custom: (_data, item) => (item === undefined ? '/beside/properties' : undefined),
+  clipboard: {
+    copy: (data, items) => copied(dataOf(data), items) as unknown as { data: Json; text: string } | undefined,
+    paste(data, from, at) {
+      const d = dataOf(data), { vars, items } = pasted(d, 'data' in from ? (from.data as unknown as Copied[]) : fromText(from.text, d.lang, at !== undefined), at);
+      return { data: { ...d, vars } as unknown as Json, items };
+    },
+    remove(data, items) {
+      const { beside, ...rest } = dataOf(data), { vars, schemas } = removed({ ...rest, ...(beside ? { beside } : {}) }, items);
+      return { ...rest, vars, ...besideOf(beside, schemas) } as unknown as Json;
+    },
+  },
 };
 
 // ---- The Plugin (plugin.json declares the rest) ----

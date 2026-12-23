@@ -11,6 +11,8 @@ formatting ones, in **Edit › Preferences…** under **Keymap**.
 | Ctrl+Space | Fill the window with the Area under the pointer, and back |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy and paste ([more about these](documents.md#copy-and-paste)) |
+| Ctrl+D | Duplicate what is selected |
 | Ctrl+O | Open Folder |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save As |
@@ -52,7 +54,7 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Ctrl+A | Select everything in the tree, or everything in the Document |
 | F2 | Rename a Document, folder or file, or the chosen row of a list in Properties |
 | Alt+Up, Alt+Down | Move the chosen row of a list in Properties |
-| Delete | Delete it, at the next save |
+| Delete | Delete it. A file goes at the next save |
 
 ## Data Visualizer
 

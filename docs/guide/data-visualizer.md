@@ -31,6 +31,7 @@ prerequisites.
 | **Add one somewhere else** | Pick the **Insert** tool and click the item to add next to. |
 | **Reorder a list** | Drag its items, or click one and press Alt+Up or Alt+Down. |
 | **Rearrange the cards** | Drag a card by its top bar, or click it and press Alt+Up or Alt+Down. Its code moves with it in the file, along with the comments right above it. A collection that is made from another one has to stay after it. |
+| **Copy a value or a collection** | Click it, press Ctrl+C, click where it should go and press Ctrl+V. Ctrl+D makes a copy right there. [More about copying](documents.md#copy-and-paste). |
 | **Remove a value** | Click it and press Delete, or use the **Delete** tool. |
 | **Rename a collection, a key or a field** | Double-click its name, type, and press Enter. |
 | **Remove the whole collection** | Click the **bin** on the card, or click the card and press Delete. |

@@ -118,6 +118,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** The row the keys move from, and where it was when last drawn. */
     let cursor: string | undefined;
     let cursorAt = -1;
+    /** The Document whose Selection changed since the rows were drawn, not by a pick here. */
+    let seek: string | undefined;
+    let picking = false;
     /** Documents, folders and files picked to be moved or deleted. An Item that is picked is the Selection of its Document. */
     const picked = new Set<string>();
     /** Where Shift+click counts from. */
@@ -309,7 +312,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (r.item !== undefined) {
         picked.clear();
         const sel = ctx.data.selection(r.doc!).items;
+        picking = true;
         ctx.data.select(r.doc!, e.shiftKey ? rowRange(list, from, key).map(x => x.item!) : add ? (sel.includes(r.item) ? sel.filter(x => x !== r.item) : [...sel, r.item]) : [r.item], r.item);
+        picking = false;
         return later();
       }
       if (e.shiftKey) {
@@ -441,14 +446,15 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
       if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Deleted at the next Save; Undo brings it back', disabled: true }, ...make]);
       if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [{ label: 'Open', detail: 'Enter', run: () => openRow(r) }] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
-      const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined;
+      const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined, edits = ctx.data.editMenu();
       const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
         { header: about?.name ?? 'Document' },
         { label: 'Show in Editor', detail: 'Enter', run: () => run('data.show', { doc: d }) },
+        ...(isDoc || !edits.length ? [] : ['separator' as const, ...edits, 'separator' as const]),
         // An Item is renamed and deleted in its editor; these are about the whole Document, and say so.
         { label: isDoc ? 'Rename' : 'Rename Document', detail: isDoc ? 'F2' : '', run: () => startRename(docKey(d)) },
-        { label: 'Duplicate', run: () => run('data.duplicate', { doc: d, show: true }) },
+        { label: isDoc ? 'Duplicate' : 'Duplicate Document', run: () => run('data.duplicate', { doc: d, show: true }) },
         ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => run('data.export', { doc: d, format: f.id }) })),
         ...(isDoc ? placed : own ? [{ label: 'Delete Document', run: () => remove([own]) }] : []),
         ...make,
@@ -629,6 +635,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const there = new Set(list.map(r => r.key));
       for (const k of picked) if (!there.has(k)) picked.delete(k);
       if (!list.length) return nothing();
+      // An Item that was selected elsewhere, such as a copy just made: the keys go on from it.
+      const to = seek && rowOf(cursor)?.doc === seek ? ctx.data.selection(seek).active : undefined;
+      if (to !== undefined) cursor = list.find(r => r.doc === seek && r.item === to)?.key ?? cursor;
+      seek = undefined;
       const current = ctx.data.active();
       const about = {
         ...(current ? { current } : {}),
@@ -778,6 +788,10 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         e.preventDefault();
         return remove(chosen(r));
       }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && r?.item !== undefined) {
+        e.preventDefault();
+        return void ctx.commands.run('edit.delete');
+      }
       if (e.key === 'F2' && hasPlace(r)) {
         e.preventDefault();
         return startRename(r.key);
@@ -816,6 +830,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
           ctx.files.onChange(followProject),
           ctx.data.onChange(e => {
             if (e.type === 'active') follow(e.doc);
+            if (e.type === 'selection' && !picking) seek = e.doc;
             if (e.type === 'active' || e.type === 'selection' || (e.type === 'data' && e.doc === doc)) later();
           }),
           // The Hidden Files Preference changed: list the folders again without them.

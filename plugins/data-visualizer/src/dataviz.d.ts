@@ -24,6 +24,8 @@ export interface VizHost {
   redo(): void;
   focused(): boolean;
   menu(anchor: HTMLElement, items: MenuItemSpec[]): void;
+  /** Cut, Copy, Paste and Duplicate, for what is selected. */
+  editMenu(): MenuItemSpec[];
   /** Run a dataviz.* Command on this editor's Document and return its result. */
   run(command: string, args: Record<string, unknown>): unknown;
 }

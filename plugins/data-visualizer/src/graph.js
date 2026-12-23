@@ -892,6 +892,7 @@ import { keepFolds, morph, panel } from './panel';
       e.preventDefault();
       if (n) select({ type: 'node', id: n.dataset.id }); else if (edge) select({ type: 'edge', id: edge });
       o.menu({ x: e.clientX, y: e.clientY }, n ? [
+        ...(o.editMenu ? [...o.editMenu(), 'separator'] : []),
         { label: 'Add a Connected Node', run: () => addAfter(n.dataset.id) },
         ...groupsOf(n.dataset.id).map(g => ({ label: `Colour of “${g}”…`, run: () => pickColor(groupColor(g), colorOf(g), { x: e.clientX, y: e.clientY }) })),
         { label: 'Delete Node', detail: 'Delete', run: () => removeNode(n.dataset.id) },

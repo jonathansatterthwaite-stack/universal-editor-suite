@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. I9, I13–I17, I26–I30, I37–I39, I62 and I63 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. I13–I17, I26–I30, I37–I39, I62, I63 and I68–I70 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -56,7 +56,7 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I6 | Values could not be reached or edited by keyboard | Applied |
 | I7 | A cross that deletes | Applied |
 | I8 | Terms from the code in tooltips | Applied |
-| I9 | No copy, paste or duplicate, except for text and whole Documents | **Open**, next |
+| I9 | No copy, paste or duplicate, except for text and whole Documents | Applied |
 | I10 | Names that do not say what a thing is for | Applied |
 | I11 | A double-click on a Document renames it, or opens it | Applied |
 | I12 | A Text cannot become a Flow | Applied |
@@ -102,10 +102,10 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 ## I8. Terms from the code in tooltips (applied)
 **Applied:** "Delete this binding" is "Delete this collection", and "Quick add" is "Add a value".
 
-## I9. No copy, paste or duplicate (open, next)
+## I9. No copy, paste or duplicate (applied)
 **Found:** Ctrl+C, X, V and D do nothing for shapes, values, collections and nodes, and the Edit menu has no Cut, Copy, Paste, Duplicate, Delete or Select All. This is what people miss first.
 
-**Proposed:** one clipboard in the host, as Find is. An editor says what is selected and takes what is pasted; the host has the keys and the Edit menu. Text keeps the browser's own. A Document kind decides what it can take, so a list could be pasted into a Flow later.
+**Applied:** one clipboard in the host, as Find is ([PLAN.md §7.12](PLAN.md)). The Document kind says what a copy holds and where a paste goes, so it is the same in every editor that shows it; the host has the keys, the Edit menu and the entries for right-click menus. Text keeps the browser's own.
 
 ## I10. Names that do not say what a thing is for (applied)
 **Found:** **Flow** comes from the design, not from what people do with it. The editor **Shapes** edits a **Scene**.
@@ -395,3 +395,18 @@ Tried in the app: typing, drawing, layouts, Workspaces and folder changes, undon
 | I61 | A tooltip with a picture covered the steps below the pointer | Applied: it opens beside the list |
 | I62 | A timeline cannot be named or deleted. The oldest ones go by themselves | Open |
 | I63 | Going through the steps with the arrow keys shows no picture, as tooltips come with the pointer only | Open |
+
+
+## Ninth review: copy and paste (2026-12-23)
+
+Tried in the app with real keys, right-click menus and the Edit menu: shapes, values, collections, graph nodes, rows in the Outliner and marked text, from one Document to another, with Undo after each, and in a second window. Not tried: the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I64 | After choosing something in a menu, or closing it with Esc, keys did nothing until the next click | Applied: the focus goes back to where it was |
+| I65 | After undoing a paste nothing was selected, so the next one went somewhere else | Applied: Undo selects what was selected before |
+| I66 | After Cut nothing is selected either: a node pasted back became a new collection | Applied: with nothing selected, values go back where they came from |
+| I67 | In the Outliner, a value or shape could be selected but not deleted, and the arrow keys did not go on from what was selected elsewhere | Applied |
+| I68 | Files and whole Documents cannot be cut, copied and pasted in the Outliner. Dragging, **Move to Folder…** and **Duplicate** do it | Open |
+| I69 | The Data Visualizer selects one thing at a time, so only the Outliner copies several values | Open |
+| I70 | A copied shape is text in other apps, not a picture | Open |

@@ -1468,3 +1468,188 @@ export function placeOf(d: Data, id: string): { from: number; to: number } | und
   }
   return undefined;
 }
+
+// ---- Items copied, pasted and removed ----
+
+/** What was copied: a Collection with its name, or a value, with its key if it has one. */
+export interface Copied {
+  /** The Collection it was in, by id, and its place there: where a paste goes when nothing is selected, as after Cut. */
+  from?: { id: string; at: number };
+  name?: string;
+  k?: Value;
+  v: Value;
+}
+interface Spot {
+  /** Where the Item is in: none for a Collection of its own. */
+  parent?: Coll;
+  item?: Item;
+  coll?: Coll;
+  /** The Collection of its own that it is in. */
+  top: Binding;
+}
+function spots(vars: readonly Binding[]): Map<string, Spot> {
+  const out = new Map<string, Spot>();
+  const walk = (c: Coll, top: Binding) => {
+    for (const item of c.items) {
+      const at: Spot = { parent: c, item, top, ...(isColl(item.v) ? { coll: item.v } : {}) };
+      out.set(item.id, at);
+      // A Collection in an Item can be selected itself, as its card or its heading: it is the same thing.
+      if (isColl(item.v)) out.set(item.v.id, at), walk(item.v, top);
+    }
+  };
+  for (const v of vars) out.set(v.id, { coll: v, top: v }), walk(v, v);
+  return out;
+}
+
+export function copied(d: Data, ids: readonly string[]): { data: Copied[]; text: string } | undefined {
+  const all = spots(d.vars), want = new Set(ids), data: Copied[] = [], had = new Set<Item | Coll>();
+  const inside = (c: Coll): boolean => c.items.some(it => had.has(it) || (isColl(it.v) && inside(it.v)));
+  // In the order they are in; what is in something copied comes with it.
+  for (const [id, s] of all) {
+    const own = s.item ?? s.coll!;
+    if (!want.has(id) || had.has(own)) continue;
+    if ([...had].some(h => (c => c && (c === s.parent || within(c, s.parent)))(isColl(h) ? h : isColl((h as Item).v) ? ((h as Item).v as Coll) : undefined))) continue;
+    if (s.coll && inside(s.coll)) continue;
+    had.add(own);
+    if (s.item) data.push({ from: { id: s.parent!.id, at: s.parent!.items.indexOf(s.item) }, ...(s.item.k === undefined ? {} : { k: s.item.k }), v: s.item.v });
+    else {
+      const { name, ...v } = s.coll as Binding;
+      data.push({ name, v });
+    }
+  }
+  return data.length ? { data, text: copiedText(data, d) } : undefined;
+}
+const within = (c: Coll, x: Coll | undefined): boolean => !!x && c.items.some(it => isColl(it.v) && (it.v === x || within(it.v, x)));
+
+/** As it would be written in this file, so it can go in a program. One plain word is only that word. */
+function copiedText(list: readonly Copied[], d: Data): string {
+  const st = styleOf(d.text, d.lang), [one] = list;
+  if (list.length === 1 && one!.name === undefined && one!.k === undefined && typeof one!.v === 'string') return one!.v;
+  if (list.every(c => c.name !== undefined)) return d.lang === 'json' ? rootText(list.map(c => ({ ...(c.v as Coll), name: c.name! })), st) : list.map(c => statement({ ...(c.v as Coll), name: c.name! }, st)).join(st.newline);
+  const keyed = list.every(c => c.k !== undefined);
+  return list.map(c => (keyed ? itemText({ id: '', k: c.k!, v: c.v }, st, 'dict', '') : print(c.v, st))).join(', ');
+}
+
+/**
+ * What pasted text holds: collections with names, values, or lines of plain words, as a spreadsheet's column is.
+ * `placed`: it goes in a collection, so an object of JSON is a value there and not a file of its own.
+ */
+export function fromText(raw: string, lang: Lang, placed = false): Copied[] {
+  const text = lf(raw).trim(), langs = [lang, ...(['py', 'json', 'js'] as const).filter(l => l !== lang)];
+  if (!text || text.length > MOST) return [];
+  for (const l of langs) {
+    if (placed && l === 'json') continue;
+    const p = read(text, l);
+    if (!p.problem && !p.more && p.list.length) return p.list.map(s => ({ name: s.name, v: fresh(toValue(s.node)) }));
+  }
+  for (const l of langs) {
+    const v = readValue(`[${text}]`, l);
+    if (isColl(v) && v.items.length) return v.items.map(it => ({ v: it.v }));
+    const k = readValue(`{${text}}`, l);
+    if (isColl(k) && k.items.length && k.items.every(it => it.k !== undefined)) return k.items.map(it => ({ k: it.k!, v: it.v }));
+  }
+  const cell = (s: string): Value => {
+    const v = readValue(s.trim(), lang);
+    return v === undefined || isColl(v) ? s.trim() : v;
+  };
+  return text.split('\n').filter(l => l.trim()).map(l => ({ v: l.includes('\t') ? { id: uid(), kind: 'list', items: l.split('\t').map(c => ({ id: uid(), v: cell(c) })) } : cell(l) }));
+}
+
+/** Another like it that is not taken: 4 after 3, sun2 after sun. */
+function freeKey(k: Value, taken: ReadonlySet<string>, all: readonly Value[]): Value {
+  if (!taken.has(canon(k))) return k;
+  if (typeof k === 'number') return Math.max(...all.filter(x => typeof x === 'number')) + 1;
+  const base = (isColl(k) || isCode(k) ? 'key' : String(k)).replace(/\d+$/, '') || 'key';
+  let n = 2;
+  while (taken.has(canon(base + n))) n++;
+  return base + n;
+}
+const fieldOf = (v: Value, k: Value) => (isColl(v) ? v.items.find(it => it.k === k) : undefined);
+/** The field that tells the records of a list apart: what its graph goes by, or an `id` that each has its own of. */
+function keyField(c: Coll, top: Binding, schemas: Record<string, Json>): string | undefined {
+  for (const s of Object.values(schemas)) if (c === top && isObj(s) && isObj(s.bind) && s.bind.nodes === top.name && typeof s.bind.key === 'string') return s.bind.key;
+  const ids = c.items.map(it => fieldOf(it.v, 'id')?.v);
+  return ids.length && ids.every(v => v !== undefined) && new Set(ids.map(canon)).size === ids.length ? 'id' : undefined;
+}
+
+/**
+ * Put values in: into the Collection `at`, or after the Item `at`. Those with names, and any if there is no `at`, become
+ * collections of their own, after the others. Returns the ids of what came in.
+ */
+export function pasted(d: Data, list: readonly Copied[], at?: string): { vars: Binding[]; items: string[] } {
+  if (!list.length) throw new Error('there is nothing on the clipboard to paste');
+  const vars = structuredClone(d.vars), ids: string[] = [];
+  const all = spots(vars), back = at === undefined ? list[0]!.from : undefined;
+  const spot = at !== undefined ? all.get(at) : undefined, home = back && all.get(back.id)?.coll;
+  const values = list.filter(c => c.name === undefined || !isColl(c.v));
+  const own = list.filter(c => c.name !== undefined && isColl(c.v)) as (Copied & { v: Coll })[];
+  // A Collection in a Collection is an Item too: a paste goes after it, as it does for any other.
+  const into = (spot && (spot.parent ?? spot.coll)) ?? home;
+  if (values.length && into) {
+    if (into.kind === 'tuple') throw new Error('a tuple cannot be changed');
+    if (into.type) throw new Error(`the fields of ${into.type} are set by its class`);
+    const keyed = into.kind === 'dict' || into.kind === 'record', key = into.kind === 'list' || into.kind === 'linked' ? keyField(into, (spot ?? all.get(into.id))!.top, d.beside?.schemas ?? {}) : undefined;
+    let i = home ? Math.min(back!.at, home.items.length) : spot!.item ? into.items.indexOf(spot!.item) + 1 : into.items.length;
+    for (const c of values) {
+      const item: Item = { id: uid(), v: fresh(c.v) };
+      if (keyed) {
+        const keys = into.items.map(it => it.k ?? null), k = c.k ?? (into.kind === 'dict' ? 'key' : 'field');
+        item.k = fresh(freeKey(into.kind === 'record' ? (typeof k === 'string' ? k : String(isColl(k) || isCode(k) ? 'field' : k)) : k, new Set(keys.map(canon)), keys));
+      } else if (into.kind === 'set') {
+        if (isColl(item.v) && item.v.kind !== 'tuple') throw new Error(`a set cannot hold a ${item.v.kind}`);
+        if (into.items.some(it => canon(it.v) === canon(item.v))) continue;
+      } else if (key !== undefined) {
+        const f = fieldOf(item.v, key), all = into.items.map(it => fieldOf(it.v, key)?.v ?? null);
+        if (f) f.v = freeKey(f.v, new Set(all.map(canon)), all);
+      }
+      into.items.splice(i++, 0, item);
+      ids.push(item.id);
+    }
+    if (!ids.length && !own.length) throw new Error('the set has that already');
+  } else if (values.length) {
+    // Nowhere to go: a collection of their own.
+    if (values.every(c => isColl(c.v))) own.push(...values.map(c => ({ name: typeof c.k === 'string' ? c.k : 'data', v: c.v as Coll })));
+    else own.push({ name: 'data', v: values.every(c => c.k !== undefined) ? { id: '', kind: 'dict', items: values.map(c => ({ id: '', k: c.k!, v: c.v })) } : { id: '', kind: 'list', items: values.map(c => ({ id: '', v: c.v })) } });
+  }
+  for (const c of own) {
+    const names = new Set(vars.map(v => v.name)), name = nameFor(c.name!, d.lang);
+    const { id, ...v } = fresh(c.v) as Coll, taken = new Set([...names].map(canon));
+    vars.push({ id, ...v, name: String(freeKey(name, taken, [])) });
+    ids.push(id);
+  }
+  return { vars, items: ids };
+}
+
+/** Without these Items. A node of a graph takes its connections along, as Delete in the Graph does. */
+export function removed(d: Data, ids: readonly string[]): Pick<Data, 'vars'> & { schemas: Record<string, Json> } {
+  let vars = structuredClone(d.vars), schemas = d.beside?.schemas ?? {};
+  const all = spots(vars);
+  for (const id of ids) {
+    const s = all.get(id);
+    if (!s) continue;
+    if (!s.item) {
+      vars = vars.filter(v => v !== s.coll);
+      // Graph settings about it go too.
+      schemas = Object.fromEntries(Object.entries(schemas).filter(([, x]) => !(isObj(x) && isObj(x.bind) && (x.bind.nodes === s.top.name || x.bind.connections === s.top.name))));
+      continue;
+    }
+    const from = s.parent!, item = s.item;
+    if (from.kind === 'tuple') throw new Error('a tuple cannot be changed');
+    if (from.type) throw new Error(`the fields of ${from.type} are set by its class`);
+    from.items = from.items.filter(it => it !== item);
+    if (from !== s.top) continue;
+    for (const x of Object.values(schemas)) {
+      if (!isObj(x) || !isObj(x.bind) || x.bind.nodes !== s.top.name) continue;
+      const { connections, key, from: a, to: b } = x.bind, gone = typeof key === 'string' ? fieldOf(item.v, key)?.v : item.k;
+      if (gone === undefined) continue;
+      const is = (v: Value | undefined) => v !== undefined && canon(v) === canon(gone);
+      const edges = vars.find(v => v.name === connections), done = isObj(x.progress) ? vars.find(v => v.name === (x.progress as { bind?: unknown }).bind) : undefined;
+      if (edges) {
+        edges.items = edges.items.filter(it => !is(fieldOf(it.v, a as Value)?.v) && !is(fieldOf(it.v, b as Value)?.v));
+        for (const it of edges.items) (r => r && isColl(r.v) && (r.v.items = r.v.items.filter(y => !is(y.v))))(fieldOf(it.v, 'requires'));
+      }
+      if (done) done.items = done.items.filter(it => !is(it.v));
+    }
+  }
+  return { vars, schemas };
+}

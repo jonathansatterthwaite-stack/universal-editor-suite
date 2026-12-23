@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.21';
+export const API_VERSION = '0.10.22';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -233,6 +233,12 @@ export interface DataService {
    * Since 0.10.1.
    */
   items(doc: string): OutlineItem[];
+  /**
+   * Cut, Copy, Paste, Duplicate and Delete for a right-click menu, for what is selected in the Document the user is
+   * working on; empty if its kind has no `clipboard`. `delete: false`: the editor has a Delete of its own. The keys
+   * need nothing from an editor, but Delete does: run `edit.delete` for it. Since 0.10.22.
+   */
+  editMenu(o?: { delete?: boolean }): MenuItemSpec[];
   /** Where an Item stands in the text of a plain Document, if its kind says so (`place`). Since 0.10.17. */
   place(doc: string, item: string): { from: number; to: number } | undefined;
   /**
@@ -431,6 +437,28 @@ export interface DocumentKind {
   settle?(data: Json, o: { was?: Json; name: string }): Json;
   /** For a plain kind: where an Item stands in the text, so the Text Editor can go there. Since 0.10.17. */
   place?(data: Json, item: string): { from: number; to: number } | undefined;
+  /** Its Items can be cut, copied, pasted, duplicated and deleted, in every editor that shows them. Since 0.10.22. */
+  clipboard?: ItemClipboard;
+}
+
+/**
+ * What a Document kind does for Cut, Copy, Paste, Duplicate and Delete. The host has the keys, the Edit menu, the
+ * clipboard and the Undo steps, and selects what comes in. Throw an Error to refuse; its message ends the sentence
+ * “That was not done: …”. Since 0.10.22.
+ */
+export interface ItemClipboard {
+  /** The Items as plain data, for `paste` in any Document of this kind, and as text, for other apps and other kinds. */
+  copy(data: Json, items: string[]): { data: Json; text: string } | undefined;
+  /**
+   * Put Items in, after or into the selected Item `at`, and say which they are now: they need ids and names of their
+   * own. `from.data` is what `copy` gave; `from.text` is text from anywhere, so take nothing in it for granted.
+   * Return the data; you may change the one given.
+   */
+  paste(data: Json, from: { data: Json } | { text: string }, at?: string): { data: Json; items: string[] };
+  /** The data without these Items. */
+  remove(data: Json, items: string[]): Json;
+  /** Its editors show it when several Items are selected, so Select All makes sense. */
+  many?: boolean;
 }
 
 /**
@@ -662,6 +690,8 @@ export interface MenuEntry {
   args?: unknown;
   /** Defaults to the Command's title. */
   label?: string;
+  /** A key that does the same though it is not in the Keymap, to show beside it. Since 0.10.22. */
+  keys?: string;
   /** Items are sorted by order (default 50); a separator goes between different groups. */
   order?: number;
   group?: string;

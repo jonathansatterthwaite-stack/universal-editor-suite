@@ -276,6 +276,27 @@ function shapeFor(sc: Scene, shape?: ShapeKind): SceneShape {
 }
 const SHAPES: Record<ShapeKind, string> = { circle: 'Circle', square: 'Square', triangle: 'Triangle' };
 
+/** The shapes in what is pasted, which may be text from anywhere: what is not a shape is left out. */
+export function shapesFrom(from: Json): SceneShape[] {
+  let list: unknown = from;
+  if (typeof from === 'string') {
+    try {
+      list = JSON.parse(from);
+    } catch {
+      return [];
+    }
+  }
+  const num = (v: unknown, or: number, min = -1e5, max = 1e5) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : or);
+  return (Array.isArray(list) ? list : [list]).flatMap((s: Partial<SceneShape> & { properties?: Json } | null) =>
+    s && typeof s === 'object' && typeof s.shape === 'string' && Object.hasOwn(SHAPES, s.shape)
+      ? [{
+          id: '', name: typeof s.name === 'string' && s.name ? s.name : SHAPES[s.shape], shape: s.shape, x: num(s.x, 0), y: num(s.y, 0), size: num(s.size, 50, 4, 1000),
+          color: typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#4a8cff', visible: s.visible !== false,
+          ...(s.opacity === undefined ? {} : { opacity: num(s.opacity, 100, 0, 100) }), ...(Array.isArray(s.properties) ? { properties: s.properties } : {}),
+        }]
+      : []);
+}
+
 /** How Properties describes a Scene and its shapes. Item ids are the shapes' `id` fields, so they survive reordering. */
 export const sceneKind: DocumentKind = {
   id: 'scene',
@@ -312,6 +333,35 @@ export const sceneKind: DocumentKind = {
     if (item === undefined) return '/properties';
     const i = shapesOf(data).findIndex(s => s.id === item);
     return i < 0 ? undefined : `/shapes/${i}/properties`;
+  },
+  clipboard: {
+    many: true,
+    copy(data, items) {
+      const shapes = shapesOf(data).filter(s => items.includes(s.id)) as unknown as Json[];
+      return shapes.length ? { data: shapes, text: JSON.stringify(shapes, null, 2) } : undefined;
+    },
+    paste(data, from) {
+      const sc = data as unknown as Scene;
+      const shapes = shapesFrom('data' in from ? from.data : from.text);
+      if (!shapes.length) throw new Error('only shapes can be pasted into a drawing');
+      // Not exactly over another one, where nobody would see it.
+      let by = 0;
+      while (sc.shapes.some(s => s.x === shapes[0]!.x + by && s.y === shapes[0]!.y + by)) by += 20;
+      const items: string[] = [];
+      for (const s of shapes) {
+        const id = shapeFor(sc).id, base = s.name.replace(/ \d+$/, '');
+        let name = s.name;
+        for (let n = 2; sc.shapes.some(x => x.name === name); n++) name = `${base} ${n}`;
+        sc.shapes.push({ ...s, id, name, x: s.x + by, y: s.y + by });
+        items.push(id);
+      }
+      return { data, items };
+    },
+    remove(data, items) {
+      const sc = data as unknown as Scene;
+      sc.shapes = sc.shapes.filter(s => !items.includes(s.id));
+      return data;
+    },
   },
 };
 function shapePanels(s: SceneShape, i: number): PropertyPanel[] {
@@ -446,12 +496,11 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       root.addEventListener('pointercancel', up);
     });
 
-    const selectAll = () => doc && ctx.data.select(doc, scene()!.shapes.map(s => s.id));
+    const del = () => void ctx.commands.run('items.delete', { doc, items: ctx.data.selection(doc!).items });
     root.addEventListener('keydown', e => {
       if (!doc || !scene() || e.altKey) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && ctx.data.selection(doc).items.length) ctx.commands.run('shapes.delete');
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') selectAll();
-      else return;
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || !ctx.data.selection(doc).items.length) return;
+      del();
       e.preventDefault();
     });
     const chosen = () => (doc ? ctx.data.selection(doc).items : []);
@@ -464,9 +513,9 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       ctx.menu.open({ x: e.clientX, y: e.clientY }, [
         ...(n ? (Object.entries(ORDER) as [Order, string][]).map(([to, label]) => ({ label, ...(to === 'forward' ? { detail: 'Ctrl+]' } : to === 'backward' ? { detail: 'Ctrl+[' } : {}), disabled: !reordered(scene()!.shapes, chosen(), to), run: () => void ctx.commands.run('shapes.order', { doc, items: chosen(), to }) })) : []),
         ...(n ? ['separator' as const] : []),
-        ...(n ? [{ label: n > 1 ? `Delete ${n} Shapes` : 'Delete', detail: 'Delete', run: () => void ctx.commands.run('shapes.delete') }, 'separator' as const] : []),
+        ...ctx.data.editMenu(), 'separator',
         { label: 'Add Shape', run: () => void ctx.commands.run('shapes.add') },
-        { label: 'Select All', detail: 'Ctrl+A', run: () => void selectAll() },
+        { label: 'Select All', detail: 'Ctrl+A', run: () => void ctx.commands.run('edit.selectAll') },
       ]);
     });
 
@@ -482,8 +531,8 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       command: 'shapes.add',
       media: { image: addShapeGif, alt: 'Three shapes appear one after another, each selected as it is added.', width: 180, height: 100 },
     });
-    ctx.tooltips.set(delBtn, { title: 'Delete the selected shapes', text: 'Undo brings them back.', command: 'shapes.delete' });
-    delBtn.addEventListener('click', () => ctx.commands.run('shapes.delete'));
+    ctx.tooltips.set(delBtn, { title: 'Delete the selected shapes', text: 'Undo brings them back.', command: 'edit.delete' });
+    delBtn.addEventListener('click', del);
 
     const self = { doc: () => doc, newShape };
     let off = () => {};
@@ -541,7 +590,7 @@ export const editors = [shapesEditor, canvasDemo, infoEditor, crashTest];
 export const documentKinds = [sceneKind];
 export function activate(ctx: PluginContext) {
   // Every change is a Command with full arguments, so the Undo History can say which call made it. Without
-  // arguments, add and delete work out a shape or the Selection in the Shapes editor focused last, and run again.
+  // arguments, add works out a shape in the Shapes editor focused last, and runs again.
   const noEditor = () => new Error('No Drawing Editor is open.');
   ctx.commands.register<{ doc: string; items: string[]; dx: number; dy: number }>({
     id: 'shapes.move',
@@ -572,20 +621,6 @@ export function activate(ctx: PluginContext) {
       if (!Object.hasOwn(ORDER, a.to)) throw new Error(`Shapes cannot go to “${String(a.to)}”.`);
       const next = reordered(shapesOf(ctx.data.get(doc) ?? null), a.items ?? ctx.data.selection(doc).items, a.to);
       if (next) ctx.data.change(doc, ORDER[a.to], (d: Scene) => void (d.shapes = next));
-    },
-  });
-  ctx.commands.register<{ doc: string; items: string[] } | undefined>({
-    id: 'shapes.delete',
-    run(a) {
-      if (!a) {
-        const doc = liveShapes[0]?.doc();
-        if (!doc) throw noEditor();
-        return ctx.commands.run('shapes.delete', { doc, items: ctx.data.selection(doc).items });
-      }
-      ctx.data.change(a.doc, a.items.length > 1 ? `Delete ${a.items.length} shapes` : 'Delete shape', (d: Scene) => {
-        d.shapes = d.shapes.filter(s => !a.items.includes(s.id));
-      });
-      ctx.data.select(a.doc, []);
     },
   });
 }
