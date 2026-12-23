@@ -59,6 +59,7 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 |---|---|
 | Arrows | Go to the next value |
 | Enter or F2 | Edit the selected value |
+| Alt+Up, Alt+Down | Move the selected list item or card one place earlier or later |
 | F2, with a card selected | Rename the collection |
 | Delete | Remove the selected item or collection |
 | Space | Pause or go on, in a step-through |

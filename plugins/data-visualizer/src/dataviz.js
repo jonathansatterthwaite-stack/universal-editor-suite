@@ -171,7 +171,7 @@ import { keepFolds, morph, panel } from './panel';
     append: ['value'], insert: ['index', 'value'], removeAt: ['index'], pop: [], setAt: ['index', 'value'], reverse: [], sort: ['algorithm'], move: ['from', 'to'],
     sortSteps: ['algorithm'], toSet: [], tupleSet: ['index', 'value'], tupleNew: ['value'], add: ['value'], discard: ['value'], replace: ['value', 'with'], has: ['value'],
     put: ['key', 'value'], del: ['key'], get: ['key'], setField: ['key', 'value'], addField: ['key', 'value'],
-    insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], rename: ['to'], rekey: ['key', 'to'], pin: [], unpin: [],
+    insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], rename: ['to'], place: ['to'], rekey: ['key', 'to'], pin: [], unpin: [],
   };
   const callArgs = (op, a) => Object.fromEntries((OP_ARGS[op] || Object.keys(a)).filter(k => a[k] !== undefined && a[k] !== '').map(k => [k, toArg(a[k])]));
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -291,7 +291,7 @@ import { keepFolds, morph, panel } from './panel';
     const main = R.main;
     main.classList.add('dv-main');
     main.innerHTML = `<div class="dv-problem" role="status" hidden></div><div class="dv-canvas${o.compact ? ' compact' : ''}">
-        ${o.compact ? '' : '<div class="dv-help">Click to select · double-click to edit · drag list items to reorder · ▸ expands nested values · ⤢ opens one as its own card · <kbd>Del</kbd> removes · <kbd>Ctrl Z</kbd> undo</div>'}
+        ${o.compact ? '' : '<div class="dv-help">Click to select · double-click to edit · drag a card or a list item to move it · ▸ expands nested values · ⤢ opens one as its own card · <kbd>Del</kbd> removes · <kbd>Ctrl Z</kbd> undo</div>'}
         <div class="dv-detect" hidden></div><div class="dv-grid"></div><div class="dv-overlay"></div><div class="ui-toasts"></div></div>
       <div class="dv-altview" style="display:none"><div class="dv-altbody"></div><div class="ui-toasts"></div></div>`;
     const canvas = main.querySelector('.dv-canvas'), problemEl = main.firstElementChild, altView = main.querySelector('.dv-altview'), altEl = altView.querySelector('.dv-altbody');
@@ -737,6 +737,16 @@ import { keepFolds, morph, panel } from './panel';
             target.graph = target.graph && target.graph.split('|').map(n => n === was ? to : n).join('|');
           }, () => { if (used) toast(`Other code in the file still says <b>${esc(was)}</b>. Change it there too.`, 'err'); });
         }
+        // Another place among the cards is another place in the file.
+        case 'place': {
+          const was = S.vars.indexOf(v), to = Math.max(0, Math.min(S.vars.length - 1, Math.trunc(Number(a.to))));
+          if (was < 0 || isNaN(to) || to === was) return false;
+          const next = S.vars.filter(x => x !== v); next.splice(to, 0, v);
+          const no = host && host.stuck(next.map(x => x.name));
+          if (no) return reject(no.first ? C(`# ${no.then} is made from ${no.first}`, `// ${no.then} is made from ${no.first}`) : C('# other code is in the way', '// other code is in the way'), no.first ? `<b>${esc(no.then)}</b> is made from <b>${esc(no.first)}</b>, so it has to come after it` : `Other code in the file${no.word ? ` uses <b>${esc(no.word)}</b> and` : ''} is in the way. Move it in a <b>Text Editor</b>.`, cardOf(v.id));
+          const said = `${v.name} is now ${to ? `after ${next[to - 1].name}` : 'the first one'} in the file`;
+          return run(`move ${v.name}`, C(`# ${said}`, `// ${said}`), () => { S.vars = next; sel = { varId: v.id }; });
+        }
         case 'rekey': {
           const ex = items.find(it => same(it.k, a.key)), to = v.kind === 'record' ? String(a.to ?? '') : a.to;
           if (!ex || to === undefined || to === '' || same(to, ex.k)) return false;
@@ -1044,6 +1054,19 @@ import { keepFolds, morph, panel } from './panel';
       if (v.kind === 'tuple') return doOp(v, 'tupleSet', { index: v.items.indexOf(it), value: it.v });
       startEdit(el, v, it);
     }
+    // What is selected goes one place on or back: a card among the cards, an Item in its list.
+    function shift(dir) {
+      const v = sel && getVar(sel.varId);
+      if (!v || busy) return false;
+      const items = sel.itemId ? v.kind === 'list' && v.items : v.name && S.vars;
+      if (!items) return false;
+      const from = items.findIndex(x => x.id === (sel.itemId || v.id)), to = from + dir;
+      if (from < 0 || !items[to]) return false;
+      doOp(v, sel.itemId ? 'move' : 'place', sel.itemId ? { from, to } : { to });
+      (sel && (sel.itemId ? elOf(sel.itemId) : cardOf(sel.varId)))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return true;
+    }
+    const shiftItems = (list, x) => [...(list.indexOf(x) > 0 ? [{ label: 'Move Earlier', detail: 'Alt+Up', run: () => shift(-1) }] : []), ...(list.indexOf(x) < list.length - 1 ? [{ label: 'Move Later', detail: 'Alt+Down', run: () => shift(1) }] : [])];
     // A right-click selects what is under it, and offers what the tools and the card's buttons do.
     if (host) canvas.addEventListener('contextmenu', e => {
       if (busy || o.compact || GRAPHISH.has(o.rep) || e.target.isContentEditable) return;
@@ -1061,17 +1084,20 @@ import { keepFolds, morph, panel } from './panel';
           ...(isColl(it.v) ? [] : [{ label: 'Edit', detail: 'Enter', run: () => { const el = elOf(it.id); if (el) editItem(el); } }]),
           ...(v.kind === 'dict' || (v.kind === 'record' && !v.type) ? [{ label: v.kind === 'dict' ? 'Rename Key' : 'Rename Field', run: () => { const el = elOf(it.id); if (el) renameKey(el); } }] : []),
           { label: 'Insert Another Here', run: () => toolAct(v, it, 'insert') },
+          ...(v.kind === 'list' ? shiftItems(v.items, it) : []),
           { label: 'Delete', detail: 'Delete', run: () => toolAct(v, it, 'delete') },
           'separator',
         ] : []),
         { header: pathOf(v) },
         { label: 'Add a Value', run: () => quick(v) },
-        ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Rename Collection', detail: 'F2', run: () => renameColl(v) }, { label: 'Delete Collection', detail: it ? '' : 'Delete', run: () => doOp(v, 'drop') }] : []),
+        ...(cardEl.querySelector(':scope > .dv-card-h [data-act="drop"]') ? [{ label: 'Rename Collection', detail: 'F2', run: () => renameColl(v) }, ...(it ? [] : shiftItems(S.vars, v)), { label: 'Delete Collection', detail: it ? '' : 'Delete', run: () => doOp(v, 'drop') }] : []),
       ]);
     });
     canvas.addEventListener('pointerdown', e => {
       if (busy || e.button !== 0 || tool !== 'select') return;
       if (e.target.closest('[data-toggle], [data-act]')) return;
+      const head = e.target.closest('.dv-card-h');
+      if (head) return dragCard(e, head);
       const cell = e.target.closest('.dv-cell');
       if (!cell || cell.isContentEditable) return;
       const nest = e.target.closest('.dv-nest');
@@ -1110,6 +1136,48 @@ import { keepFolds, morph, panel } from './panel';
         cancel() { marker.remove(); putBack(); },
       });
     });
+    // A card goes by its header. The line shows where it would land: beside a card, or above it when there is one column.
+    function dragCard(e, head) {
+      const el = head.closest('.dv-card'), v = getVar(el.dataset.var);
+      const others = [...grid.querySelectorAll(':scope > .dv-card:not(.pinned)')].filter(c => c !== el);
+      if (o.compact || !v || !v.name || !others.length || e.target.isContentEditable) return;
+      const from = S.vars.indexOf(v), sx = e.clientX, sy = e.clientY;
+      let to = from, marker = null, last = e, timer = 0, top = 0, most = 0;
+      let box = main; while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement;
+      const end = () => { clearInterval(timer); marker?.remove(); };
+      const putBack = () => { const first = snapshot(); render(); play(first); };
+      function follow() {
+        const { clientX: x, clientY: y } = last;
+        el.style.translate = `${x - sx}px ${y - sy + (box ? box.scrollTop - top : 0)}px`;
+        const rects = others.map(c => c.getBoundingClientRect()), far = r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+        const i = rects.reduce((b, r, j) => (far(r) < far(rects[b]) ? j : b), 0), r = rects[i];
+        const column = getComputedStyle(grid).gridTemplateColumns.split(' ').length < 2;
+        const after = column ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
+        to = i + (after ? 1 : 0);
+        const base = canvas.getBoundingClientRect();
+        marker.className = `dv-marker${column ? ' h' : ''}`;
+        Object.assign(marker.style, column
+          ? { left: r.left - base.left + 'px', top: (after ? r.bottom + 4 : r.top - 7) - base.top + 'px', width: r.width + 'px', height: '3px' }
+          : { left: (after ? r.right + 4 : r.left - 7) - base.left + 'px', top: r.top - base.top + 'px', width: '3px', height: r.height + 'px' });
+      }
+      track(e, {
+        start() {
+          el.classList.add('dragging'); top = box ? box.scrollTop : 0; most = box ? box.scrollHeight - box.clientHeight : 0;
+          marker = document.createElement('div'); overlay.appendChild(marker);
+          // Near an edge the cards go by, for one that is out of sight.
+          timer = setInterval(() => {
+            if (!box) return;
+            const r = box.getBoundingClientRect(), by = last.clientY < r.top + 36 ? -14 : last.clientY > r.bottom - 36 ? 14 : 0, was = box.scrollTop;
+            // The card that is held makes the page longer: not further than it was.
+            if (by) box.scrollTop = Math.min(most, box.scrollTop + by);
+            if (box.scrollTop !== was) follow();
+          }, 30);
+        },
+        move(ev) { last = ev; follow(); },
+        drop() { end(); if (to === from || !doOp(v, 'place', { to })) putBack(); },
+        cancel() { end(); putBack(); },
+      });
+    }
     const onKeyDown = e => {
       if (o.compact || !main.isConnected) return;
       // In the app, keys reach only the focused Area's editor, and Undo/Redo belong to the app's keymap.
@@ -1125,6 +1193,7 @@ import { keepFolds, morph, panel } from './panel';
       // A whole card: the same keys, for the collection.
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !sel.itemId && o.rep === 'cards') { const v = getVar(sel.varId); if (v && v.name) doOp(v, 'drop'); }
       else if (e.key === 'F2' && !busy && sel && !sel.itemId && o.rep === 'cards') { const v = getVar(sel.varId); if (v && v.name) { e.preventDefault(); renameColl(v); } }
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && o.rep === 'cards' && /^Arrow/.test(e.key) && sel) { e.preventDefault(); shift(/Right|Down/.test(e.key) ? 1 : -1); }
       // The arrows go to the next value, and Enter edits it, as in a list or a spreadsheet.
       else if (!busy && !e.ctrlKey && !e.metaKey && !e.altKey && sel && sel.itemId && !GRAPHISH.has(o.rep) && t.tagName !== 'BUTTON' && /^(Enter|F2|Arrow(Left|Right|Up|Down))$/.test(e.key)) {
         const v = getVar(sel.varId), el = elOf(sel.itemId);

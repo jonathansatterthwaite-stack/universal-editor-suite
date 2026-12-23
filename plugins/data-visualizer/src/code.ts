@@ -848,12 +848,161 @@ export function nameFor(name: string, lang: Lang): string {
 }
 /** The code besides the collections that uses this name: it does not follow when the collection gets another. */
 export function usedElsewhere(d: { text: string; lang: Lang }, name: string): boolean {
-  let rest = d.text;
-  if (d.lang === 'json') return false;
-  for (const s of [...read(d.text, d.lang).list].reverse()) rest = rest.slice(0, s.from) + rest.slice(s.to);
-  rest = rest.replace(d.lang === 'py' ? /#.*/g : /\/\/.*|\/\*[^]*?\*\//g, '');
-  return new RegExp(`(?<![\\p{L}\\p{N}_$.])${name.replace(/\$/g, '\\$')}(?![\\p{L}\\p{N}_$])`, 'u').test(rest);
+  return d.lang !== 'json' && wordsIn(without(d.text, read(d.text, d.lang).list), d.lang).has(name);
 }
+const without = (text: string, list: readonly { from: number; to: number }[]) => [...list].reverse().reduce((t, s) => t.slice(0, s.from) + ' ' + t.slice(s.to), text);
+
+const SAID = /(?<![\p{L}\p{N}_$]|(?<!\.\.)\.)[\p{L}_$][\p{L}\p{N}_$]*/gu;
+const TOKENS = {
+  py: /(?<![\p{L}\p{N}_])([rbuft]{0,2})("{3}|'{3})[^]*?\2|(?<![\p{L}\p{N}_])([rbuft]{0,2})(["'])(?:\\[^]|(?!\4)[^\\\r\n])*\4|#.*/giu,
+  js: /"(?:\\[^]|[^"\\\r\n])*"|'(?:\\[^]|[^'\\\r\n])*'|`(?:\\[^]|[^`\\])*`|\/\/.*|\/\*[^]*?\*\//g,
+};
+/** The names that code says: not what is in comments and strings, except in strings that can hold code. */
+function wordsIn(code: string, lang: 'py' | 'js'): Set<string> {
+  const plain = code.replace(TOKENS[lang], s => (s[0] === '`' || /^[a-z]*[ft][a-z]*["']/i.test(s) ? ` ${s.replace(/^[a-z]+/i, '')} ` : ' '));
+  return new Set([...plain.matchAll(SAID)].map(m => m[0]).filter(w => !RESERVED[lang].test(w) && !/^(?:set|dict|list|tuple|frozenset|int|float|str|len|range|Map|Set|Object|Array|Math|undefined)$/.test(w)));
+}
+
+// ---- the order of the file ----
+
+/** Why a collection cannot stand somewhere else: `first` has to stay before `then`, or before (after) other code. */
+export interface Stuck {
+  first?: string;
+  then?: string;
+  /** Other code is in the way, and says this name. */
+  word?: string;
+}
+/** The names a value is made from. */
+function madeFrom(v: Value, lang: 'py' | 'js', out = new Set<string>()): Set<string> {
+  if (isCode(v)) for (const w of wordsIn(v.$code, lang)) out.add(w);
+  if (isColl(v)) {
+    if (v.type) out.add(v.type);
+    for (const it of v.items) {
+      if (it.k !== undefined) madeFrom(it.k, lang, out);
+      madeFrom(it.v, lang, out);
+    }
+  }
+  return out;
+}
+const lf = (s: string) => s.replace(/\r\n?/g, '\n');
+const endsBlank = (s: string) => /(?:^|\n)[ \t]*\n$/.test(lf(s));
+const startsBlank = (s: string) => /^[ \t]*(?:\r\n|\n|\r)/.test(s);
+
+/** Where the comment lines right above a place start. */
+function commentsAbove(t: string, at: number, lang: 'py' | 'js'): number {
+  for (;;) {
+    const line = /(?:^|\r\n|\n|\r)([^\r\n]*)(?:\r\n|\n|\r)$/.exec(t.slice(0, at));
+    if (!line) return at;
+    const start = at - line[0].length + line[0].indexOf(line[1]!, /^[\r\n]/.test(line[0]) ? 1 : 0);
+    if (lang === 'py' ? /^#(?!!|.*coding[:=])/.test(line[1]!) : /^[ \t]*\/\//.test(line[1]!)) at = start;
+    else if (lang === 'js' && /\*\/[ \t]*$/.test(line[1]!)) {
+      const open = t.lastIndexOf('/*', at), head = Math.max(t.lastIndexOf('\n', open), t.lastIndexOf('\r', open)) + 1;
+      if (t.slice(head, open).trim()) return at;
+      at = head;
+    } else return at;
+  }
+}
+
+/** The text with its collections in this order, each with its comments; or what is against it. */
+export function reordered(text: string, lang: 'py' | 'js', names: readonly string[]): { text: string } | { stuck: Stuck } {
+  const has = read(text, lang).list.map(s => s.name);
+  if (has.length !== names.length || has.some(n => !names.includes(n))) return { stuck: {} };
+  if (has.every((n, i) => n === names[i])) return { text };
+  const newline = styleOf(text, lang).newline, bom = text.startsWith('\ufeff') ? '\ufeff' : '', whole = /[\r\n]$/.test(text);
+  let stuck: Stuck | undefined;
+  // Two that change places: either can be the one that moves, and other code may let only one of them.
+  for (const last of [false, true]) {
+    const stay = staying(names.map(n => has.indexOf(n)), last);
+    let t = text.slice(bom.length) + (whole ? '' : newline);
+    let no: Stuck | undefined;
+    for (let i = 0; i < names.length && !no; i++) {
+      if (stay.has(i)) continue;
+      const next = names.findIndex((_, j) => j > i && stay.has(j));
+      const r = moveOne(t, names[i]!, names[i - 1], names[next]);
+      if (typeof r === 'string') t = r;
+      else no = r;
+    }
+    if (!no) return { text: bom + (whole ? t : t.replace(/(?:\r\n|\n|\r)$/, '')) };
+    stuck ??= no;
+  }
+  return { stuck: stuck! };
+
+  function moveOne(t: string, name: string, prev: string | undefined, next: string | undefined): string | Stuck {
+    const p = parse(t, lang);
+    const line = (s: Statement) => s.from - /[ \t]*$/.exec(t.slice(0, s.from))![0].length;
+    const above = new Map(p.list.map(s => [s, commentsAbove(t, line(s), lang)]));
+    // A comment at the top is about the whole file, unless the others have one too.
+    const top = p.list[0]!;
+    if (!t.slice(0, above.get(top)).replace(/^#(?:!|.*coding[:=]).*$/gm, '').trim() && !p.list.some(s => s !== top && above.get(s)! < line(s))) above.set(top, line(top));
+    const block = (n: string | undefined) => {
+      const s = p.list.find(x => x.name === n);
+      const tail = s && (lang === 'py' ? /^[ \t]*(?:#.*)?(?:\r\n|\n|\r|$)/ : /^[ \t]*(?:\/\/.*)?(?:\r\n|\n|\r|$)/).exec(t.slice(s.to));
+      return s && tail && /(?:^|[\r\n])$/.test(t.slice(0, line(s))) ? { s, from: above.get(s)!, to: s.to + tail[0].length } : undefined;
+    };
+    const x = block(name);
+    // It shares its line with something else.
+    if (!x) return { word: name };
+    const made = madeFrom(toValue(x.s.node), lang);
+    let no: Stuck | undefined;
+    for (const at of [block(prev)?.to, block(next)?.from]) {
+      if (at === undefined || (at > x.from && at < x.to)) continue;
+      const up = at <= x.from, [a, b] = up ? [at, x.from] : [x.to, at];
+      const against = inTheWay(up, a, b);
+      if (against) {
+        no ??= against;
+        continue;
+      }
+      const X = t.slice(x.from, x.to), M = t.slice(a, b), before = t.slice(0, up ? a : x.from), after = t.slice(up ? x.to : b);
+      const long = /[\r\n]/.test(t.slice(x.s.from, x.s.to)), gap = (!x.from || endsBlank(t.slice(0, x.from))) && (!t.slice(x.to).trim() || startsBlank(t.slice(x.to)));
+      if (up) {
+        const [l, r] = close(M, after);
+        return put(before, X, l + r, gap, long);
+      }
+      const [l, r] = close(before, M);
+      return put(l + r, X, after, gap, long);
+    }
+    return no ?? { word: name };
+
+    function inTheWay(up: boolean, a: number, b: number): Stuck | undefined {
+      const passed = p.list.filter(s => s.from >= a && s.to <= b);
+      for (const s of passed) {
+        if (!up && madeFrom(toValue(s.node), lang).has(name)) return { first: name, then: s.name };
+        if (up && made.has(s.name)) return { first: s.name, then: name };
+      }
+      const other = without(t.slice(a, b), passed.map(s => ({ from: s.from - a, to: s.to - a })));
+      const said = wordsIn(other, lang), word = [...made].find(w => said.has(w));
+      if (word) return { word };
+      // Code above that says the name, such as a function, does not mind; code that gives it a value does.
+      const n = name.replace(/\$/g, '\\$');
+      if (said.has(name) && (!up || new RegExp(`(?<![\\p{L}\\p{N}_$.])(?:${n}[ \\t]*(?::[^=\\n]*)?=(?!=)|(?:def|class|import|as|for|function|let|const|var)[ \\t]+${n}(?![\\p{L}\\p{N}_$]))`, 'u').test(other))) return { word: name };
+      return undefined;
+    }
+  }
+  /** What is left where something was taken out: one empty line, not two. */
+  function close(l: string, r: string): [string, string] {
+    if ((!l || endsBlank(l)) && startsBlank(r)) return [l, r.replace(/^[ \t]*(?:\r\n|\n|\r)/, '')];
+    return !r.trim() && endsBlank(l) ? [l.replace(/[ \t]*(?:\r\n|\n|\r)$/, ''), r] : [l, r];
+  }
+  /** `x` between the two, on its own if it is long or was on its own, else with what is next to it. */
+  function put(l: string, x: string, r: string, gap: boolean, long: boolean): string {
+    const one = endsBlank(l), two = startsBlank(r);
+    const blank = long || (one && (two || /^[ \t]*(?:#|\/[/*])/.test(r))) || (gap && (one || two || !l || !r.trim()));
+    return l + (l && blank && !endsBlank(l) ? newline : '') + x + (r.trim() && blank && !startsBlank(r) ? newline : '') + r;
+  }
+}
+/** The most that can stay where they are, when `order` is what comes next to each other. */
+function staying(order: readonly number[], last: boolean): Set<number> {
+  const best: { n: number; from: number }[] = [];
+  order.forEach((v, i) => {
+    let b = { n: 1, from: -1 };
+    for (let j = 0; j < i; j++) if (order[j]! < v && best[j]!.n + 1 > b.n) b = { n: best[j]!.n + 1, from: j };
+    best.push(b);
+  });
+  const long = best.map(b => b.n), most = Math.max(...long), out = new Set<number>();
+  for (let i = last ? long.lastIndexOf(most) : long.indexOf(most); i >= 0; i = best[i]!.from) out.add(i);
+  return out;
+}
+
 /** Names that the language takes, each once, and values that it can hold. */
 function fitAll(vars: readonly Coll[], lang: Lang, from: Lang): Binding[] {
   const taken = new Set<string>();
@@ -1000,7 +1149,11 @@ export function rewrite(text: string, was: readonly Coll[], now: readonly Coll[]
   const from = new Map([...to].map(([name, v]) => [v, name]));
   const nameIn = (head: string, a: string, b: string) => head.replace(new RegExp(`(?<![\\p{L}\\p{N}_$])${a.replace(/\$/g, '\\$')}(?![\\p{L}\\p{N}_$])`, 'u'), () => b);
   for (const all of [false, true]) {
-    const t = lang === 'json' ? json(all) : code(all);
+    const made = lang === 'json' ? json(all) : code(all);
+    // Its values, and then the order they are in.
+    const r = made === undefined || lang === 'json' ? undefined : reordered(made, lang, now.map(v => v.name!));
+    if (r && 'stuck' in r && (r.stuck.first || r.stuck.word)) return undefined;
+    const t = r && 'text' in r ? r.text : made;
     const good = t === undefined ? undefined : ok(t);
     if (good !== undefined) return good;
   }

@@ -1458,3 +1458,26 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 |---|---|
 | Line colours in the graph vs in the Theme | The colours of nodes are the graph's, and those of its lines go with them. The automatic grey does follow the Theme. |
 | One colour for each relation vs for each connection | What makes one connection different is a Quality, which has its own ways to be drawn. A colour for a choice would be another of those. |
+
+
+# Forty-fifth review: the order of the cards (2026-12-23)
+
+## 164. One order (applied)
+**Found:** an order of the cards kept beside the file would be the smaller change. Then the cards, the Outliner and the text would each show another one.
+
+**Applied:** there is one order, that of the file. Moving a card moves its code, and the Outliner follows without anything of its own. It is worked out from the names in their new
+order, so it also serves a change from a script or another editor.
+
+## 165. Moving what is selected (applied)
+**Found:** an Item in a list could be dragged and nothing else; cards would have had their own keys.
+
+**Applied:** Alt with an arrow key, Move Earlier and Move Later mean the same for both. To tell what code uses a name, renaming and moving now ask the same function, which
+no longer takes a word in a text for a name, nor misses `...name` in JavaScript.
+
+## Checked and kept (forty-fifth review)
+
+| Pair | Why they stay |
+|---|---|
+| Dragging a card vs dragging a list item | Both use the shared drag. An Item lands in a row that wraps, a card in one or two columns that scroll. |
+| Move Earlier and Later vs Bring Forward and Send Backward (Drawing) | One is a place in a row, the other which shape covers which. |
+| Keys of a dict cannot be moved | Their order seldom means anything, and the text can do it. |

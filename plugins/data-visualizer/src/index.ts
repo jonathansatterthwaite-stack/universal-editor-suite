@@ -15,7 +15,7 @@
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
 import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyPanel } from '@chimerikal/plugin-api';
-import { LANGS, isCode, isColl, langOf, placeOf, read, settle, translated, usedElsewhere, type Coll, type Data, type Lang } from './code';
+import { LANGS, isCode, isColl, langOf, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -147,6 +147,10 @@ export const dataVisualizer: EditorType<DataVizState> = {
             setLanguage: language => void ctx.commands.run('dataviz.language', { doc: d, language }),
             problem: () => (ctx.data.info(d) ? problemOf(now()) : undefined),
             uses: name => usedElsewhere(now(), name),
+            stuck: names => {
+              const { text, lang } = now(), r = lang === 'json' ? undefined : reordered(text, lang, names);
+              return r && 'stuck' in r ? r.stuck : undefined;
+            },
             select: id => ctx.data.select(d, id ? [id] : []),
             undo: () => ctx.commands.run('screen.undo'),
             redo: () => ctx.commands.run('screen.redo'),

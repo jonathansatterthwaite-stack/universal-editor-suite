@@ -1,6 +1,6 @@
 /** Types for the parts of dataviz.js (ported from the DV1 prototype) that the plugin entry point uses. */
 import type { Json, MenuItemSpec } from '@chimerikal/plugin-api';
-import type { Coll, Lang } from './code';
+import type { Coll, Lang, Stuck } from './code';
 
 export interface VizHost {
   notify(html: string, kind?: string): void;
@@ -17,6 +17,8 @@ export interface VizHost {
   problem(): string | undefined;
   /** Whether code besides the collections says this name. */
   uses(name: string): boolean;
+  /** Why the collections cannot be in this order, if something is against it. */
+  stuck(names: string[]): Stuck | undefined;
   select(id: string | null): void;
   undo(): void;
   redo(): void;

@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import { canon, langOf, placeOf, read, readValue, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
+import { canon, langOf, placeOf, read, readValue, reordered, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
 
 const doc = (text: string, name = 'a.py') => settle({ text }, { name }) as unknown as Data;
 /** What is shown of a file, one line for each Binding. */
@@ -202,7 +202,7 @@ def total():
   it('gets from any values to any others, and keeps the comments of what stays', () => {
     const noise = fc.constantFrom('', '# a comment\n', '\nx = 1\n\n', 'def f():\n    a = [1]\n');
     /** Other values made from these: Items moved, taken out, put in and changed. */
-    const change = fc.array(fc.tuple(fc.nat(), fc.constantFrom('cut', 'put', 'set', 'swap', 'drop', 'in', 'name', 'key'), fc.nat(), value), { minLength: 1, maxLength: 4 });
+    const change = fc.array(fc.tuple(fc.nat(), fc.constantFrom('cut', 'put', 'set', 'swap', 'drop', 'in', 'name', 'key', 'order'), fc.nat(), value), { minLength: 1, maxLength: 4 });
     fc.assert(fc.property(bindings, noise, fc.constantFrom('a.py', 'a.js', 'a.json'), change, fc.boolean(), (vars, more, name, edits, crlf) => {
       const made = settle({ vars } as unknown as Json, { name }) as unknown as Data;
       let text = name === 'a.py' ? more + made.text + more : made.text;
@@ -214,6 +214,10 @@ def total():
           if (!x.vars.length) return;
           const i = a % x.vars.length;
           if (op === 'drop') return void x.vars.splice(i, 1);
+          if (op === 'order') {
+            x.vars.splice(b % x.vars.length, 0, ...x.vars.splice(i, 1));
+            continue;
+          }
           if (op === 'name') {
             x.vars[i]!.name = `called${b % 5}`;
             continue;
@@ -303,7 +307,48 @@ describe('another name', () => {
   });
   it('is missed by other code that uses the old one', () => {
     const uses = (text: string) => usedElsewhere({ text, lang: 'py' }, 'a');
+    expect(usedElsewhere({ text: 'const a = [1];\nf([...a]);\n', lang: 'js' }, 'a')).toBe(true);
     expect([uses('a = [1]\nprint(a)\n'), uses("a = ['a']\n# a\nb = ['a']\n"), uses('a = [1]\nprint(x.a)\n')]).toEqual([true, false, false]);
+  });
+});
+
+describe('another order', () => {
+  const to = (text: string, names: string, lang: 'py' | 'js' = 'py') => {
+    const r = reordered(text, lang, names.split(' '));
+    return 'text' in r ? r.text : r.stuck;
+  };
+  it('moves a collection with its comments, and keeps the empty lines tidy', () => {
+    expect(to('a = [1]\nb = [2]  # two\nc = [3]\n', 'b a c')).toBe('b = [2]  # two\na = [1]\nc = [3]\n');
+    expect(to('# one\na = [1]\n\n# two\n# more\nb = {\n    1: 2,\n}\n\nc = [3]', 'b a c')).toBe('# two\n# more\nb = {\n    1: 2,\n}\n\n# one\na = [1]\n\nc = [3]');
+    expect(to('a = [1]\n\nb = [2]\n\nc = [3]\n', 'b c a')).toBe('b = [2]\n\nc = [3]\n\na = [1]\n');
+    expect(to('a = [1]\r\nb = [2]\r\nc = {\r\n  1,\r\n}\r\n', 'c a b')).toBe('c = {\r\n  1,\r\n}\r\n\r\na = [1]\r\nb = [2]\r\n');
+    expect(to('import x\n\n# one\na = [1]\n\nb = [2]\nc = [3]\n', 'c a b')).toBe('import x\n\nc = [3]\n\n# one\na = [1]\n\nb = [2]\n');
+    expect(to('/** One */\nconst a = [1];\n// Two\nexport const b = [2]; // 2\n', 'b a', 'js')).toBe('// Two\nexport const b = [2]; // 2\n/** One */\nconst a = [1];\n');
+    expect(to('a = [1]\nb = [2]\nc = [3]\nd = [4]\n', 'd c b a')).toBe('d = [4]\nc = [3]\nb = [2]\na = [1]\n');
+  });
+  it('leaves what is said about the whole file at the top', () => {
+    expect(to('#!/usr/bin/env python\n# The party.\na = [1]\nb = [2]\n', 'b a')).toBe('#!/usr/bin/env python\n# The party.\nb = [2]\na = [1]\n');
+    expect(to('\ufeffimport os\n\na = [1]\nb = [2]\n', 'b a')).toBe('\ufeffimport os\n\nb = [2]\na = [1]\n');
+  });
+  it('keeps what a collection is made from above it', () => {
+    expect(to('a = [1]\nb = [a, 2]\n', 'b a')).toEqual({ first: 'a', then: 'b' });
+    expect(to('const a = [1];\nconst b = [a, 3];\nconst c = [2];\n', 'c b a', 'js')).toMatchObject({ first: 'a', then: 'b' });
+    expect(to("a = [1]\nb = ['a']  # a\n", 'b a')).toBe("b = ['a']  # a\na = [1]\n");
+    expect(to('a = [1]\nn = 5\nb = [n, 2]\nc = [3]\n', 'b a c')).toBe('n = 5\nb = [n, 2]\na = [1]\nc = [3]\n');
+  });
+  it('does not pass other code that uses it', () => {
+    expect(to('a = [1]\nprint(a)\nb = [2]\nc = [3]\n', 'b c a')).toEqual({ word: 'a' });
+    // The other of the two can go instead.
+    expect(to('a = [1]\nprint(a)\nb = [2]\n', 'b a')).toBe('b = [2]\na = [1]\nprint(a)\n');
+    expect(to('def f():\n    return b\n\na = [1]\nb = [2]\n', 'b a')).toBe('def f():\n    return b\n\nb = [2]\na = [1]\n');
+    expect(to('a = [1]; b = [2]\nc = [3]\n', 'c a b')).not.toHaveProperty('first');
+  });
+  it('is the order of the cards, in every kind of file', () => {
+    const first = (d: Data) => after(d, x => void x.vars.unshift(x.vars.pop()!));
+    expect(first(doc('{\n  "a": [1],\n  "b": [2]\n}\n', 'a.json')).text).toBe('{\n  "b": [2],\n  "a": [1]\n}\n');
+    const d = doc('a = [1]\nb = [2]\n'), e = first(d);
+    expect(e.vars.map(v => v.id)).toEqual([d.vars[1]!.id, d.vars[0]!.id]);
+    expect(() => first(doc('a = [1]\nb = [a]\n'))).toThrow(/no place/);
   });
 });
 

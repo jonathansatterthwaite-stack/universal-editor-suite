@@ -27,6 +27,9 @@
 .dv-card.pinned { border-style: dashed; border-color: color-mix(in srgb, var(--kc) 55%, var(--border)); }
 .dv-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .dv-card-h { display: flex; align-items: center; gap: 8px; padding: 7px 8px 6px 11px; }
+.dv-canvas:not(.compact) .dv-card:not(.pinned, :only-child) > .dv-card-h { cursor: grab; user-select: none; }
+.dv-card.dragging { z-index: 25; opacity: .85; box-shadow: 0 10px 22px rgba(0, 0, 0, .55), 0 0 0 2px var(--accent); }
+.dv-canvas .dv-card.dragging > .dv-card-h { cursor: grabbing; }
 .dv-name { font: 600 12.5px var(--mono); color: var(--text); }
 .dv-type { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 3px; color: var(--kc); background: color-mix(in srgb, var(--kc) 16%, transparent); }
 .dv-lock { color: var(--kc); display: grid; }

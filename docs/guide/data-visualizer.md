@@ -29,7 +29,8 @@ prerequisites.
 | **Edit a value** | Double-click it, type, and press Enter. Esc cancels. With a value selected, Enter edits it and the arrow keys go to the next one. |
 | **Add a value** | Click **+** on the card. It adds a sample value, which you can then edit. |
 | **Add one somewhere else** | Pick the **Insert** tool and click the item to add next to. |
-| **Reorder a list** | Drag its items. |
+| **Reorder a list** | Drag its items, or click one and press Alt+Up or Alt+Down. |
+| **Rearrange the cards** | Drag a card by its top bar, or click it and press Alt+Up or Alt+Down. Its code moves with it in the file, along with the comments right above it. A collection that is made from another one has to stay after it. |
 | **Remove a value** | Click it and press Delete, or use the **Delete** tool. |
 | **Rename a collection, a key or a field** | Double-click its name, type, and press Enter. |
 | **Remove the whole collection** | Click the **bin** on the card, or click the card and press Delete. |
