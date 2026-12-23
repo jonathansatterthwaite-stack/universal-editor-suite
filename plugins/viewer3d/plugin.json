@@ -1,0 +1,40 @@
+{
+  "id": "core.viewer3d",
+  "name": "3D Viewer",
+  "version": "0.1.0",
+  "apiVersion": "^0.10.22",
+  "description": "Shows 3D shapes and model files, plays their animations, blends them, and moves them with formulas.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [
+      { "id": "viewer3d", "title": "3D Viewer", "regions": [{ "id": "header" }], "minSize": { "w": 180, "h": 120 } }
+    ],
+    "documentKinds": [
+      { "id": "scene3d", "title": "3D Scene", "extension": ".3d.json" }
+    ],
+    "formats": [
+      { "id": "scene3d.model", "kind": "scene3d", "title": "3D Model", "extensions": [".glb", ".gltf", ".fbx", ".obj", ".stl", ".ply"], "import": true }
+    ],
+    "commands": [
+      { "id": "scene3d.add", "title": "3D: Add Object" },
+      { "id": "scene3d.addModel", "title": "3D: Add Model File…", "when": "open.viewer3d" },
+      { "id": "scene3d.replace", "title": "3D: Replace Model File" },
+      { "id": "scene3d.animate", "title": "3D: Add Animation Layer" },
+      { "id": "viewer3d.play", "title": "3D: Play or Pause", "when": "open.viewer3d" },
+      { "id": "viewer3d.start", "title": "3D: Back to Start", "when": "open.viewer3d" },
+      { "id": "viewer3d.look", "title": "3D: Look At", "when": "open.viewer3d" }
+    ],
+    "keymap": [
+      { "key": "Space", "command": "viewer3d.play", "when": "editor == viewer3d && !inputFocused" },
+      { "key": "Home", "command": "viewer3d.look", "args": { "at": "all" }, "when": "editor == viewer3d && !inputFocused" },
+      { "key": "F", "command": "viewer3d.look", "args": { "at": "selected" }, "when": "editor == viewer3d && !inputFocused" }
+    ],
+    "menus": [
+      { "menu": "search", "command": "scene3d.addModel" },
+      { "menu": "search", "command": "viewer3d.play" },
+      { "menu": "search", "command": "viewer3d.start" },
+      { "menu": "search", "command": "viewer3d.look", "args": { "at": "all" }, "label": "3D: Show Everything" },
+      { "menu": "search", "command": "viewer3d.look", "args": { "at": "selected" }, "label": "3D: Show Selected Objects" }
+    ]
+  }
+}

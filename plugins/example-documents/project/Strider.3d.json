@@ -1,0 +1,251 @@
+{
+  "format": "chimerikal.document",
+  "version": 1,
+  "kind": "scene3d",
+  "data": {
+    "background": "#2a2d33",
+    "light": 100,
+    "length": null,
+    "objects": [
+      {
+        "id": "strider",
+        "name": "Strider",
+        "visible": true,
+        "model": {
+          "file": "attachment:files/Strider-197a59fa122c.glb",
+          "clips": [
+            {
+              "name": "Stand",
+              "seconds": 3
+            },
+            {
+              "name": "Walk",
+              "seconds": 1.1
+            },
+            {
+              "name": "Run",
+              "seconds": 0.55
+            },
+            {
+              "name": "Hop",
+              "seconds": 1
+            }
+          ],
+          "parts": [
+            "Strider",
+            "Body",
+            "Trunk",
+            "Belly_Patch",
+            "Head",
+            "Face",
+            "Eye_L",
+            "Eye_R",
+            "Nose",
+            "Tail_1",
+            "Tail_2",
+            "Tail_3",
+            "Tail_4",
+            "Tail_5",
+            "Tail_6",
+            "Tail_Skin",
+            "Front_L_Leg",
+            "Front_L_Thigh",
+            "Front_L_Knee",
+            "Front_L_Shin",
+            "Front_L_Foot",
+            "Front_R_Leg",
+            "Front_R_Thigh",
+            "Front_R_Knee",
+            "Front_R_Shin",
+            "Front_R_Foot",
+            "Back_L_Leg",
+            "Back_L_Thigh",
+            "Back_L_Knee",
+            "Back_L_Shin",
+            "Back_L_Foot",
+            "Back_R_Leg",
+            "Back_R_Thigh",
+            "Back_R_Knee",
+            "Back_R_Shin",
+            "Back_R_Foot"
+          ],
+          "keys": [
+            "Puff",
+            "Ears",
+            "Blink"
+          ],
+          "size": 1.87
+        },
+        "color": "#8fa3bf",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "keys": {},
+        "properties": [
+          {
+            "name": "Speed",
+            "type": "factor",
+            "value": 0.35
+          }
+        ],
+        "layers": [
+          {
+            "id": "walk",
+            "name": "Walk",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "clip",
+            "mix": "over",
+            "clip": "Walk",
+            "repeat": "loop"
+          },
+          {
+            "id": "run",
+            "name": "Run",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "clip",
+            "mix": "over",
+            "clip": "Run",
+            "repeat": "loop",
+            "follow": true,
+            "weightBy": "Speed"
+          },
+          {
+            "id": "wag",
+            "name": "Wag",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "add",
+            "part": "Tail_1",
+            "x": "sin(t * 3 - i * 0.5) * 3 + 4",
+            "y": "sin(t * 7 - i * 0.7) * (8 + Speed * 10)",
+            "z": "",
+            "moves": "rotation",
+            "chain": true
+          },
+          {
+            "id": "look",
+            "name": "Look around",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "add",
+            "part": "Head",
+            "x": "noise(t * 0.7, 1) * 12",
+            "y": "noise(t * 0.7, 2) * 40",
+            "z": "",
+            "moves": "rotation"
+          },
+          {
+            "id": "blink",
+            "name": "Blink",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "over",
+            "part": "",
+            "x": "ease(1 - abs(mod(t, 2.7) - 1.3) * 12)",
+            "y": "",
+            "z": "",
+            "moves": "key",
+            "key": "Blink"
+          },
+          {
+            "id": "ears",
+            "name": "Ears",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "over",
+            "part": "",
+            "x": "0.35 + 0.3 * noise(t * 1.5, 4) + 0.3 * Speed",
+            "y": "",
+            "z": "",
+            "moves": "key",
+            "key": "Ears"
+          }
+        ]
+      },
+      {
+        "id": "ball",
+        "name": "Ball",
+        "visible": true,
+        "shape": "sphere",
+        "color": "#4fb3c9",
+        "position": {
+          "x": 0,
+          "y": 0.3,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.3,
+          "y": 0.3,
+          "z": 0.3
+        },
+        "layers": [
+          {
+            "id": "orbit",
+            "name": "Orbit",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "add",
+            "part": "",
+            "x": "cos(t) * 1.3",
+            "y": "",
+            "z": "sin(t) * 1.3",
+            "moves": "position"
+          },
+          {
+            "id": "bounce",
+            "name": "Bounce",
+            "on": true,
+            "weight": 1,
+            "speed": 1,
+            "start": 0,
+            "type": "motion",
+            "mix": "add",
+            "part": "",
+            "x": "",
+            "y": "abs(sin(t * 4)) * 0.6 - 0.15",
+            "z": "",
+            "moves": "position"
+          }
+        ]
+      }
+    ]
+  }
+}

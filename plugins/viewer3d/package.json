@@ -1,0 +1,17 @@
+{
+  "name": "@chimerikal/viewer3d",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@chimerikal/plugin-api": "*",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0"
+  }
+}

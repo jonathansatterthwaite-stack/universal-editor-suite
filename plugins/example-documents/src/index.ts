@@ -16,7 +16,13 @@ import ordersView from '../project/Order states.py.view.json';
 import scene from '../project/Sample scene.scene.json';
 import guide from '../project/Field guide.richtext.json';
 import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
+import strider from '../project/Strider.3d.json';
 import notes from '../project/Notes.txt?raw';
+
+/** The model of the 3D scene, by the reference the scene has for it. */
+const models = import.meta.glob<string>('../project/files/*.glb', { query: '?url&inline', import: 'default', eager: true });
+const model = (): Record<string, Blob> =>
+  Object.fromEntries(Object.entries(models).map(([path, url]) => [`attachment:files/${path.split('/').pop()!}`, new Blob([Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0))], { type: 'model/gltf-binary' })]));
 
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
 const from = (id: string, file: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json, ...(attachments ? { attachments } : {}) });
@@ -32,5 +38,6 @@ export const templates: DocumentTemplate[] = [
   plain('examples.orders', orders, ordersView),
   from('examples.scene', scene),
   from('examples.guide', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
+  from('examples.strider', strider, model),
   plain('examples.notes', notes),
 ];

@@ -79,6 +79,15 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Ctrl+[ | Send them backward |
 | Ctrl+A | Select all |
 
+## 3D Viewer
+
+| Keys | What they do |
+|---|---|
+| Space | Play or pause |
+| Home | See everything |
+| F | See what is selected |
+| Delete | Remove the selected object or animation layer |
+
 ## Undo History
 
 | Keys | What they do |

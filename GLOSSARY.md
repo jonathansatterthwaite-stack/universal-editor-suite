@@ -227,6 +227,26 @@ _Avoid_: Flow (its name until 2026-12-20), word document, article
 A Document of shapes on a canvas, shown by the Drawing Editor. Its id in the code and its file extension are still `scene`.
 _Avoid_: Scene, Shapes
 
+**3D Scene**:
+A Document of 3D **objects**, shown by the 3D Viewer. An object is a simple shape or a model file. Its id in the code is `scene3d`.
+_Avoid_: World, viewport (that is what a viewer shows), stage (a class in the code)
+
+**Animation layer**:
+One thing that moves an object of a 3D Scene: a **Clip** or a **Motion**. An object's layers are a list, applied from the top down. Each has a **weight** from 0 to 1, and goes over the layers above it or is added to them. In the interface, inside the Animation list, "layer" is enough.
+_Avoid_: Track, channel, action, strip, modifier
+
+**Clip**:
+An animation from a model's file, as an Animation layer.
+_Avoid_: Action (Blender's word), take
+
+**Motion**:
+A procedural Animation layer: **formulas** for how far something turns, moves or grows at each moment.
+_Avoid_: Procedural animation (in the interface), driver, expression
+
+**Formula**:
+Text that works out a number from the time and from the user's own properties, such as `sin(t * 2) * 15`. It is read by the app's own parser and never run as code.
+_Avoid_: Expression, script
+
 **Document selector**:
 The control in an editor's header that says which Document it shows, as Blender's data-block selector does: a menu of the Documents of its kind (or kinds), the name (type to rename), **+** (New) and a bin (Delete). New, Duplicate and Delete are Commands and Undo steps, wherever they are run from.
 _Avoid_: Data-block browser, file picker

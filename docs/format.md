@@ -14,6 +14,7 @@ description; the files themselves say `"version": 1`. The decision behind it is
   |---|---|---|
   | `.py`, `.json`, `.js` | `dataviz.data` | Data Visualizer (see "Data as code", §3) |
   | `.scene.json` | `scene` | Demo editors |
+  | `.3d.json` | `scene3d` | 3D Viewer |
   | `.richtext.json` | `richtext` | Text Editor |
   | `.txt`, or any other | `text` | Text Editor (see "Plain files" below) |
 
@@ -70,7 +71,7 @@ kind has to go on reading what it wrote before (an open point, §6).
 ## 3. What each kind holds
 
 A Document may also have the user's own `properties`, in the order they are shown:
-`[{ "name", "type", "value", ... }]`. In `scene` and `richtext` they are a key of the data, and each shape of a scene can have its own. For
+`[{ "name", "type", "value", ... }]`. In `scene`, `scene3d` and `richtext` they are a key of the data, and each shape or object of a scene can have its own. For
 `text` and `dataviz.data` they are in the file beside it (`.view.json`).
 
 | `type` | `value` | More, all optional |
@@ -103,6 +104,18 @@ An entry of another shape is kept, and shown only by its name.
 - **`scene`**: `{ "width", "height", "background", "shapes": [...] }`. A shape is
   `{ "id", "name", "shape": "circle" | "square" | "triangle", "x", "y", "size", "color", "visible", "opacity"? }`. `opacity` is in percent, 100 if left out. Places and sizes
   are in the scene's own pixels, and colours are CSS colours.
+- **`scene3d`**: `{ "background", "light", "length", "objects": [...] }`. `light` is in percent, and `length` is after how many
+  seconds everything starts again, or `null`.
+  - An object is `{ "id", "name", "visible", "color", "position", "rotation", "scale", "keys"?, "layers": [...] }` with either a
+    `shape` (`box`, `sphere`, `cylinder`, `cone`, `torus`, `plane`) or a `model`. The three places are `{ "x", "y", "z" }`, Y is up, and
+    `rotation` is in degrees. `keys` has the shape keys that are not 0, by name.
+  - A `model` is `{ "file", "clips", "parts", "keys", "size", "plain"? }`. `file` is an attachment (§5). The rest says what is in the
+    file, so that it need not be opened to list it; it is written when the file is chosen.
+  - A layer is `{ "id", "name", "type", "on", "weight", "weightBy"?, "mix": "over" | "add", "speed", "start" }`. They apply in order.
+    A `clip` has also `clip`, `repeat` (`loop`, `bounce`, `once`) and `follow`. A `motion` has `moves` (`rotation`, `position`, `scale`,
+    `key`), `part`, `chain`, `key`, and the formulas `x`, `y` and `z`.
+  - A formula is arithmetic on `t` (seconds), `i`, `pi` and the names of the user's own number properties. The app reads
+    it and **never runs it as code**.
 - **`dataviz.data`**, data as code: the file is Python, JSON or JavaScript, and its ending says which. The app reads it and **never runs it**.
   - Read are the collections given to a name at the top level: `scores = [12, 7, 31]`, `const scores = [12, 7, 31]`, or the
     keys of a JSON object. A JSON file that is a list, or an object with plain values among its keys, is one collection, `data`. Functions, imports and names

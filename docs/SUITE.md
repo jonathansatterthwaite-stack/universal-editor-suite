@@ -37,7 +37,10 @@ pixel images. Any of these can live in one file and appear inside one another.
 
 Real-time or multi-device collaboration (one writer per file), version history,
 Word/PowerPoint compatibility, macros, transitions/animations, speaker notes,
-presenter view, video/audio/3D, CMYK print output, mobile apps.
+presenter view, video/audio, CMYK print output, mobile apps.
+
+3D was on this list until 2026-12-23. There is now a viewer for it, a Plugin like any
+other ([PLAN.md §7.14](PLAN.md)). Modelling, and 3D inside texts and slides, are still not in 1.0.
 
 ---
 

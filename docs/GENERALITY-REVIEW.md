@@ -1675,3 +1675,33 @@ A text value in Data and a text field in Properties can hold an address too. The
 | `text.openLink` vs `app.openLink` | The first finds the link at the caret, then runs the second with its address (PLAN §7.1). |
 | Schemes in `safeHref`, `linkTarget` and `open_url` | The same four. Each guards another door: what a Document keeps, what the shell opens, what the system is given. |
 | Alt+Enter vs Ctrl+click | The keyboard and the mouse. |
+
+
+
+
+# Fifty-fourth review: the 3D Viewer (2026-12-23)
+
+## 187. Clips, motions and blends are one list (applied)
+**Found:** the request named three things: animation, procedural animation and blends. Three panels would have had three ways to say how strong something is.
+
+**Applied:** one stack of layers. A clip and a motion have the same weight, mix, speed and start, and a blend is what the stack does.
+
+## 188. Sliders for a blend are Custom Properties (applied)
+**Found:** a viewer like this usually has parameters of its own, such as a speed that turns a walk into a run.
+
+**Applied:** formulas use the user's own properties by name, so there is no second list of values.
+
+## 189. Long menus scroll, everywhere (applied)
+**Applied:** in the shell's one menu, not in the viewer's.
+
+## 190. Two bars with Play and Speed (open)
+The Data Visualizer's Step bar and the viewer's playback bar both have Play, Pause and Speed, with Space as the key. One counts steps, the other seconds. If a third editor needs one, it should be a part of the Plugin API.
+
+## Checked and kept (fifty-fourth review)
+
+| Pair | Why they stay |
+|---|---|
+| 3D Scene vs Drawing | Both are objects in a list with Properties, and share that code already: lists, fields, clipboard, custom properties. What is drawn has nothing in common. |
+| Shapes in the viewer vs only model files | A shape is the simplest object: a motion can be tried without having a file. |
+| `scene3d.add` vs `scene3d.addModel` | The second asks for a file, then runs the first. |
+| Layer Weights in the view vs the bars in Properties | One shows how much there is at this moment, the other sets it. |

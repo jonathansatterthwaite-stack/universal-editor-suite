@@ -188,7 +188,10 @@
 .ck-menu {
   position: fixed; z-index: 100; min-width: 200px; background: var(--menu-bg); border: 1px solid var(--border); border-radius: 7px; padding: 4px;
   box-shadow: 0 14px 34px var(--shadow); display: flex; flex-direction: column;
+  /* One with more in it than fits scrolls. */
+  max-height: calc(100vh - 8px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
 }
+.ck-menu > * { flex: none; }
 .ck-menu .mi { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 4px; border-radius: 4px; white-space: nowrap; text-align: left; outline: none; }
 .ck-menu .mi:not(:disabled):hover, .ck-menu .mi:focus-visible { background: var(--accent); color: var(--on-accent); }
 .ck-menu .mi .sub { color: var(--text-faint); font-size: 11px; margin-left: auto; padding-left: 14px; }

@@ -61,6 +61,9 @@ Built:
   Table, Graph, Matrix or Tree, with Step-through algorithms. The data is an ordinary
   Python, JSON or JavaScript file, read but never run. A change rewrites only the value it
   changed, and the Text Editor can show the same file beside it.
+- The **3D Viewer**: models (glTF, FBX, OBJ, STL, PLY) and simple shapes, with a stack of
+  animation layers for each. Play and blend the clips in a file, and add procedural
+  motion from formulas, driven by your own sliders.
 - A Tauri 2 desktop window.
 
 Not built yet: tables in Rich Text, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.

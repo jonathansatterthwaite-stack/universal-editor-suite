@@ -15,6 +15,7 @@
       { "id": "examples.orders", "kind": "dataviz.data", "title": "Order states" },
       { "id": "examples.scene", "kind": "scene", "title": "Sample drawing", "open": true },
       { "id": "examples.guide", "kind": "richtext", "title": "Field guide", "open": true },
+      { "id": "examples.strider", "kind": "scene3d", "title": "Strider", "open": true },
       { "id": "examples.notes", "kind": "text", "title": "Notes", "open": true }
     ]
   }

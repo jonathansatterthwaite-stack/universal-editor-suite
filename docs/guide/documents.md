@@ -1,6 +1,6 @@
 # Documents and saving
 
-A **Document** is one thing you work on. There are four kinds:
+A **Document** is one thing you work on. There are five kinds:
 
 | Kind | Editor | File name |
 |---|---|---|
@@ -8,6 +8,7 @@ A **Document** is one thing you work on. There are four kinds:
 | **Rich Text** | Text Editor, too: text with headings, lists and pictures | `.richtext.json` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.py`, `.json` or `.js` |
 | **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
+| **3D Scene** | [3D Viewer](3d-viewer.md): models, shapes and how they move | `.3d.json` |
 
 ## Make, switch and delete Documents
 
@@ -112,6 +113,7 @@ Use **File › Import Document…**, or drop files or a folder on the window.
 | Plain text (`.txt`) | a Text, which you can [make Rich Text](writing.md#make-it-rich-text-and-back) |
 | Markdown (`.md`) | a Rich Text |
 | HTML (`.html`) | a Rich Text |
+| A 3D model (`.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`) | a [3D Scene](3d-viewer.md#open-a-model) with the model in it |
 
 Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is
 the easiest way. Importing makes a copy: the original file never changes. To edit a text file itself, put its folder in the
@@ -128,6 +130,6 @@ First click in the Document you want. Then use the File menu:
   to save as PDF.
 - **Print…** (Ctrl+P) prints.
 
-Text and Rich Text can be exported and printed. Data and Drawings cannot yet. A Text exports as plain text only.
+Text and Rich Text can be exported and printed. Data, Drawings and 3D Scenes cannot yet. A Text exports as plain text only.
 
 The paper size and page numbers are in **Edit › Preferences…**, under **App**.

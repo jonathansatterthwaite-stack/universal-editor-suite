@@ -1,6 +1,6 @@
 /**
- * Reference host app: the shell, the Text Editor, the Data Visualizer, the Outliner, Properties, Undo History and the demo editors.
- * Its factory Workspaces are Data, Writing and Drawing; `?layout=drawing` starts on Drawing. The session is saved in the
+ * Reference host app: the shell, the Text Editor, the Data Visualizer, the 3D Viewer, the Outliner, Properties, Undo History and the demo editors.
+ * Its factory Workspaces are Data, Writing, Drawing and 3D; `?layout=drawing` starts on Drawing. The session is saved in the
  * browser's local storage, or in the app-data folder in the desktop app (`src-tauri/src/lib.rs`), which also holds
  * the Plugins folder there (in the browser it is the site's private storage).
  *
@@ -16,6 +16,7 @@ import outliner from '@chimerikal/outliner/plugin.json';
 import properties from '@chimerikal/properties/plugin.json';
 import undoHistory from '@chimerikal/undo-history/plugin.json';
 import text from '@chimerikal/text/plugin.json';
+import viewer3d from '@chimerikal/viewer3d/plugin.json';
 import demoEditors from '@chimerikal/demo-editors/plugin.json';
 import examples from '@chimerikal/example-documents/plugin.json';
 
@@ -27,6 +28,7 @@ const PLUGINS = [
   plugin(outliner, () => import('@chimerikal/outliner')),
   plugin(properties, () => import('@chimerikal/properties')),
   plugin(undoHistory, () => import('@chimerikal/undo-history')),
+  plugin(viewer3d, () => import('@chimerikal/viewer3d')),
   plugin(demoEditors, () => import('@chimerikal/demo-editors')),
   // Example Documents, for trying the app: development builds only (or VITE_EXAMPLES=1). In a release build the
   // condition is false, so the bundler leaves the Plugin and its data out.
@@ -64,6 +66,14 @@ const LAYOUTS: Record<string, () => Layout> = {
     build('text', [
       l => splitArea(l, 'a1', 'vertical', 0.76),
       l => splitArea(l, 'a2', 'horizontal', 0.5),
+      l => switchEditor(l, 'a2', 'outliner'),
+      l => switchEditor(l, 'a3', 'properties'),
+    ]),
+  /** 3D: a scene, with its objects and their layers in the Outliner over Properties. */
+  threeD: () =>
+    build('viewer3d', [
+      l => splitArea(l, 'a1', 'vertical', 0.72),
+      l => splitArea(l, 'a2', 'horizontal', 0.3),
       l => switchEditor(l, 'a2', 'outliner'),
       l => switchEditor(l, 'a3', 'properties'),
     ]),
@@ -116,8 +126,9 @@ mountShell(document.getElementById('app')!, {
     { name: 'Data', layout: LAYOUTS.data!() },
     { name: 'Writing', layout: LAYOUTS.writing!() },
     { name: 'Drawing', layout: LAYOUTS.shapes!() },
+    { name: '3D', layout: LAYOUTS.threeD!() },
   ],
-  ...(which ? { start: which[0]!.toUpperCase() + which.slice(1) } : {}),
+  ...(which ? { start: which === '3d' ? '3D' : which[0]!.toUpperCase() + which.slice(1) } : {}),
   // The desktop app zooms its windows for Resolution Scale; a browser has its own zoom (Ctrl + plus or minus).
   ...(tauri ? { storage: appDataFiles(tauri), pluginStore: appDataPlugins(tauri), zoom: (scale: number) => tauri.core.invoke('set_zoom', { scale }),
     // Folders and file dialogs through the system's own, the same on Windows, macOS and Linux.

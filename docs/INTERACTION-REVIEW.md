@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77 and I78 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77, I78 and I85–I88 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -437,3 +437,23 @@ Tried in the app: Ctrl+click, Alt+Enter and the link box, on links to web pages,
 | I76 | In the desktop app, Help links opened in a bare window without an address bar or a Back button | Applied: they open in the browser |
 | I77 | In Markdown and plain text nothing shows that an address can be opened | Open |
 | I78 | A link box cannot pick a file or a heading: its address has to be typed | Open |
+
+
+
+
+## Twelfth review: the 3D Viewer (2026-12-23)
+
+Tried in the app: looking around, playing, scrubbing, blending by hand and by a property, adding shapes, models and layers, replacing a file, copy and paste, Undo, dropping files (one, several, a broken one), saving to a folder and a restart, a second window, a small Area, both themes, and with the desktop app's content policy. Not tried: the desktop window, FBX files from other programs, a real touchpad, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I79 | Delete did nothing in the view with an object selected | Applied |
+| I80 | A new object appeared inside another one, or outside the picture | Applied: it goes beside the others, and the view moves back if it cannot be seen |
+| I81 | A menu with more in it than fits ran off the screen, in any editor | Applied: it scrolls. The viewer's right-click menu has **Add…** instead of the whole list |
+| I82 | Play in a second window played the viewer in the first | Applied: a viewer's own buttons are for that viewer |
+| I83 | A damaged model file gave a message for programmers | Applied: it says the file is damaged or not a glTF file |
+| I84 | A scene with things that move would play by itself for people who ask for less motion | Applied: it waits for Play |
+| I85 | Objects are moved with numbers in Properties. Dragging them in the view is expected | Open |
+| I86 | One object cannot be joined to another, such as a hat to a head | Open |
+| I87 | Nothing can be exported: not the scene, a picture or a video | Open |
+| I88 | Compressed glTF files are refused, with a message, and the colours of an OBJ (`.mtl`) are not read | Open |
