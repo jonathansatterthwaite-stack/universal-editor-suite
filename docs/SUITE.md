@@ -177,8 +177,8 @@ them as ordering, not promises.
   editors, the Tauri 2 window, and the Data Visualizer as a first real Editor
   ([PLAN.md §11](PLAN.md)).
 - Built: a workflow that tests and builds the desktop app on Windows, macOS and
-  Linux (PLAN.md §9), and CI that checks all three on every push and pull
-  request, with a licence check on every dependency the app ships (PLAN.md §11,
+  Linux (PLAN.md §9), and CI that checks Windows on every push and pull
+  request, and all three at milestones and on request, with a licence check on every dependency the app ships (PLAN.md §11,
   milestone 0). To do: try those builds on a Mac and on Linux.
 - Done: the flow-editing library is ProseMirror, picked with a spike: inline images, an embedded grid
   as a custom node, undo integration with our operation log, Chinese/Japanese

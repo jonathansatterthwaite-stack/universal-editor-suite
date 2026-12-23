@@ -1,11 +1,13 @@
-# Checks every push to main and every pull request on Windows, macOS and Linux: types, tests, the web build,
-# the desktop app's Rust code, and (once, on Linux) the licences of every dependency (docs/SUITE.md §6).
+# Checks every push to main and every pull request on Windows: types, tests, the web build, the desktop app's Rust code,
+# and the licences of every dependency (docs/SUITE.md §6). macOS and Linux are checked too for a version tag such as
+# v0.2.0, and when it is run by hand: from the Actions tab, or with `gh workflow run ci.yml`.
 # The Desktop workflow makes the installers; this one only checks.
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -13,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Apart from those of pushes, so that the next push does not stop a check of all three.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["windows-latest","macos-latest","ubuntu-22.04"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +37,7 @@ jobs:
       - run: npm test
       # Also what the Rust check below embeds.
       - run: npm run build
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Windows'
         run: npm run licences
       # The packages Tauri needs on Linux (https://v2.tauri.app/start/prerequisites/).
       - if: runner.os == 'Linux'
