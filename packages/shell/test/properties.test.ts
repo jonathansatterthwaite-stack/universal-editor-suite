@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import type { CustomProperty, DocumentKind, Json, MenuItemSpec, PropertyTarget } from '@chimerikal/plugin-api';
 import { DataStore, Settings, UndoStack } from '@chimerikal/core';
 import { PROPERTY_TYPES, customList, retyped } from '../src/customprops';
-import { dragged } from '../src/fields';
+import { accepts, dragged } from '../src/fields';
 import { createProperties } from '../src/properties';
 
 describe('dragging a number', () => {
@@ -60,7 +60,7 @@ const kind: DocumentKind = {
   id: 'box',
   itemName: (d, item) => (d as { parts: { id: string; name: string }[] }).parts.find(x => x.id === item)?.name,
   describe: (d, item) => item === undefined
-    ? [{ title: 'Box', fields: [{ path: '/full', label: 'Full', type: 'percent' }, { path: '/size', label: 'Size', type: 'number', optional: true }, { path: '/title', label: 'Title', type: 'text', required: true }, { path: '/tags', label: 'Tags', type: 'lines' }] },
+    ? [{ title: 'Box', fields: [{ path: '/full', label: 'Full', type: 'percent' }, { path: '/size', label: 'Size', type: 'number', optional: true }, { path: '/title', label: 'Title', type: 'text', required: true }, { path: '/tags', label: 'Tags', type: 'lines' }, { path: '/file', label: 'File', type: 'file', accept: 'text/plain' }] },
        { title: 'Parts', fields: [], list: { path: '/parts', noun: 'part', rows: (d as { parts: { id: string; name: string; on: boolean }[] }).parts.map((x, i) => ({ name: x.name, rename: `/parts/${i}/name`, item: x.id, field: { path: `/parts/${i}/on`, label: 'On' }, fields: [{ path: `/parts/${i}/id`, label: 'Id', readonly: true }] })), add: [{ label: 'part', value: { id: 'new', name: 'New', on: false } }] } }]
     : [{ title: 'Part', fields: [{ label: 'Id', value: item }] }],
   custom: (_, item) => (item === undefined ? '/more/own' : undefined),
@@ -79,7 +79,7 @@ function setup(target: PropertyTarget = 'document') {
     'data.set': () => store.set(a.doc, a.path, a.value, a.label), 'data.insert': () => store.insertAt(a.doc, a.path, a.value, a.label),
     'data.remove': () => store.removeAt(a.doc, a.path, a.label, a.tidy), 'data.move': () => store.moveAt(a.doc, a.path, a.to, a.label),
   })[c]!();
-  const props = createProperties(store, () => new Map([['box', kind]]), new Settings(), m => errors.push(m), run, undefined, undefined, (_, items) => (menu = items));
+  const props = createProperties(store, () => new Map([['box', kind]]), new Settings(), m => errors.push(m), run, undefined, undefined, (_, items) => (menu = items), async f => `attachment:${f.name}`);
   const el = document.querySelector('div')!;
   props.mount(el, target);
   const panel = (t: string) => [...el.querySelectorAll('details')].find(d => d.querySelector('summary')!.textContent === t)!;
@@ -93,7 +93,30 @@ function setup(target: PropertyTarget = 'document') {
   return { store, undo, id, errors, el, data: () => store.get(id) as unknown as typeof START & { more?: { own: CustomProperty[] } }, panel, field, type, names, row, press, mouse, key, menu: () => menu, settle: () => new Promise(r => setTimeout(r)) };
 }
 
+it('knows which files are of a type', () => {
+  expect([accepts('image/png, image/gif', 'image/gif'), accepts('image/*', 'image/webp'), accepts('image/png', 'image/webp'), accepts('image/png', ''), accepts(undefined, '')]).toEqual([true, true, false, false, true]);
+});
+
 describe('Properties', () => {
+  it('takes another file, but not one of another type, nor for something that has changed since', async () => {
+    const t = setup();
+    const choose = (name: string, type: string) => {
+      const i = t.panel('Box').querySelector<HTMLInputElement>('input[type=file]')!;
+      Object.defineProperty(i, 'files', { value: [new File(['x'], name, { type })], configurable: true });
+      i.dispatchEvent(new (t.el.ownerDocument.defaultView as unknown as typeof globalThis).Event('change'));
+    };
+    const file = () => (t.data() as { file?: string }).file;
+    choose('a.txt', 'text/plain');
+    await t.settle();
+    expect([file(), t.undo.labels.done, t.panel('Box').querySelector('.ck-ffile')!.textContent]).toEqual(['attachment:a.txt', ['Change File'], 'a.txtReplace…']);
+    choose('b.png', 'image/png');
+    await t.settle();
+    expect([file(), t.errors]).toEqual(['attachment:a.txt', ['“b.png” cannot be used here.']]);
+    choose('c.txt', 'text/plain');
+    t.store.set(t.id, '/file', 'attachment:other');
+    await t.settle();
+    expect(file()).toBe('attachment:other');
+  });
   it('sets a value as one Undo step, and refuses what does not fit', async () => {
     const t = setup();
     t.type(t.field('Full')!, '250');

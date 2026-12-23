@@ -6,7 +6,7 @@ import type { CustomProperty, FieldType, Json } from '@chimerikal/plugin-api';
 import { COLOR, DATE, numberOf } from '@chimerikal/core';
 import type { HostField, HostList, HostRow } from './fields';
 
-type Kind = Exclude<FieldType, 'lines'>;
+type Kind = Exclude<FieldType, 'lines' | 'file'>;
 export const PROPERTY_TYPES: Record<Kind, string> = {
   number: 'Number', factor: 'Factor', percent: 'Percentage', text: 'Text', choice: 'Dropdown', boolean: 'Checkbox', color: 'Colour', date: 'Date',
 };

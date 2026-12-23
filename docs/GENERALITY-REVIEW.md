@@ -1559,3 +1559,20 @@ every number.
 | Property list vs the rows for a graph's colours and words | Those are keys with a colour or a name, edited on the graph itself, and are not a list in the data. |
 | Custom property vs a dict in a Data Document | One is about the Document. The other is its content, which a program reads. |
 | Percentage vs Factor | Both are bars with the same control. They differ in what is stored, 65 or 0.65, which matters to who reads the file. |
+
+
+
+# Forty-ninth review: replacing a picture (2026-12-23)
+
+## 174. A file as an input type (applied)
+**Found:** Replace could have been a Command of the Text Editor with its own file picker. It would need an open Text Editor, and a browser refuses a picker in another window
+than the one clicked.
+
+**Applied:** `file` is a Field type like the others, for any attachment in any Document. There is no Replace button in the Text Editor either: its Image button does it when a
+picture is selected.
+
+## Checked and kept (forty-ninth review)
+
+| Pair | Why they stay |
+|---|---|
+| Custom properties have no File type | Nobody has asked for one, and a plain file would need its attachments written beside it. |

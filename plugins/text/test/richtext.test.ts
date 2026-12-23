@@ -77,7 +77,7 @@ describe('pictures', () => {
     const d = rich({ type: 'paragraph', content: [pic(moon)] }, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'H' }] }, { type: 'bullets', content: [{ type: 'item', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }, pic(moon, 'A moon')] }] }] });
     const at = '/content/2/content/0/content/0/content/1';
     expect(outline(d)).toEqual([{ id: '/content/0/content/0', name: 'My moon.png', type: 'image' }, { id: '/content/1', name: 'H', type: 'heading 1', children: [{ id: at, name: 'A moon', type: 'image' }] }]);
-    expect(panels(d, at)[0]!.fields.map(f => f.path ?? f.value)).toEqual([`${at}/attrs/alt`, `${at}/attrs/width`, 'images/My moon-0123456789ab.png']);
+    expect(panels(d, at)[0]!.fields.map(f => f.path ?? f.value)).toEqual([`${at}/attrs/alt`, `${at}/attrs/width`, `${at}/attrs/src`]);
   });
   it('have a place in the text for each pointer, and back', () => {
     const doc = parse(guide);

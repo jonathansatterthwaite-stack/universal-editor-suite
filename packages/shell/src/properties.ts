@@ -13,7 +13,7 @@
 import type { DocumentKind, EditorPanels, Json, MenuItemSpec, PropertyPanel, PropertyTarget, PropertiesService } from '@chimerikal/plugin-api';
 import { type DataStore, type Settings, getAt, joinPointer, parsePointer } from '@chimerikal/core';
 import { customList } from './customprops';
-import { type HostField, type HostList, createFields, humanize } from './fields';
+import { type HostField, type HostList, accepts, createFields, humanize } from './fields';
 
 export type { HostField } from './fields';
 /** `closed`: shown folded until the user opens it (a long list, such as the Keymap). */
@@ -54,6 +54,13 @@ export interface HostProperties {
 
 type Contribution = { owner: string; panels: EditorPanels; seq: number };
 
+/** Whether the browser can draw a picture: not if it is broken. */
+async function canShow(file: Blob): Promise<boolean> {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.src = url;
+  return img.decode().then(() => true, () => false).finally(() => URL.revokeObjectURL(url));
+}
+
 export function createProperties(
   store: DataStore,
   kinds: () => Map<string, DocumentKind & { title?: string; transient?: boolean }>,
@@ -65,6 +72,7 @@ export function createProperties(
   /** The host's own Panels in Preferences, after the app's settings (the Plugins list). */
   hostPreferences: () => HostPanel[] = () => [],
   openMenu: (anchor: HTMLElement, items: MenuItemSpec[]) => void = () => {},
+  attach: (file: File) => Promise<string> = () => Promise.reject(new Error('Files cannot be kept here.')),
 ): HostProperties {
   const resolve = (t: PropertyTarget) => {
     if (t === 'preferences') return undefined;
@@ -233,18 +241,25 @@ export function createProperties(
         render();
       }
     }
+    const commit = ({ doc, item }: typeof at, f: HostField, v: Json) => void act(() => {
+      if (f.set) f.set(v);
+      else if (f.command) run(f.command.id, { doc, ...(item === undefined ? {} : { item }), ...f.command.args, [f.command.arg]: v });
+      else if (f.path !== undefined) run('data.set', { doc, path: f.path, value: v, label: `Change ${f.label}` });
+    });
     const fields = createFields({
       // An Area can go to another window.
       get doc() {
         return root.ownerDocument;
       },
       valueOf,
-      commit: (f, v) => void act(() => {
-        const { doc, item } = at;
-        if (f.set) f.set(v);
-        else if (f.command) run(f.command.id, { doc, ...(item === undefined ? {} : { item }), ...f.command.args, [f.command.arg]: v });
-        else if (f.path !== undefined) run('data.set', { doc, path: f.path, value: v, label: `Change ${f.label}` });
-      }),
+      commit: (f, v) => commit(at, f, v),
+      attach: (f, file) => void (async () => {
+        // By the time it is read, something else may be shown, or changed.
+        const where = at, was = valueOf(f), now = () => (f.path === undefined ? was : getAt(store.get(where.doc), f.path));
+        if (!accepts(f.accept, file.type) || (file.type.startsWith('image/') && !(await canShow(file)))) return onError(`“${file.name}” cannot be used here.`);
+        const ref = await attach(file);
+        if (now() === was && ref !== was) commit(where, f, ref);
+      })().catch(e => onError(e instanceof Error ? e.message : String(e))),
       preview(f, v) {
         if (f.set || f.command || f.path === undefined) return;
         try {

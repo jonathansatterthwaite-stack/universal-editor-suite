@@ -2,7 +2,7 @@
   "id": "core.text",
   "name": "Text",
   "version": "0.1.0",
-  "apiVersion": "^0.10.19",
+  "apiVersion": "^0.10.20",
   "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
   "main": "src/index.ts",
   "contributes": {

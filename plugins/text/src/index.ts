@@ -9,9 +9,9 @@ import type { DocumentFormat, DocumentKind, EditorContext, EditorType, FindMatch
 import type { Node as PMNode } from 'prosemirror-model';
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { Step } from 'prosemirror-transform';
-import { IMAGE_TYPES, measure } from './image';
+import { measure } from './image';
 import {
-  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, numberedAt, numberedLists, outline, parse,
+  IMAGE_TYPES, MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, numberedAt, numberedLists, outline, parse,
   pointerAt, positionOf, safeHref, settle, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
 import { createSource, formatted, type Format, type Source } from './source';
@@ -167,7 +167,7 @@ const textEditor: EditorType<TextState> = {
       mark('bold', 'B', 'font-weight:700'), mark('italic', 'I', 'font-style:italic'), mark('underline', 'U', 'text-decoration:underline'),
       mark('strike', 'S', 'text-decoration:line-through'), mark('code', '<>', 'font-family:var(--mono)'),
       button('Link', 'Link', 'text.link', undefined, (d, a, b) => linkRange(d, a, b).href !== undefined),
-      button('Image', 'Image', 'text.image', undefined, (d, a) => d.nodeAt(a)?.type.name === 'image' && rich!.view.state.selection instanceof NodeSelection),
+      button('Image', 'Image', 'text.image', undefined, () => picked(), '', 'Adds pictures here. With one selected, replaces its file.'),
       inList('bullets', '•'), inList('numbers', '1.', 'Click in a numbered list to set its first number in Properties.'), inList('quote', '❝'),
     ];
     const views = h('span', { className: 'fl-views' });
@@ -335,11 +335,16 @@ const textEditor: EditorType<TextState> = {
     };
 
     // ---- pictures ----
+    /** Whether what is selected is a picture. */
+    const picked = () => {
+      const s = rich?.view.state.selection;
+      return s instanceof NodeSelection && s.node.type.name === 'image';
+    };
     const insertImages = async (files: File[]) => {
       const into = doc, pictures: Picture[] = [], not: string[] = [];
       for (const f of files) {
         try {
-          if (!IMAGE_TYPES.test(f.type)) throw new Error('another type');
+          if (!IMAGE_TYPES.includes(f.type)) throw new Error('another type');
           const width = await measure(f);
           // No wider than the column, so its width is what is seen; an SVG may have no size of its own.
           pictures.push({ src: await ctx.attachments.add(f, f.name), alt: '', width: width ? Math.min(width, COLUMN) : null });
@@ -353,7 +358,9 @@ const textEditor: EditorType<TextState> = {
       if (!rich) return;
       flush();
       const { from, to } = rich.view.state.selection;
-      ctx.commands.run('text.image', { doc, from, to, images: pictures });
+      // One for the picture that is selected takes its place, and keeps its description and width.
+      if (pictures.length === 1 && picked()) ctx.commands.run('data.set', { doc, path: `${pointerAt(rich.view.state.doc, from)}/attrs/src`, value: pictures[0]!.src, label: 'Replace Image' });
+      else ctx.commands.run('text.image', { doc, from, to, images: pictures });
       rich.view.focus();
     };
     const askImage = () => {
@@ -361,8 +368,8 @@ const textEditor: EditorType<TextState> = {
       // In this editor's own window: the browser opens a picker only for the one that was clicked.
       const input = host.ownerDocument.createElement('input');
       input.type = 'file';
-      input.multiple = true;
-      input.accept = 'image/*';
+      input.multiple = raw() || !picked();
+      input.accept = IMAGE_TYPES.join();
       input.addEventListener('change', () => void insertImages([...(input.files ?? [])]));
       input.click();
     };

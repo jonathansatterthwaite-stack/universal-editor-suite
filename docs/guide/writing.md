@@ -67,9 +67,10 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
 
 - Click **Image** in the header, or drag a picture file into the text. You can also paste one.
 - Click a picture to select it, and drag its handle to resize it.
-- With a picture selected, Properties lets you set its exact width and a description. Clear the width to
-  show it in its own size. The description is for people who
-  cannot see the picture.
+- With a picture selected, Properties lets you set its exact width and a description. The description is for people who
+  cannot see the picture. Clear the width to show it in its own size.
+- To use another picture in its place, click **Replace…** beside **File** in Properties, or **Image** in the header. You can
+  also paste one. The description and width stay.
 
 ### Not there yet
 

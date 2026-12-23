@@ -297,6 +297,9 @@ export function textRuns(doc: PMNode): { text: string; start: number }[] {
   return out;
 }
 
+/** The files that can be pictures. */
+export const IMAGE_TYPES = ['png', 'jpeg', 'gif', 'webp', 'avif', 'svg+xml', 'bmp'].map(t => `image/${t}`);
+
 export interface Picture { src: string; alt?: string; width?: number | null }
 /** Put pictures in place of the selection: in the text, or in a paragraph of their own after a code block. */
 export const imageEdit = (pictures: Picture[]): Edit => {
@@ -432,7 +435,7 @@ export function describe(data: Json, item?: string): PropertyPanel[] {
     return [{ title: 'Image', fields: [
       { path: `${item}/attrs/alt`, label: 'Description', type: 'text' },
       { path: `${item}/attrs/width`, label: 'Width', type: 'number', min: 16, max: 10000, step: 1, unit: 'px', optional: true, description: 'Empty: as wide as the picture is.' },
-      { label: 'File', value: p.file || 'none' },
+      { path: `${item}/attrs/src`, label: 'File', type: 'file', accept: IMAGE_TYPES.join(), description: 'Another file keeps the description and the width.' },
     ] }];
   const list = allOf('numbers', data).find(x => x.item === item);
   if (list) return [{ title: 'Numbering', fields: [{ path: `${item}/attrs/start`, label: 'First number', type: 'number', min: 0, max: 99999, step: 1, whole: true }, { label: 'Items', value: list.children }] }];

@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.19';
+export const API_VERSION = '0.10.20';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -306,9 +306,10 @@ export interface OutlineItem {
 /**
  * How a value is edited. Numbers can be dragged as well as typed. Since 0.10.19:
  * `factor` and `percent` are numbers drawn as a bar that fills, from 0 to 1 and from 0 to 100 unless `min` and `max` say
- * otherwise; `date` is text such as `2026-12-31`; `lines` is a list of texts, one on each line.
+ * otherwise; `date` is text such as `2026-12-31`; `lines` is a list of texts, one on each line. Since 0.10.20: `file` is the
+ * reference of an attachment (AttachmentsService), and choosing another file keeps that and sets its reference.
  */
-export type FieldType = 'text' | 'number' | 'factor' | 'percent' | 'boolean' | 'choice' | 'color' | 'date' | 'lines';
+export type FieldType = 'text' | 'number' | 'factor' | 'percent' | 'boolean' | 'choice' | 'color' | 'date' | 'lines' | 'file';
 
 export interface Field {
   /** JSON Pointer to the value inside the Document's data. Editing the Field sets it there. */
@@ -339,6 +340,8 @@ export interface Field {
   whole?: boolean;
   unit?: string;
   options?: { value: string; label?: string }[];
+  /** The files a `file` can be, as media types with commas between them, such as `image/png,image/jpeg`. Since 0.10.20. */
+  accept?: string;
 }
 
 export interface PropertyPanel {
@@ -385,7 +388,7 @@ export interface PropertyRow {
 /** A property that the user gave a Document or an Item: a Field with its value. Since 0.10.19. */
 export interface CustomProperty {
   name: string;
-  type: FieldType;
+  type: Exclude<FieldType, 'lines' | 'file'>;
   value: Json;
   min?: number | null;
   max?: number | null;
@@ -729,7 +732,7 @@ export interface EditorContext {
 /** One setting a Plugin declares in its manifest. The user changes it in Edit > Preferences. */
 export interface SettingSpec {
   /** As for a Field in Properties, but `lines`. */
-  type: Exclude<FieldType, 'lines'>;
+  type: Exclude<FieldType, 'lines' | 'file'>;
   default: Json;
   title: string;
   description?: string;

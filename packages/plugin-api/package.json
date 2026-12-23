@@ -1,6 +1,6 @@
 {
   "name": "@chimerikal/plugin-api",
-  "version": "0.10.19",
+  "version": "0.10.20",
   "private": true,
   "description": "Types for writing Chimerikal plugins: the manifest, the editor contract and the services the host gives a plugin.",
   "license": "UNLICENSED",

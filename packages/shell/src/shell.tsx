@@ -411,7 +411,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const properties = createProperties(store, () => registry.kinds(), settings, msg => activeWin.notify(msg, { kind: 'error' }), (id, a) => run(id, a), owner => {
     const i = owner.indexOf('/');
     return wins.get(owner.slice(0, i))?.titleOf(owner.slice(i + 1)) ?? 'Editor';
-  }, () => pluginPreferences(), (anchor, items) => ([...wins.values()].find(w => w.view.document === anchor.ownerDocument) ?? activeWin).popup(anchor, items.map(menuItem)));
+  }, () => pluginPreferences(), (anchor, items) => ([...wins.values()].find(w => w.view.document === anchor.ownerDocument) ?? activeWin).popup(anchor, items.map(menuItem)), file => attachments.add(file, file.name));
   const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();

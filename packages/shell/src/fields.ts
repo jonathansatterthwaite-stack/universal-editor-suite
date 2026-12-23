@@ -25,6 +25,8 @@ export interface FieldsEnv {
   /** Show what a value would be; `cancel` goes back. */
   preview(f: HostField, v: Json): void;
   cancel(): void;
+  /** Keep a file that was chosen, and make it the value. */
+  attach(f: HostField, file: File): void;
   menu(anchor: HTMLElement, items: MenuItemSpec[]): void;
   /** How many values a list has, which can be more than its rows. */
   length(l: HostList): number;
@@ -83,6 +85,10 @@ export function dragged(o: { raw: number; start: number; dx: number; width: numb
   const from = whole ? 0 : o.start, v = from + Math.round((raw - from) / unit) * unit;
   return { raw, value: Math.min(max, Math.max(min, Number(v.toFixed(Math.max(decimals(unit), decimals(from)))))) };
 }
+
+/** Whether a file is one of these media types, written as for a file input: `image/*,application/pdf`. */
+export const accepts = (accept: string | undefined, type: string) =>
+  !accept || accept.split(',').some(a => ((t: string) => (t.endsWith('/*') ? type.startsWith(t.slice(0, -1)) : t === type))(a.trim()));
 
 export function createFields(env: FieldsEnv) {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) => {
@@ -171,6 +177,7 @@ export function createFields(env: FieldsEnv) {
       c.addEventListener('blur', () => env.cancel());
       return { el: wrap, update: (v, now) => ((f = now), (c.value = typeof v === 'string' && COLOR.test(v) ? v : '#000000'), (hex.textContent = String(v ?? '').toUpperCase())) };
     }
+    if (type === 'file') return fileControl(f);
     // Text in one form or another.
     const many = type === 'lines' || !!f.multiline;
     const i = many ? make('textarea') : make('input');
@@ -207,6 +214,33 @@ export function createFields(env: FieldsEnv) {
         e.stopPropagation();
       }
     });
+  }
+
+  /** The name of an attachment, and a button to choose another file. */
+  function fileControl(f0: HostField): Control {
+    let f = f0;
+    const box = make('span', 'ck-ffile'), name = make('span', 'ck-fval'), i = make('input'), b = button('ck-fbtn', 'Replace…', 'Choose another file', () => i.click());
+    // In the document the button is in: a browser opens a picker only for the window that was clicked.
+    i.type = 'file';
+    i.hidden = true;
+    i.accept = f.accept ?? '';
+    i.addEventListener('change', () => {
+      const file = i.files?.[0];
+      // The same one can be chosen again.
+      if (file) env.attach(f, file);
+      i.value = '';
+    });
+    box.append(name, b, i);
+    return {
+      el: box,
+      update(v, now) {
+        f = now;
+        const has = typeof v === 'string' && v !== '';
+        name.title = has ? v.replace(/^attachment:/, '') : '';
+        name.textContent = has ? name.title.slice(name.title.lastIndexOf('/') + 1) : 'none';
+        b.textContent = has ? 'Replace…' : 'Choose…';
+      },
+    };
   }
 
   function numberControl(f0: HostField, type: FieldType): Control {
@@ -350,7 +384,7 @@ export function createFields(env: FieldsEnv) {
   }
 
   /** What of a Field its control is made for: with another one, it is made again. */
-  const shapeOf = (f: HostField) => [f.path, f.label, f.type ?? inferType(env.valueOf(f)) ?? '-', f.readonly, f.options, f.multiline, f.optional, f.description, f.note !== undefined, f.actions?.map(a => a.label), f.actionsOnly, f.keys, !!f.set, f.command?.id];
+  const shapeOf = (f: HostField) => [f.path, f.label, f.type ?? inferType(env.valueOf(f)) ?? '-', f.readonly, f.options, f.multiline, f.accept, f.optional, f.description, f.note !== undefined, f.actions?.map(a => a.label), f.actionsOnly, f.keys, !!f.set, f.command?.id];
 
   /** Fields with their names, made again only when they are other ones: what is typed or dragged stays. */
   function grid(): { el: HTMLElement; update(fields: HostField[]): void } {

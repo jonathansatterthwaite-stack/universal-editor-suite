@@ -9,8 +9,7 @@ import type { FormatHost, Json } from '@chimerikal/plugin-api';
 import MarkdownIt from 'markdown-it';
 import { MarkdownSerializer, defaultMarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
 import { DOMParser as BlockParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
-import { IMAGE_TYPES } from './image';
-import { changedBlocks, isAttachment, parse, safeHref, schema } from './model';
+import { IMAGE_TYPES, changedBlocks, isAttachment, parse, safeHref, schema } from './model';
 
 const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -21,7 +20,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 export function pictureIn(url: string): Blob | undefined {
   const m = /^data:([^,;]*)((?:;[^,;]*)*),/i.exec(url);
   const type = m?.[1]!.trim().toLowerCase();
-  if (!m || !type || !IMAGE_TYPES.test(type)) return undefined;
+  if (!m || !type || !IMAGE_TYPES.includes(type)) return undefined;
   try {
     const body = decodeURIComponent(url.slice(m[0].length));
     if (!/;\s*base64\s*$/i.test(m[2]!)) return new Blob([body], { type });
@@ -83,7 +82,7 @@ async function bringPictures(dom: Document, host: FormatHost) {
     const alt = (img.getAttribute('alt') ?? '').trim();
     const inside = pictureIn(src);
     const beside = inside || !src ? undefined : await host.beside(src);
-    if (inside || (beside && IMAGE_TYPES.test(beside.type))) {
+    if (inside || (beside && IMAGE_TYPES.includes(beside.type))) {
       img.setAttribute('data-attachment', await host.keep((inside ?? beside)!, beside?.name ?? `${alt.slice(0, 40) || 'image'}.`));
       continue;
     }

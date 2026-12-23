@@ -10,8 +10,6 @@ export interface ImageHost {
   resize(pos: number, width: number): void;
 }
 
-export const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif|svg\+xml|bmp)$/;
-
 /** A picture's own width in pixels (0 if it has none, as an SVG may). Throws if it cannot be shown. */
 export async function measure(file: Blob): Promise<number> {
   const url = URL.createObjectURL(file);
