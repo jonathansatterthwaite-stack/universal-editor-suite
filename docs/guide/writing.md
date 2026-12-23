@@ -60,6 +60,9 @@ straight away.
 In a list, **Tab** moves an item in and **Shift+Tab** moves it out. Press Enter on an empty item to leave the list.
 **Shift+Enter** starts a new line in the same paragraph.
 
+To carry on the numbers of an earlier list, click in the numbered list and type its **First number** in
+[Properties](editors.md#properties). In Markdown, change the number itself.
+
 ### Pictures
 
 - Click **Image** in the header, or drag a picture file into the text. You can also paste one.

@@ -21,6 +21,8 @@ export interface Row {
   path?: string;
   doc?: string;
   item?: string;
+  /** Items in it without a row of their own. */
+  holds?: string[];
   /** The kind's title for a Document, the Item's type for an Item. */
   note?: string;
   /** For a folder or a file: what Save does to it. */
@@ -54,7 +56,7 @@ export function treeRows(folder: FolderData | undefined, docs: readonly TreeDoc[
       for (const it of list) {
         const k = itemKey(d.id, it.id), kids = it.children ?? [];
         const ex = kids.length > 0 && open.has(k);
-        out.push({ key: k, kind: 'item', name: it.name, ...(it.type ? { note: it.type } : {}), depth: at, hasChildren: kids.length > 0, expanded: ex, parent: above, dir: d.dir, doc: d.id, item: it.id });
+        out.push({ key: k, kind: 'item', name: it.name, ...(it.type ? { note: it.type } : {}), ...(it.holds ? { holds: it.holds } : {}), depth: at, hasChildren: kids.length > 0, expanded: ex, parent: above, dir: d.dir, doc: d.id, item: it.id });
         if (ex) walk(kids, at + 1, k);
       }
     };

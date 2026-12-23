@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import file from '../../example-documents/project/Field guide.richtext.json';
 import type { Json } from '@chimerikal/plugin-api';
 import { findMatches } from '../../../packages/core/src/find';
-import { changedBlocks, count, describe as panels, edited, emptyRich, hasMark, headings, imageEdit, images, markEdit, outline, parse, pointerAt, positionOf, safeHref, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
+import { changedBlocks, count, describe as panels, edited, emptyRich, hasMark, headings, imageEdit, images, markEdit, numberedAt, outline, parse, pointerAt, positionOf, safeHref, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
 
 const guide = file.data as unknown as Json;
 const p = (text: string, ...marks: string[]): Json => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', ...(marks.length ? { marks: marks.map(type => ({ type })) } : {}), text }] } : {}) });
@@ -71,6 +71,19 @@ describe('pictures', () => {
     doc.descendants((_n, pos) => void (seen++, expect(positionOf(doc, pointerAt(doc, pos))).toBe(pos)));
     expect(seen).toBeGreaterThan(40);
     for (const bad of ['', '/content', '/content/99', '/content/1/content/99', '/content/x', '/vars/1']) expect(positionOf(doc, bad)).toBeUndefined();
+  });
+});
+
+describe('a numbered list', () => {
+  const li = (...content: Json[]): Json => ({ type: 'item', content }), ol = (start: number, ...content: Json[]): Json => ({ type: 'numbers', attrs: { start }, content });
+  const d = rich(ol(1, li(p('first'))), { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'H' }] }, ol(5, li(p('a')), li(p('b'), { type: 'bullets', content: [li(p('c'), ol(2, li(p('d'))))] })), p('end'));
+  it('is an Item while the caret is in it, with the number it starts at', () => {
+    const doc = parse(d), at = (text: string) => numberedAt(doc, textRuns(doc).find(r => r.text === text)!.start);
+    expect(['first', 'H', 'a', 'b', 'c', 'd', 'end'].map(at)).toEqual(['/content/0', undefined, '/content/2', '/content/2', undefined, '/content/2/content/1/content/1/content/0/content/1', undefined]);
+    expect(panels(d, '/content/2')).toMatchObject([{ title: 'Numbering', fields: [{ path: '/content/2/attrs/start', type: 'number', whole: true }, { label: 'Items', value: 2 }] }]);
+  });
+  it('has no row in the Outliner: its section stands for it', () => {
+    expect(outline(d)).toEqual([{ id: '/content/1', name: 'H', type: 'heading 1', children: [], holds: ['/content/2', '/content/2/content/1/content/1/content/0/content/1'] }]);
   });
 });
 

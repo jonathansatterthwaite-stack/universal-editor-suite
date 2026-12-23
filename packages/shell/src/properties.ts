@@ -305,7 +305,7 @@ export function createProperties(
       let shown = '';
       i.addEventListener('change', () => {
         if (type !== 'number') return commit(f, doc, i.value);
-        const n = Number(i.value);
+        const n = f.whole ? Math.round(Number(i.value)) : Number(i.value);
         if (i.value.trim() === '' || !Number.isFinite(n)) return void (i.value = shown);
         commit(f, doc, Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, n)));
       });

@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.17';
+export const API_VERSION = '0.10.18';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -297,6 +297,8 @@ export interface OutlineItem {
   /** A short word for what it is, such as "list" or "circle". */
   type?: string;
   children?: OutlineItem[];
+  /** Items in it that have no row of their own: it is highlighted while one of them is selected. Since 0.10.18. */
+  holds?: string[];
 }
 
 // ---- Properties: Panels of Fields, described by a Document kind and drawn by the host ----
@@ -315,6 +317,8 @@ export interface Field {
   min?: number;
   max?: number;
   step?: number;
+  /** Only whole numbers: another one is rounded. Since 0.10.18. */
+  whole?: boolean;
   unit?: string;
   options?: { value: string; label?: string }[];
 }

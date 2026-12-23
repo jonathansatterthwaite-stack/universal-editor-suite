@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I48 and I49. I9, I13–I17, I26–I30, I37–I39 and I47 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47, I48 and I49. I9, I13–I17, I26–I30, I37–I39 and I50 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -330,10 +330,11 @@ one looks first.
 
 **Applied:** Bring to Front, Bring Forward, Send Backward and Send to Back, in the right-click menu and Command Search, with Ctrl+] and Ctrl+[ for one step.
 
-## I47. The number a list starts at (open)
+## I47. The number a list starts at (applied)
 **Found:** typing `5.` in an empty paragraph starts a list at 5. A list that is there already cannot be changed, except as Markdown.
 
-**Proposed:** lists as something Properties can show, as it does headings and images.
+**Applied (2026-12-23):** with the caret in a numbered list, Properties has its **First number**, and the tooltip of the list button says so. In a list inside a list it is the
+nearest one's. The Outliner has no row for a list; the section it is in stays highlighted.
 
 ## I48. The colours of the connection lines (applied)
 **Found:** down is grey, up is green and across is purple, in every graph.
@@ -348,6 +349,12 @@ white.
 
 **Applied (2026-12-23):** drag a card by its header, press Alt+Up or Alt+Down, or right-click it. The code moves with it. Where that would break the file, the card
 goes back and a message says why. List items had only the drag: the same keys and menu items now move them too.
+
+## I50. Headings and lists written by hand without `attrs` (open)
+**Found:** a Rich Text file may leave `attrs` out. The app never does. In such a file Properties shows no number for the list or heading, and typing one gives an error, until
+the text of it is edited once.
+
+**Proposed:** fill in what a file leaves out when it is read, for every kind.
 
 ## Checked and kept
 

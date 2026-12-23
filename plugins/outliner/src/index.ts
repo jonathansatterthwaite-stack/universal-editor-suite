@@ -546,7 +546,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const base = { key, kind, name, depth, hasChildren, expanded, among, active: key === cursor, sel: picked.has(key), drop: !!drag?.to && path === drag.to, path, doc: d };
       // The field for a new name stays as it is, whatever changes meanwhile.
       if (renaming === key) return { ...base, renaming: true };
-      if (kind === 'item') return { ...base, note, sel: ctx.data.selection(d!).items.includes(r.item!) };
+      if (kind === 'item') return { ...base, note, sel: ctx.data.selection(d!).items.some(i => i === r.item || !!r.holds?.includes(i)) };
       if (kind === 'doc') {
         const saved = ready() ? ctx.project.pathOf(d!) : undefined;
         const at = saved === undefined ? undefined : data()?.items[saved];

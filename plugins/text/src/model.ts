@@ -41,7 +41,7 @@ export const schema = new Schema({
     bullets: { group: 'block', content: 'item+', ...simple('ul') },
     numbers: {
       group: 'block', content: 'item+', attrs: { start: { default: 1, validate: 'number' } },
-      parseDOM: [{ tag: 'ol', getAttrs: el => ({ start: (el as HTMLOListElement).start || 1 }) }],
+      parseDOM: [{ tag: 'ol', getAttrs: el => ({ start: Math.max(0, (el as HTMLOListElement).start ?? 1) }) }],
       toDOM: n => ['ol', n.attrs.start === 1 ? {} : { start: n.attrs.start }, 0],
     },
     item: { content: 'paragraph block*', defining: true, parseDOM: [{ tag: 'li' }], toDOM: () => ['li', auto, 0] },
@@ -337,23 +337,35 @@ export function headings(data: Json | undefined): Heading[] {
   });
 }
 
-interface Image { item: string; name: string; file: string }
-/** The pictures in one block, or in all of them. */
-export function images(data: Json | undefined, block?: number): Image[] {
-  const out: Image[] = [];
+interface Found { item: string; attrs: Record<string, unknown>; children: number }
+/** What is of this type in one block, or in all of them, however deep. */
+function allOf(type: string, data: Json | undefined, block?: number): Found[] {
+  const out: Found[] = [];
   const walk = (n: Json | undefined, item: string) => {
-    const x = n as { type?: string; attrs?: { src?: unknown; alt?: unknown }; content?: Json[] } | null | undefined;
+    const x = n as { type?: string; attrs?: Record<string, unknown>; content?: Json[] } | null | undefined;
     if (typeof x !== 'object' || !x) return;
-    if (x.type === 'image') {
-      const file = isAttachment(x.attrs?.src) ? x.attrs.src.slice('attachment:'.length) : '';
-      // Without the fingerprint the host gives it.
-      const own = file.slice(file.lastIndexOf('/') + 1).replace(/-[0-9a-f]{12}(?=\.\w+$)/, '');
-      out.push({ item, file, name: (typeof x.attrs?.alt === 'string' && x.attrs.alt.trim()) || own || 'Image' });
-    } else if (Array.isArray(x.content)) x.content.forEach((c, i) => walk(c, `${item}/content/${i}`));
+    const inside = Array.isArray(x.content) ? x.content : [];
+    if (x.type === type) out.push({ item, attrs: x.attrs ?? {}, children: inside.length });
+    inside.forEach((c, i) => walk(c, `${item}/content/${i}`));
   };
   if (block === undefined) walk(data, '');
   else walk((data as { content?: Json[] }).content?.[block], `/content/${block}`);
   return out;
+}
+interface Image { item: string; name: string; file: string }
+export const images = (data: Json | undefined, block?: number): Image[] =>
+  allOf('image', data, block).map(({ item, attrs: { src, alt } }) => {
+    const file = isAttachment(src) ? src.slice('attachment:'.length) : '';
+    // Without the fingerprint the host gives it.
+    const own = file.slice(file.lastIndexOf('/') + 1).replace(/-[0-9a-f]{12}(?=\.\w+$)/, '');
+    return { item, file, name: (typeof alt === 'string' && alt.trim()) || own || 'Image' };
+  });
+/** The Item ids of the numbered lists. They have no row in the Outliner: the section they are in stands for them. */
+export const numberedLists = (data: Json | undefined, block?: number): string[] => allOf('numbers', data, block).map(x => x.item);
+/** The numbered list that the text at a position is in, if that is the nearest list. */
+export function numberedAt(doc: PMNode, pos: number): string | undefined {
+  const d = depthOf(doc, pos, ...LISTS), $p = doc.resolve(pos);
+  return d !== undefined && $p.node(d).type === N.numbers ? pointerAt(doc, $p.before(d)) : undefined;
 }
 
 /** Headings as a tree: each one holds the deeper ones after it, and the pictures in its section. */
@@ -371,6 +383,8 @@ export function outline(data: Json): OutlineItem[] {
       open.push({ level: h.level, item });
     }
     for (const p of images(data, i)) (open.at(-1)?.item.children ?? top).push({ id: p.item, name: p.name, type: 'image' });
+    const lists = open.length ? numberedLists(data, i) : [];
+    if (lists.length) (open.at(-1)!.item.holds ??= []).push(...lists);
   }
   return top;
 }
@@ -398,7 +412,9 @@ export function describe(data: Json, item?: string): PropertyPanel[] {
       { path: `${item}/attrs/width`, label: 'Width', type: 'number', min: 16, max: 10000, step: 1, unit: 'px' },
       { label: 'File', value: p.file || 'none' },
     ] }];
+  const list = allOf('numbers', data).find(x => x.item === item);
+  if (list) return [{ title: 'Numbering', fields: [{ path: `${item}/attrs/start`, label: 'First number', type: 'number', min: 0, max: 99999, step: 1, whole: true }, { label: 'Items', value: list.children }] }];
   const h = headings(data).find(x => x.item === item);
   if (!h) return [];
-  return [{ title: 'Heading', fields: [{ label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1 }] }];
+  return [{ title: 'Heading', fields: [{ label: 'Text', value: h.text }, { path: `${item}/attrs/level`, label: 'Level', type: 'number', min: 1, max: 6, step: 1, whole: true }] }];
 }

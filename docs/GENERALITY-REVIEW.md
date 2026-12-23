@@ -1481,3 +1481,30 @@ no longer takes a word in a text for a name, nor misses `...name` in JavaScript.
 | Dragging a card vs dragging a list item | Both use the shared drag. An Item lands in a row that wraps, a card in one or two columns that scroll. |
 | Move Earlier and Later vs Bring Forward and Send Backward (Drawing) | One is a place in a row, the other which shape covers which. |
 | Keys of a dict cannot be moved | Their order seldom means anything, and the text can do it. |
+
+
+
+# Forty-sixth review: the first number of a list (2026-12-23)
+
+## 166. A list is an Item like a heading or a picture (applied)
+**Found:** a box or a menu for the number alone would be a second way to edit what is at the caret.
+
+**Applied:** the caret selects the list, and the shared Properties fields do the rest: no new Command, and Undo, the pin and other editors work as for a heading. Pictures and
+lists are found by the same function.
+
+## 167. An Item without a row in the Outliner (applied)
+**Found:** a row for every list would bury the headings, and with none the Outliner would highlight nothing while the caret is in a list.
+
+**Applied:** a row can say which Items it `holds`, and is highlighted for them too. Any kind can use it.
+
+## 168. Whole numbers (applied)
+**Found:** a heading could be given level 1.5, and a list would have started at 6.6.
+
+**Applied:** a field can say it is `whole`, and rounds what is typed. Both use it.
+
+## Checked and kept (forty-sixth review)
+
+| Pair | Why they stay |
+|---|---|
+| First number in Properties vs typing `5.` in an empty paragraph | One changes a list, the other makes one. |
+| Bulleted lists and quotes are no Items | They have nothing to set. The section they are in is shown instead. |

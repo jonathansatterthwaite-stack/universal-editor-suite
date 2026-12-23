@@ -11,7 +11,7 @@ import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { Step } from 'prosemirror-transform';
 import { IMAGE_TYPES, measure } from './image';
 import {
-  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, outline, parse,
+  MARKS, STYLES, WRAPS, changedBlocks, count, describe, edited, emptyRich, hasMark, headings, imageEdit, images, isMark, markEdit, numberedAt, numberedLists, outline, parse,
   pointerAt, positionOf, safeHref, schema, styleAt, styleEdit, textEdit, textRuns, wrapEdit, wrapsAt, type Blocks, type Edit, type MarkName, type Picture, type StyleName, type WrapName,
 } from './model';
 import { createSource, formatted, type Format, type Source } from './source';
@@ -27,7 +27,7 @@ export const richKind: DocumentKind = {
   id: RICH,
   create: emptyRich,
   items: outline,
-  itemName: (data, item) => headings(data).find(h => h.item === item)?.text ?? images(data).find(p => p.item === item)?.name,
+  itemName: (data, item) => headings(data).find(h => h.item === item)?.text ?? images(data).find(p => p.item === item)?.name ?? (numberedLists(data).includes(item) ? WRAPS.numbers : undefined),
   describe,
 };
 
@@ -135,12 +135,12 @@ const textEditor: EditorType<TextState> = {
       find.focus();
     };
     const buttons: { el: HTMLButtonElement; on(doc: PMNode, from: number, to: number): boolean }[] = [];
-    const button = (text: string, name: string, command: string, args: object | undefined, on: (doc: PMNode, from: number, to: number) => boolean, css = '') => {
+    const button = (text: string, name: string, command: string, args: object | undefined, on: (doc: PMNode, from: number, to: number) => boolean, css = '', more = '') => {
       const el = h('button', { className: 'fl-hbtn', type: 'button', textContent: text });
       el.style.cssText = css;
       el.setAttribute('aria-label', name);
       el.addEventListener('click', args ? run(command, args) : () => void ctx.commands.run(command));
-      ctx.tooltips.set(el, { title: name, command, ...(args ? { args } : {}) });
+      ctx.tooltips.set(el, { title: name, command, ...(more ? { text: more } : {}), ...(args ? { args } : {}) });
       buttons.push({ el, on });
       return el;
     };
@@ -150,7 +150,7 @@ const textEditor: EditorType<TextState> = {
     };
     const mark = (m: MarkName, text: string, css?: string) =>
       button(text, MARKS[m], 'text.mark', { mark: m }, (d, a, b) => (a === b ? stored(m) : hasMark(d, a, b, m)), css);
-    const inList = (w: WrapName, text: string) => button(text, WRAPS[w], 'text.wrap', { in: w }, (d, a) => wrapsAt(d, a).has(w));
+    const inList = (w: WrapName, text: string, more?: string) => button(text, WRAPS[w], 'text.wrap', { in: w }, (d, a) => wrapsAt(d, a).has(w), '', more);
     const styleBtn = h('button', { className: 'fl-hbtn fl-style', type: 'button' });
     styleBtn.setAttribute('aria-haspopup', 'menu');
     styleBtn.addEventListener('click', () => {
@@ -165,7 +165,7 @@ const textEditor: EditorType<TextState> = {
       mark('strike', 'S', 'text-decoration:line-through'), mark('code', '<>', 'font-family:var(--mono)'),
       button('Link', 'Link', 'text.link', undefined, (d, a, b) => linkRange(d, a, b).href !== undefined),
       button('Image', 'Image', 'text.image', undefined, (d, a) => d.nodeAt(a)?.type.name === 'image' && rich!.view.state.selection instanceof NodeSelection),
-      inList('bullets', '•'), inList('numbers', '1.'), inList('quote', '❝'),
+      inList('bullets', '•'), inList('numbers', '1.', 'Click in a numbered list to set its first number in Properties.'), inList('quote', '❝'),
     ];
     const views = h('span', { className: 'fl-views' });
     views.setAttribute('role', 'group');
@@ -222,12 +222,14 @@ const textEditor: EditorType<TextState> = {
       words.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
     };
 
-    // ---- the Selection: the picture selected, or the section the caret is in ----
+    // ---- the Selection: the picture selected, or the numbered list or else the section the caret is in ----
     const pushSelection = () => {
       // While something is still being typed, places in the text are not the Document's yet.
       if (!doc || !rich || rich.view.state.doc !== saved || !rich.view.hasFocus()) return;
       const d = rich.view.state.doc, s = rich.view.state.selection;
       if (s instanceof NodeSelection && s.node.type.name === 'image') return ctx.data.select(doc, [pointerAt(d, s.from)]);
+      const list = numberedAt(d, s.head);
+      if (list) return ctx.data.select(doc, [list]);
       let i = s.$head.index(0);
       if (i >= d.childCount) i = d.childCount - 1;
       while (i >= 0 && d.child(i).type.name !== 'heading') i--;
@@ -261,7 +263,9 @@ const textEditor: EditorType<TextState> = {
         const at = source.value().indexOf(String(node.attrs.src));
         return void (at >= 0 && source.select(at, at + String(node.attrs.src).length));
       }
-      const at = headingsNow(), list = sections(), n = list.indexOf(Number(/^\/content\/(\d+)$/.exec(item)?.[1] ?? NaN));
+      const at = headingsNow(), list = sections();
+      // A list goes by the section it is in.
+      const block = Number(/^\/content\/(\d+)/.exec(item)?.[1] ?? NaN), n = /^\/content\/\d+$/.test(item) && node?.type.name === 'heading' ? list.indexOf(block) : list.filter(i => i < block).length - 1;
       if (n >= 0 && at.length === list.length) source.select(at[n]!, at[n]!, true);
     };
     const goToItem = (item: string | undefined) => {
