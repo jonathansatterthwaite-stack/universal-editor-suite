@@ -30,6 +30,13 @@ splitting it, or showing it in a window of its own.
 An Area can be split only if both halves have room for their editor, and two Areas can be joined only if they share a whole
 side. The app says so if not. Press Esc to cancel a drag, or Ctrl+Z to undo it afterwards.
 
+### Without a mouse
+
+- **F6** goes to the next Area, and Shift+F6 to the one before. **Tab** goes from button to button.
+- The lines between Areas come after the last Area. On one, the arrow keys resize, with Shift in bigger steps. **Enter**
+  opens its menu, for joining and swapping.
+- For **View › Vertical Split** and **Horizontal Split**, the arrow keys place the line and Enter splits.
+
 ## Workspaces
 
 The tabs at the top are **Workspaces**: arrangements you can switch between. All of them show the same Documents.

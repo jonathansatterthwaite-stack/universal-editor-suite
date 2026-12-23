@@ -26,7 +26,7 @@ import { createFiles, type HostFiles } from './files';
 import { Rich } from './rich';
 import { openPopup } from './windows';
 import { createFindBar, type FindBar, type FindMemory } from './findbar';
-import { installTooltips, setTooltip, type TipOptions } from './tooltip';
+import { installTooltips, setTooltip, showTooltip, type TipOptions } from './tooltip';
 import { openSearch, type SearchItem } from './search';
 import { THEMES, TOKENS, applyTheme, readThemeFile, readThemeState, resolveTheme, themeFile, themeStateJSON, type ThemeState } from './theme';
 import { SESSION_VERSION, editorTypes, readDefaults, readLayout, readSession, readWorkspaceFile, renameEditors, uniqueName, workspaceFile, type SavedWindow, type Session, type Workspace } from './session';
@@ -37,7 +37,7 @@ import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
-import { DOC_FORMAT, createProject, endingOf, safeFileName } from './project';
+import { DOC_FORMAT, VIEW, createProject, endingOf, readView, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
 
@@ -146,6 +146,8 @@ const DEFAULT_KEYS: KeyBinding[] = [
   { key: 'Mod+Shift+Z', command: 'screen.redo', when: '!ownUndo' },
   { key: 'Ctrl+Y', command: 'screen.redo', when: '!ownUndo' },
   { key: 'F3', command: 'app.search' },
+  { key: 'F6', command: 'screen.area.next' },
+  { key: 'Shift+F6', command: 'screen.area.next', args: { back: true } },
   { key: 'Mod+P', command: 'data.print' },
   // The first three are the browser's too, and it does them (NATIVE).
   { key: 'Mod+X', command: 'edit.cut' },
@@ -235,6 +237,7 @@ function deriveItems(data: Json, base = '', depth = 0): OutlineItem[] {
     return {
       id,
       name: named ?? (Array.isArray(data) ? `[${k}]` : k),
+      ...(named === undefined ? {} : { rename: `${id}/name` }),
       type: Array.isArray(v) ? 'list' : v === null ? 'null' : typeof v === 'object' ? 'record' : typeof v,
       ...(children.length ? { children } : {}),
     };
@@ -296,9 +299,13 @@ interface Win {
   /** The Find bar of the Area that is searched now; none if no editor here has text to search. */
   find(): FindBar | undefined;
   pickSplit(dir: SplitDir): void;
+  /** Move the keyboard to the next Area, or the one before with -1. */
+  nextArea(by: 1 | -1): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
   /** Show a Document in an editor of its kind that is on screen: in `area` if it can, else the one worked in last. False if there is none. */
   show(doc: string, area?: string): boolean;
+  /** Show it in an editor of this type: one on screen, else a new one beside `area` (default: the one worked in). */
+  showIn(doc: string, type: string, area?: string): boolean;
   /** Whether an editor on screen shows the Document now. */
   displays(doc: string): boolean;
   /** Its Area gets another editor: that one goes on with the Document this one shows, if it can. */
@@ -475,6 +482,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         return undefined;
       }
     },
+    itemAt(d, at) {
+      const info = store.info(d), k = info && registry.kind(info.kind);
+      try {
+        return k?.itemAt?.(store.get(d) ?? null, at);
+      } catch (e) {
+        console.error(`The ${k!.title} Document kind could not say which Item is at a place`, e);
+        return undefined;
+      }
+    },
     items: d => {
       const info = store.info(d);
       if (!info) return [];
@@ -524,15 +540,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     prepare: kind => registry.activateFor('kind', kind),
     look: name => {
       const format = registry.formats().find(f => f.opens && f.import && endingIn(f, name));
-      return format && (async (folder, path) => {
+      return format && { kind: format.kind, read: async (folder, path) => {
         const code = await formatCode(format), notes: string[] = [];
         if (!code?.read) throw new Error('the plugin for it could not start.');
         const get = async (p: string) => new File([await files.readBlob(folder, p)], baseName(p), { type: typeOfFile(p) });
         const host = { ...formatHost(notes), beside: async (address: string) => (p => (p ? get(p).catch(() => undefined) : undefined))(pathOfAddress(path, address)) };
         const data = await code.read(await get(path), host);
         if (notes.length) activeWin.notify(andOthers(notes).trim(), { kind: 'error' });
-        return { kind: format.kind, name: freshName(format.kind, name.slice(0, -endingIn(format, name)!.length) || name), data };
-      });
+        return { name: freshName(format.kind, name.slice(0, -endingIn(format, name)!.length) || name), data };
+      } };
     },
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
@@ -705,11 +721,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     if (!seen) w.notify(`No editor on screen shows ${registry.kind(info.kind)?.title ?? info.kind} Documents. “${info.name}” will show in the next one you open.`);
     return seen;
   }
-  command<W & { doc?: string; area?: string }>({
+  command<W & { doc?: string; area?: string; editor?: string }>({
     id: 'data.show', title: 'Show Document',
     run: a => {
       const w = winOf(a);
       const info = store.info(a?.doc ?? store.active() ?? '');
+      // In an editor of one type, such as a Text Editor for the text of data: beside this one if none is on screen.
+      if (w && info && a?.editor) return w.showIn(info.id, a.editor, a.area);
       if (w && !info) w.notify(a?.doc ? `There is no Document “${a.doc}”.` : 'No Document is active.', { kind: 'error' });
       return !!w && !!info && bringUp(w, info, a?.area);
     },
@@ -801,7 +819,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   async function importFiles(w: Win, files: Incoming[], o: { offered: FormatInfo[]; area?: string; folders?: string[] }): Promise<string | string[] | false> {
     const loose = (f: Incoming) => !f.path.includes('/');
     const cannot = (m: string) => (w.notify(m, { kind: 'error' }), false as const);
-    const list = files.map(f => ({ ...f, name: baseName(f.path), fits: o.offered.filter(x => endingIn(x, f.path)) }));
+    // The settings beside a plain file come with it.
+    const paths = new Set(files.map(f => f.path));
+    const list = files.filter(f => !(f.path.endsWith(VIEW) && paths.has(f.path.slice(0, -VIEW.length)))).map(f => ({ ...f, name: baseName(f.path), fits: o.offered.filter(x => endingIn(x, f.path)) }));
     const readable = list.filter(f => f.fits.length);
     if (!readable.length) {
       if (o.folders?.length) return cannot(`${listed(o.folders)}: nothing in there can be imported.`);
@@ -834,7 +854,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           if (file) lent.add(file.name);
           return file;
         }));
-        return { name: f.name, own, doc: { kind: format.kind, name: f.name.slice(0, -endingIn(format, f.name)!.length) || f.name, data } };
+        const k = registry.kind(format.kind), ending = endingIn(format, f.name)!;
+        if (!k?.plain) return { name: f.name, own, doc: { kind: format.kind, name: f.name.slice(0, -ending.length) || f.name, data } };
+        // A plain file is its text, and may have settings of this app beside it. An ending that is not the usual one of
+        // its kind stays in the name: it says what the text is written in.
+        const beside = besideOf(f.path, encodeURIComponent(f.name + VIEW), files);
+        const view = beside && readView(await beside.text());
+        if (view && 'error' in view) own.push(`its settings were left out, as ${view.error}.`);
+        return { name: f.name, own, doc: { kind: format.kind, name: ending === k.extension ? f.name.slice(0, -ending.length) || f.name : f.name, data: { ...(data as { [key: string]: Json }), ...(view && 'data' in view ? { beside: view.data } : {}) } } };
       } catch (e) {
         return { name: f.name, own, failed: `${f.name} cannot be imported: ${why(e)}` };
       }
@@ -999,6 +1026,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     id: 'screen.area.split.interactive', title: 'Split Area (pick the place)', when: '!area.maximized',
     run: a => winOf(a)?.pickSplit(a?.dir ?? 'vertical'),
   });
+  command<W & { back?: boolean }>({ id: 'screen.area.next', title: 'Go to Next Area', run: a => winOf(a)?.nextArea(a?.back ? -1 : 1) });
   command<W & { keep: string; remove: string }>({
     id: 'screen.area.join', title: 'Join Areas', run: a => winOf(a)?.commit('Join Areas', l => joinAreas(l, a.keep, a.remove)),
   });
@@ -1224,6 +1252,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     { menu: 'view', command: 'screen.area.maximize', order: 10, group: 'area' },
     { menu: 'view', command: 'screen.area.split.interactive', args: { dir: 'vertical' }, label: 'Vertical Split', order: 11, group: 'area' },
     { menu: 'view', command: 'screen.area.split.interactive', args: { dir: 'horizontal' }, label: 'Horizontal Split', order: 12, group: 'area' },
+    { menu: 'view', command: 'screen.area.next', order: 13, group: 'area' },
     { menu: 'view', command: 'screen.area.window', order: 20, group: 'window' },
     { menu: 'view', command: 'screen.statusbar', order: 80, group: 'bars', checked: () => activeWin.statusBar() },
     { menu: 'window', command: 'window.new', order: 10, group: 'new' },
@@ -1696,7 +1725,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const w = activeWin;
       w.popup(w.barButton('file') ?? { x: w.size().w / 2 - 100, y: 60 }, [
         { header: 'Recent folders' },
-        ...project.recent().map((f): MenuItem => ({ label: f.name, run: () => void run('project.open', { folder: f.id }) })),
+        // Two of the same name: the app is not told where on the disk they are, but it knows when they were open.
+        ...project.recent().map((f): MenuItem => ({
+          label: f.name,
+          ...(f.opened && files.folders().some(x => x.id !== f.id && x.name === f.name) ? { sub: `opened ${new Date(f.opened).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` } : {}),
+          run: () => void run('project.open', { folder: f.id }),
+        })),
         'sep',
         { label: 'Clear This List', run: () => project.forgetRecent() },
       ]);
@@ -1704,10 +1738,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   });
   command({ id: 'project.save', title: 'Save', run: () => project.save() });
   command({ id: 'project.saveAs', title: 'Save As…', run: () => project.saveAs() });
-  command<{ path: string }>({
+  command<{ docs?: string[] }>({
+    id: 'project.close', title: 'Close Document', when: 'project.canClose',
+    run: a => project.closeDocs(a?.docs ?? [store.active() ?? ''].filter(Boolean)),
+  });
+  command<{ path: string }>({ id: 'project.keep', title: 'Don’t Delete', run: a => project.keepEntry(a.path) });
+  command<{ path: string; as?: string }>({
     id: 'project.openFile', title: 'Open File',
     run: async a => {
-      const id = await project.openFile(a.path);
+      const id = await project.openFile(a.path, a.as);
       if (id) bringUp(activeWin, store.info(id)!);
       return id ?? false;
     },
@@ -1740,6 +1779,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     { menu: 'file', command: 'project.recent', order: 11, group: 'open' },
     { menu: 'file', command: 'project.save', order: 14, group: 'save' },
     { menu: 'file', command: 'project.saveAs', order: 15, group: 'save' },
+    { menu: 'file', command: 'project.close', order: 16, group: 'save' },
     { menu: 'file', command: 'workspace.import', order: 20, group: 'workspace' },
     { menu: 'file', command: 'workspace.export', order: 21, group: 'workspace' },
     { menu: 'file', command: 'app.defaults.save', order: 60, group: 'defaults' },
@@ -1949,6 +1989,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const restarted = new Set<string>();
       /** For an Area that gets another editor: the Document it showed. */
       const handed = new Map<string, string | undefined>();
+      /** What had the keyboard last in each Area. */
+      const lastFocus = new Map<string, HTMLElement>();
+      /** The user's last press was a key, not the pointer. */
+      let byKey = false;
       /** What had the focus before a menu took it: what the menu is about, and where the keys go again after it. */
       let hadFocus: HTMLElement | undefined;
       const inMenu = (el: Element | null) => !!el?.closest('.ck-menu, .ck-menubar');
@@ -2020,6 +2064,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               current: () => shownDoc.get(key),
               plain: () => [...registry.kinds().values()].filter(k => k.plain).map(k => k.id),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
+              canClose: project.canClose,
               run: (id, a) => commands.run(id, a).result,
               popup: (anchor, items) => popup(anchor, items),
             });
@@ -2035,7 +2080,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         files: filesFor(registry.ownerOf('editor', type)),
         attachments: attachmentsApi,
         settings,
-        tooltips: { set: setTooltip },
+        tooltips: { set: setTooltip, show: showTooltip },
         menu: { open: openMenu },
         menus,
         area: {
@@ -2144,7 +2189,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
 
       // ---- gestures ----
       let endGesture: (() => void) | null = null;
-      function gesture(h: { hint: string; cursor: string; move(e: PointerEvent): void; up(e: PointerEvent): void; cancel(): void }) {
+      /** `key`: whether it took the key; `done` ends the gesture. */
+      function gesture(h: { hint: string; cursor: string; move(e: PointerEvent): void; up(e: PointerEvent): void; key?(e: KeyboardEvent): boolean | 'done'; cancel(): void }) {
         endGesture?.();
         gestureActive = true;
         setHint(h.hint);
@@ -2178,10 +2224,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           cancel();
         };
         const onKey = (e: KeyboardEvent) => {
-          if (e.key !== 'Escape') return;
+          const took = e.key === 'Escape' || h.key?.(e);
+          if (!took) return;
           e.preventDefault();
           e.stopPropagation();
-          cancel();
+          if (e.key === 'Escape') cancel();
+          else if (took === 'done') finish();
         };
         view.addEventListener('pointermove', onMove);
         view.addEventListener('pointerup', onUp);
@@ -2308,25 +2356,44 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           const ok = !isError(splitArea(current, id, dir, factor, { min: minFor }));
           return { kind: 'split', area: id, dir, pos: lo + factor * (hi - lo), ok, side: 'end', factor };
         };
+        const split = (m: Overlay | null) => {
+          if (m?.kind !== 'split') return;
+          if (m.ok) wrun('screen.area.split', { area: m.area, dir, factor: m.factor });
+          else notify('The Area is too small to split there.', { kind: 'error' });
+        };
+        // By the keyboard: the middle of the Area worked in, until the arrow keys or the pointer say otherwise.
+        let now: Overlay | null = null;
+        const half = (factor: number) => {
+          const id = now?.kind === 'split' ? now.area : targetArea(), r = rectOf(current, current.areas[id]!);
+          const lo = vertical ? r.x0 : r.y0, hi = vertical ? r.x1 : r.y1;
+          now = { kind: 'split', area: id, dir, pos: lo + factor * (hi - lo), ok: !isError(splitArea(current, id, dir, factor, { min: minFor })), side: 'end', factor };
+          setOverlay(now);
+        };
         gesture({
-          hint: `Click where to split (${vertical ? 'vertical' : 'horizontal'}) · <b>Esc</b> cancels`,
+          hint: `Click where to split (${vertical ? 'vertical' : 'horizontal'}), or arrow keys and <b>Enter</b> · <b>Esc</b> cancels`,
           cursor: vertical ? 'col-resize' : 'row-resize',
-          move: ev => setOverlay(at(ev)),
-          up(ev) {
-            const m = at(ev);
-            if (m?.kind !== 'split') return;
-            if (m.ok) wrun('screen.area.split', { area: m.area, dir, factor: m.factor });
-            else notify('The Area is too small to split there.', { kind: 'error' });
+          move: ev => setOverlay((now = at(ev))),
+          up: ev => split(at(ev)),
+          key(e) {
+            if (e.key === 'Enter') return now ? (split(now), 'done') : (half(0.5), true);
+            const by = { ArrowLeft: -0.05, ArrowUp: -0.05, ArrowRight: 0.05, ArrowDown: 0.05 }[e.key];
+            if (by === undefined) return false;
+            half(clamp((now?.kind === 'split' ? now.factor : 0.5) + by, 0.05, 0.95));
+            return true;
           },
           cancel() {},
         });
+        if (byKey) half(0.5);
       }
 
       // ---- menus ----
       const typeTitle = (type: string) => registry.editor(type)?.title ?? type;
       function edgeMenu(e: MouseEvent, d: Divider) {
         e.preventDefault();
-        const p = norm(e);
+        // The menu key gives no place: the middle of the edge.
+        const middle = (el => ({ clientX: el.left + el.width / 2, clientY: el.top + el.height / 2 }))((e.currentTarget as Element).getBoundingClientRect());
+        const from = e.button === 2 ? e : middle;
+        const p = norm(from);
         const vertical = d.orient === 'vertical';
         const off = 3 / Math.max(vertical ? sizeNow.w : sizeNow.h, 1);
         const A = vertical ? areaAt(current, d.pos - off, p.y) : areaAt(current, p.x, d.pos - off);
@@ -2350,7 +2417,18 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             : [{ label: 'Join Areas', sub: 'the Areas must share a full edge', disabled: true }]),
           { label: 'Swap Areas', disabled: !(A && B), preview: A && B ? show({ kind: 'swap', a: A, b: B }) : undefined, run: () => wrun('screen.area.swap', { a: A, b: B }) },
         ];
-        setMenu({ x: e.clientX, y: e.clientY, items });
+        setMenu({ x: from.clientX, y: from.clientY, items });
+      }
+      /** An edge that has the keyboard: arrow keys move it, Enter opens its menu. */
+      function edgeKey(e: KeyboardEvent & { currentTarget: HTMLElement }, d: Divider) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          return void e.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        }
+        const by = (d.orient === 'vertical' ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 })[e.key as 'ArrowUp'];
+        if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        wrun('screen.divider.move', { edge: d.edge, delta: by * (e.shiftKey ? 0.05 : 0.01) });
       }
       /** A right-click nothing else answered. The browser's own menu (Back, Reload…) is only for text: copying, spelling. */
       function anyMenu(e: MouseEvent) {
@@ -2407,12 +2485,17 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const focused = () => {
           const el = view.document.activeElement as HTMLElement | null;
           if (!inMenu(el)) hadFocus = el && el !== view.document.body ? el : undefined;
+          const area = el?.closest<HTMLElement>('.ck-area')?.dataset.area;
+          if (el && area && !el.closest('.ck-area-header')) lastFocus.set(area, el);
         };
         // A press may also take the focus from everything, which no event tells.
         const pressed = (e: Event) => {
+          byKey = false;
           if (!inMenu(e.target as Element) && !hadFocus?.contains(e.target as Node)) hadFocus = undefined;
           view.setTimeout(focused);
         };
+        const typed = () => void (byKey = true);
+        view.addEventListener('keydown', typed, true);
         view.addEventListener('focusin', focused);
         view.addEventListener('pointerdown', pressed, true);
         view.addEventListener('keydown', onKey);
@@ -2421,6 +2504,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           ro.disconnect();
           offUndo();
           stopClipboard();
+          view.removeEventListener('keydown', typed, true);
           view.removeEventListener('focusin', focused);
           view.removeEventListener('pointerdown', pressed, true);
           view.removeEventListener('keydown', onKey);
@@ -2445,7 +2529,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             'find.can': !!findArea(), 'find.open': !!findOf(typingArea() ?? activeId)?.isOpen,
             'data.canImport': registry.formats().some(f => f.import),
             'data.canPrint': !!pageFormat(store.info(store.active() ?? '')?.kind),
-            'project.any': !!project.folder() || store.documents().some(d => !registry.kind(d.kind)?.transient), 'project.hasRecent': project.recent().length > 0,
+            'project.any': !!project.folder() || store.documents().some(d => !registry.kind(d.kind)?.transient), 'project.hasRecent': project.recent().length > 0, 'project.canClose': project.canClose(store.active() ?? ''),
             'window.main': o.main, 'window.closable': !o.first,
           };
         },
@@ -2525,9 +2609,44 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
         },
+        showIn(doc, type, area) {
+          const can = Object.values(current.areas).filter(a => a.editor.type === type && picks(a.editor.key, store.info(doc)?.kind));
+          const has = can.find(a => shownDoc.get(a.editor.key) === doc);
+          const a = has ?? lastUsed.map(id => can.find(x => x.id === id)).find(x => x) ?? can[0];
+          if (a) {
+            if (!has) pickers.get(a.editor.key)!.pick(doc);
+            return true;
+          }
+          const from = targetArea(area), r = rectOf(current, current.areas[from]!);
+          const wide = (r.x1 - r.x0) * sizeNow.w >= (r.y1 - r.y0) * sizeNow.h;
+          return commit(`Open ${typeTitle(type)}`, l => {
+            let to = from, next: Layout | LayoutError = l.maximized ? toggleMaximize(l, from) : l;
+            if (isError(next)) return next;
+            const split = splitArea(next, from, wide ? 'vertical' : 'horizontal', 0.5, { min: minFor });
+            // No room for two: it takes the place of this one.
+            if (!isError(split)) (to = Object.keys(split.areas).find(id => !(id in l.areas))!), (next = split);
+            handed.set(to, doc);
+            return switchEditor(next, to, type);
+          });
+        },
         handOver: area => void handed.set(area, shownDoc.get(current.areas[area]?.editor.key ?? '')),
         displays: doc => Object.values(current.areas).some(a => pickers.has(a.editor.key) && shownDoc.get(a.editor.key) === doc),
         pickSplit,
+        nextArea(by) {
+          // In reading order: from the top, and from the left.
+          const frames = [...screenEl.querySelectorAll<HTMLElement>(':scope > .ck-area')].map(el => ({ el, r: el.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left).map(x => x.el);
+          const on = view.document.activeElement?.closest<HTMLElement>('.ck-area') ?? frames.find(f => f.dataset.area === activeId);
+          const to = frames[((on ? frames.indexOf(on) : by > 0 ? -1 : 0) + by + frames.length) % frames.length];
+          if (!to) return;
+          // Where the keyboard was in it, else what the editor has for it, such as a list or a text. Not its first
+          // button, which may be a bin: then the editor itself, and Tab goes on from there.
+          const can = (el: Element | null | undefined): el is HTMLElement => !!el?.isConnected && (el as HTMLElement).offsetParent !== null;
+          const was = lastFocus.get(to.dataset.area!);
+          const main = to.querySelector<HTMLElement>('.region-main');
+          if (main && !main.hasAttribute('tabindex')) main.tabIndex = -1;
+          const own = [...(main?.querySelectorAll('textarea, [contenteditable=true], [tabindex="0"]') ?? [])].find(can);
+          (was && to.contains(was) && can(was) ? was : own ?? main)?.focus({ focusVisible: true } as FocusOptions);
+        },
         notify,
         popup,
         search: showSearch,
@@ -2689,8 +2808,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             body.replaceChildren(...[r?.toolbar, r?.main].filter((x): x is HTMLElement => !!x));
           },
         );
-        const focus = (el: HTMLElement) =>
-          el.addEventListener('pointerdown', () => {
+        const focus = (el: HTMLElement) => {
+          const enter = () => {
             if (activeId === p.id) return;
             const old = activeId && current.areas[activeId]?.editor.key;
             // An editor that drags stops the press from moving the keyboard here: keys would still go to the text left behind.
@@ -2705,7 +2824,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             if (key) properties.focus(ownerOf(wid, key));
             const doc = key && shownDoc.get(key);
             if (doc) store.setActive(doc);
-          }, true);
+          };
+          el.addEventListener('pointerdown', enter, true);
+          // The keyboard came here from another Area.
+          el.addEventListener('keyup', e => (e.key === 'Tab' || e.key === 'F6') && el.contains(view.document.activeElement) && enter(), true);
+        };
         return (
           <div
             class={['ck-area', { active: active() === p.id }]}
@@ -2947,6 +3070,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               {d => (
                 <div
                   class={['ck-divider', d().orient]}
+                  role="separator"
+                  tabindex="0"
+                  aria-label="Edge between Areas"
+                  aria-orientation={d().orient}
+                  aria-valuenow={Math.round(d().pos * 100)}
+                  onKeyDown={e => edgeKey(e, d())}
                   style={
                     d().orient === 'vertical'
                       ? { left: toPx(d().pos, size().w) - 4 + 'px', top: px(d().from, size().h), width: '8px', height: toPx(d().to, size().h) - toPx(d().from, size().h) + 'px' }

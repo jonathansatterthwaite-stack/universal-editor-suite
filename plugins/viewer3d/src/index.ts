@@ -14,11 +14,6 @@ const CSS = `
 .v3-btn { height: 20px; padding: 0 7px; border-radius: 4px; color: var(--text-dim) !important; white-space: nowrap; }
 .v3-btn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .v3-btn[hidden] { display: none; }
-.v3-tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-dim) !important; }
-.v3-tool:hover { background: var(--button-hover) !important; color: var(--text) !important; }
-.v3-tool.on { background: var(--accent) !important; color: var(--on-accent) !important; }
-.v3-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.v3-tool[hidden] { display: none; }
 .v3-root { position: absolute; inset: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .v3-root[hidden] { display: none; }
 .v3-view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
@@ -298,13 +293,13 @@ export const viewer3d: EditorType<State> = {
     ctx.tooltips.set(viewBtn, { title: 'View', text: 'Where to look from, and what to show. In the view: drag to turn, right-drag or Shift+drag to move, wheel to go nearer.' });
 
     const tools = (Object.keys(TOOLS) as Tool[]).map(t => {
-      const b = button('v3-tool', TOOLS[t].title, () => self.tool(t));
+      const b = button('', TOOLS[t].title, () => self.tool(t));
       b.innerHTML = `<svg viewBox="0 0 16 16">${TOOLS[t].icon}</svg>`;
       b.dataset.tool = t;
       ctx.tooltips.set(b, { title: TOOLS[t].title, text: TOOLS[t].text, command: 'viewer3d.tool', args: { tool: t } });
       return b;
     });
-    const showTool = () => tools.forEach(b => (b.classList.toggle('on', b.dataset.tool === tool), b.setAttribute('aria-pressed', String(b.dataset.tool === tool))));
+    const showTool = () => tools.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
 
     /** Commands work on this viewer from now on. Going to another window of the app says nothing to an editor in it. */
     const front = () => {

@@ -2,7 +2,7 @@
   "id": "core.outliner",
   "name": "Outliner",
   "version": "0.1.0",
-  "apiVersion": "^0.10.23",
+  "apiVersion": "^0.10.26",
   "description": "One tree of the Project: its folder, the Documents in it, and what is in them.",
   "main": "src/index.ts",
   "permissions": [

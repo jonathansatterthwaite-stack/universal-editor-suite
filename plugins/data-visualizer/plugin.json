@@ -2,7 +2,7 @@
   "id": "core.data-visualizer",
   "name": "Data Visualizer",
   "version": "0.2.0",
-  "apiVersion": "^0.10.22",
+  "apiVersion": "^0.10.26",
   "description": "See data structures as cards and graphs, and watch every operation on them.",
   "main": "src/index.ts",
   "contributes": {
@@ -41,6 +41,19 @@
             "extension": ".data.json"
           }
         ]
+      }
+    ],
+    "formats": [
+      {
+        "id": "dataviz.file",
+        "kind": "dataviz.data",
+        "title": "Data",
+        "extensions": [
+          ".py",
+          ".json",
+          ".js"
+        ],
+        "import": true
       }
     ],
     "commands": [

@@ -88,7 +88,11 @@ function memoryFiles(start: Record<string, string>) {
       }
       return [...out.values()];
     },
-    stat: async (_f, p) => ({ size: disk.get(p)?.length ?? 0, modified: 0 }),
+    stat: async (_f, p) => {
+      const text = disk.get(p);
+      if (text === undefined) throw new Error('not there');
+      return { size: text.length, modified: [...text].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 1e9, 0) };
+    },
     read: async (_f, p) => {
       const t = disk.get(p);
       if (t === undefined) throw new Error('missing');
@@ -135,10 +139,13 @@ function setup(start: Record<string, string>, confirm: boolean | ((m: string) =>
   ]);
   const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k),
     // A model is a scene to look at.
-    look: n => (n.endsWith('.obj') ? async (f, p) => {
-      const text = await fs.files.read(f, p);
-      if (text === 'bad') throw new Error('it is damaged');
-      return { kind: 'scene', name: n.slice(0, -4), data: { model: text } };
+    look: n => (n.endsWith('.obj') ? {
+      kind: 'scene',
+      async read(f, p) {
+        const text = await fs.files.read(f, p);
+        if (text === 'bad') throw new Error('it is damaged');
+        return { name: n.slice(0, -4), data: { model: text } };
+      },
     } : undefined),
   });
   void new CommandRegistry();
@@ -541,6 +548,22 @@ describe('a file to look at', () => {
     await t.project.readAgain();
     expect(t.store.get(a)).toEqual({ model: 'longer', n: 1 });
   });
+  it('reads any Document file again, but not over the user’s changes, and not one that is damaged', async () => {
+    const t = await opened();
+    const x = t.store.documents().find(d => d.kind === 'scene')!.id, own = t.fs.disk.get('x.scene.json')!;
+    await t.project.readAgain();
+    const reads = t.notes.length;
+    t.fs.disk.set('x.scene.json', docFileText('scene', { n: 7 }));
+    await t.project.readAgain();
+    expect([t.store.get(x), t.project.unsaved(x), t.undo.steps().length, t.notes.length]).toEqual([{ n: 7 }, false, 0, reads + 1]);
+    t.fs.disk.set('x.scene.json', own.slice(0, 10));
+    await t.project.readAgain();
+    expect(t.store.get(x)).toEqual({ n: 7 });
+    t.store.change(x, 'Set', d => void (d.n = 8));
+    t.fs.disk.set('x.scene.json', docFileText('scene', { n: 9 }));
+    await t.project.readAgain();
+    expect(t.store.get(x)).toEqual({ n: 8 });
+  });
   it('is still only looked at after a restart and a move of the file', async () => {
     const t = await opened();
     const a = (await t.project.openFile('art/shed.obj'))!;
@@ -554,6 +577,97 @@ describe('a file to look at', () => {
     expect(await t.project.openFile('art/hut.obj')).toBe(a);
     expect(t.project.pending()).toBe(false);
     expect([...t.fs.disk.keys()].sort()).toEqual(['art/hut.obj', 'bad.obj', 'x.scene.json']);
+  });
+});
+
+describe('closing and keeping', () => {
+  const start = { 'hall.scene.json': docFileText('scene', { n: 1 }), 'notes.txt': 'hi', 'shed.obj': 'v1', 'art/a.scene.json': docFileText('scene', { n: 2 }), 'art/b.txt': 'b' };
+  async function opened(confirm: boolean | ((m: string) => boolean) = true) {
+    const t = setup(start, confirm);
+    await t.project.open();
+    for (const dir of ['', 'art']) await t.project.list(dir);
+    return { ...t, hall: t.project.docAt('hall.scene.json')!, a: t.project.docAt('art/a.scene.json')! };
+  }
+  const row = async (t: { project: ReturnType<typeof createProject> }, dir: string, name: string) => (await t.project.list(dir)).find(e => e.name === name);
+
+  it('closes a Document and keeps its file, and opening it again is the same Document', async () => {
+    const t = await opened();
+    expect(t.project.closeDocs([t.hall])).toBe(true);
+    expect([t.store.info(t.hall), t.project.pending(), t.project.removed(), await row(t, '', 'hall.scene.json')]).toEqual([undefined, false, [], { name: 'hall.scene.json', kind: 'file' }]);
+    await t.project.save();
+    expect(t.fs.disk.has('hall.scene.json')).toBe(true);
+    expect(await t.project.openFile('hall.scene.json')).toBe(t.hall);
+    t.store.change(t.hall, 'Edit', () => ({ n: 5 }));
+    // All the way back and forth again.
+    const ends = () => t.store.get(t.hall);
+    for (const want of [{ n: 1 }, undefined, { n: 1 }]) t.undo.undo(), expect(ends()).toEqual(want);
+    expect(t.project.pathOf(t.hall)).toBe('hall.scene.json');
+    for (const want of [undefined, { n: 1 }, { n: 5 }]) t.undo.redo(), expect(ends()).toEqual(want);
+    await t.project.save();
+    expect(t.fs.disk.get('hall.scene.json')).toBe(docFileText('scene', { n: 5 }));
+    expect(t.fs.disk.size).toBe(5);
+    // Deleting it now does remove the file.
+    t.store.delete(t.hall);
+    expect(t.project.removed()).toEqual(['hall.scene.json']);
+  });
+  it('asks before changes are lost, and does not close what has no file', async () => {
+    const asked: string[] = [];
+    let yes = false;
+    const t = await opened(m => (asked.push(m), yes));
+    t.store.change(t.hall, 'Edit', () => ({ n: 5 }));
+    expect(await t.project.closeDocs([t.hall])).toBe(false);
+    expect([asked, !!t.store.info(t.hall)]).toEqual([['Close “hall” and lose the changes that are not saved?'], true]);
+    yes = true;
+    expect(await t.project.closeDocs([t.hall, t.a])).toBe(true);
+    expect(asked[1]).toBe('Close 2 things and lose the changes that are not saved in “hall”?');
+    t.undo.undo();
+    expect([t.store.get(t.hall), t.project.unsaved(t.hall), t.project.unsaved(t.a)]).toEqual([{ n: 5 }, true, false]);
+    const fresh = t.store.add({ kind: 'scene', name: 'New' }, {});
+    expect([t.project.canClose(fresh), t.project.closeDocs([fresh])]).toEqual([false, false]);
+    expect(t.notes.at(-1)).toMatch(/“New” has no file yet/);
+  });
+  it('says which file a Document only shows, and opens that as text too', async () => {
+    const t = await opened();
+    expect([t.project.opensAs('shed.obj'), t.project.opensAs('notes.txt'), t.project.opensAs('hall.scene.json')]).toEqual([['scene', 'text'], ['text'], ['scene']]);
+    const a = (await t.project.openFile('shed.obj'))!;
+    expect([t.project.looksAt(a), t.project.dirOf(a), t.project.canClose(a)]).toEqual(['shed.obj', '', true]);
+    t.project.moveEntries({ paths: ['shed.obj'], to: 'art' });
+    expect([t.project.looksAt(a), t.project.dirOf(a)]).toEqual(['art/shed.obj', 'art']);
+    // Its file goes, and what shows it.
+    t.project.deleteEntries({ paths: ['art/shed.obj'] });
+    expect(t.store.info(a)).toBeUndefined();
+    t.undo.undo();
+    expect(t.project.looksAt(a)).toBe('art/shed.obj');
+    const b = (await t.project.openFile('art/shed.obj', 'text'))!;
+    expect([t.store.info(b)!.kind, t.project.pathOf(b), await t.project.openFile('art/shed.obj', 'scene'), await t.project.openFile('art/shed.obj', 'text')]).toEqual(['text', 'art/shed.obj', a, b]);
+    expect(await t.project.openFile('notes.txt', 'scene')).toBeUndefined();
+    t.store.change(a, 'Edit', () => ({ n: 1 }));
+    expect(t.project.looksAt(a)).toBeUndefined();
+  });
+  it('keeps one thing that was to be deleted, whatever was done since', async () => {
+    const t = await opened();
+    t.project.deleteEntries({ paths: ['art'] });
+    t.project.deleteEntries({ paths: ['notes.txt'] });
+    t.store.delete(t.hall);
+    expect((await row(t, '', 'art'))?.change).toBe('deleted');
+    expect(t.project.keepEntry('art')).toBe(true);
+    expect(t.project.keepEntry('hall.scene.json')).toBe(true);
+    expect(Object.fromEntries((await t.project.list('')).map(e => [e.name, e.change]))).toEqual({ 'hall.scene.json': undefined, 'notes.txt': 'deleted', 'shed.obj': undefined, art: undefined });
+    expect(await t.project.openFile('art/a.scene.json')).toBe(t.a);
+    // Back to where all three go, and forth again.
+    for (let i = 0; i < 3; i++) t.undo.undo();
+    expect((await t.project.list('')).filter(e => e.change === 'deleted').map(e => e.name).sort()).toEqual(['art', 'hall.scene.json', 'notes.txt']);
+    for (let i = 0; i < 3; i++) t.undo.redo();
+    await t.project.save();
+    expect([...t.fs.disk.keys()].sort()).toEqual(['art/a.scene.json', 'art/b.txt', 'hall.scene.json', 'shed.obj']);
+    expect(t.project.keepEntry('shed.obj')).toBe(false);
+  });
+  it('does not keep what has lost its name', async () => {
+    const t = await opened();
+    t.project.deleteEntries({ paths: ['notes.txt'] });
+    t.project.renameEntry('shed.obj', 'notes.txt');
+    expect(t.project.keepEntry('notes.txt')).toBe(false);
+    expect(t.notes.at(-1)).toMatch(/something else/);
   });
 });
 

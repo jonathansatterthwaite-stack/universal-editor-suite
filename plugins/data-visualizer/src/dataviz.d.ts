@@ -14,7 +14,9 @@ export interface VizHost {
   languages: Record<Lang, string>;
   setLanguage(lang: Lang): void;
   /** What of the file is not shown, and why, if anything. */
-  problem(): string | undefined;
+  problem(): { line: number; text: string } | undefined;
+  /** Go to a line of the file in a Text Editor. */
+  showLine(line: number): void;
   /** Whether code besides the collections says this name. */
   uses(name: string): boolean;
   /** Why the collections cannot be in this order, if something is against it. */

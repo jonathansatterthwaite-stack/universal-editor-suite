@@ -22,6 +22,8 @@ export interface SelectorDeps {
   onShown(f: () => void): () => void;
   /** The kinds whose file is its text. */
   plain(): string[];
+  /** Whether it can be opened again from its file. */
+  canClose(doc: string): boolean;
   run(command: string, args: unknown): unknown;
   popup(anchor: HTMLElement, items: MenuItem[]): void;
 }
@@ -156,6 +158,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
       'sep',
       ...kinds.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },
+      { label: 'Close', disabled: !cur || !d.canClose(cur), run: () => cur && d.run('project.close', { docs: [cur] }) },
       { label: 'Delete', disabled: !cur, run: () => cur && d.run('data.delete', { doc: cur }) },
       ...(d.formats(kind()).length || canImport() ? ['sep' as const] : []),
       ...(canImport() ? [{ label: 'Import…', run: importFile }] : []),

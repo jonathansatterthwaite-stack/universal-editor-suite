@@ -24,9 +24,6 @@ const CSS = `
 .ph-hbtn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .ph-hbtn.on { background: var(--accent-soft) !important; color: var(--text) !important; }
 .ph-canvas { position: absolute; inset: 0; display: block; }
-.ph-tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-dim) !important; font-size: 15px; }
-.ph-tool:hover { background: var(--button-bg) !important; }
-.ph-tool.on { background: var(--accent) !important; color: var(--on-accent) !important; }
 .ph-info { position: absolute; inset: 0; padding: 14px 16px; overflow: auto; user-select: text; }
 .ph-info h2 { margin: 14px 0 8px; font-size: 14px; }
 .ph-info h2:first-child { margin-top: 0; }
@@ -69,13 +66,13 @@ export const canvasDemo: EditorType<{ shape: Shape; hue: number }> = {
     const hueBtn = h('button', { class: 'ph-hbtn', type: 'button', textContent: 'Colour', title: 'Next colour' });
     hueBtn.addEventListener('click', () => (hue = (hue + 47) % 360));
     const tools: Record<Shape, HTMLButtonElement> = {
-      circle: h('button', { class: 'ph-tool', type: 'button', textContent: '●', title: 'Circles' }),
-      square: h('button', { class: 'ph-tool', type: 'button', textContent: '■', title: 'Squares' }),
-      triangle: h('button', { class: 'ph-tool', type: 'button', textContent: '▲', title: 'Triangles' }),
+      circle: h('button', { type: 'button', textContent: '●', title: 'Circles' }),
+      square: h('button', { type: 'button', textContent: '■', title: 'Squares' }),
+      triangle: h('button', { type: 'button', textContent: '▲', title: 'Triangles' }),
     };
     const pick = (s: Shape) => {
       shape = s;
-      for (const [k, b] of Object.entries(tools)) b.classList.toggle('on', k === s);
+      for (const [k, b] of Object.entries(tools)) b.setAttribute('aria-pressed', String(k === s));
     };
     for (const [k, b] of Object.entries(tools)) b.addEventListener('click', () => pick(k as Shape));
     // Frames come from the window the canvas is in: the app can have several, and a covered one gets none.
@@ -301,7 +298,7 @@ export function shapesFrom(from: Json): SceneShape[] {
 export const sceneKind: DocumentKind = {
   id: 'scene',
   create: () => ({ width: 640, height: 400, background: '#1f2329', shapes: [] }),
-  items: data => shapesOf(data).map(s => ({ id: s.id, name: s.name, type: s.shape })),
+  items: data => shapesOf(data).map((s, i) => ({ id: s.id, name: s.name, type: s.shape, rename: `/shapes/${i}/name` })),
   itemName: (data, item) => shapesOf(data).find(s => s.id === item)?.name,
   describe(data, item): PropertyPanel[] {
     if (item === undefined) {

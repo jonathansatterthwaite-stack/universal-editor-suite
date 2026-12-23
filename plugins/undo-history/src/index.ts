@@ -268,6 +268,8 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
       }
       reveal();
     }
+    /** The step the keys came to shows its picture, as it does under the pointer. */
+    const look = () => (el => el && ctx.tooltips.show(el))(list.querySelector('.current'));
     const reveal = () => list.querySelector('.current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
     list.addEventListener('click', e => {
@@ -298,13 +300,15 @@ export const undoHistoryEditor: EditorType<{ calls?: boolean }> = {
         const ends = endsOf(ctx.history.all()), end = ctx.history.steps().at(-1);
         const to = ends[ends.findIndex(s => s.id === end?.id) + (e.key === 'PageUp' ? -1 : 1)];
         e.preventDefault();
-        return to && ctx.history.goToStep(to.id);
+        if (to) ctx.history.goToStep(to.id), look();
+        return;
       }
       const at = ctx.history.position();
       const to = { ArrowUp: at - 1, ArrowLeft: at - 1, ArrowDown: at + 1, ArrowRight: at + 1, Home: 0, End: ctx.history.steps().length }[e.key];
       if (to === undefined) return;
       e.preventDefault();
       ctx.history.goTo(to);
+      look();
     });
 
     // In a row, the mouse wheel scrolls along it.

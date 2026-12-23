@@ -368,7 +368,13 @@ import { keepFolds, morph, panel } from './panel';
       // What of the file is not here, and why.
       const p = host && host.problem();
       problemEl.hidden = !p;
-      problemEl.textContent = p || '';
+      if (p) {
+        const go = document.createElement('button');
+        go.type = 'button'; go.className = 'dv-goline'; go.textContent = `Show Line ${p.line}`;
+        go.title = 'Go to that line in a Text Editor. If none is open, one opens beside this.';
+        go.onclick = () => host.showLine(p.line);
+        problemEl.replaceChildren(p.text + ' ', go);
+      } else problemEl.textContent = '';
     }
 
     // ---------- Linked-list Reference arrows ----------
@@ -506,21 +512,22 @@ import { keepFolds, morph, panel } from './panel';
         render(); toast(r.no, 'err');
         return;
       }
-      hist[cur].state = clone(r.state);
+      hist[cur].state = r.state;
       // It has other names or kinds there, as a set is a list in JSON.
       if (!r.same) { S = clone(r.state); render(); }
     }
     // ---------- The Document changed outside this editor: Undo/Redo (here or anywhere), Properties, another Area ----------
     // `hist` is this Document's part of the one Undo history, kept for Replay: Undo and Redo move along it, and a
-    // change made elsewhere becomes a new step. The list the user sees is the Undo History editor.
+    // change made elsewhere becomes a new step. The list the user sees is the Undo History editor. Its states are the
+    // Document's own: frozen, and sharing what did not change, so a long history of a big Document stays small.
     function fromHost(state, cause, label) {
       if (writing) return;
       if (stepper.running) stepper.stop();   // the data it was showing is gone
       const st = JSON.stringify(state), at = i => hist[i] && JSON.stringify(hist[i].state) === st;
       if (cause === 'undo' && at(cur - 1)) cur--;
       else if (cause === 'redo' && at(cur + 1)) cur++;
-      else if (cause !== 'undo') { hist = hist.slice(0, cur + 1); hist.push({ label, code: null, state: clone(state) }); cur = hist.length - 1; }
-      else { hist = [{ label: 'start', code: null, state: clone(state) }]; cur = 0; }
+      else if (cause !== 'undo') { hist = hist.slice(0, cur + 1); hist.push({ label, code: null, state }); cur = hist.length - 1; }
+      else { hist = [{ label: 'start', code: null, state }]; cur = 0; }
       showState(clone(state), hist[cur].code);
     }
     // Can the Representation on screen draw this state? A Graph needs its schema and Bindings, a Table its Binding.
@@ -1854,8 +1861,8 @@ import { keepFolds, morph, panel } from './panel';
     function toolbar() {
       if (!R.toolbar) return;
       const tips = TOOL_TIPS[o.rep], repName = (REPS.find(([k]) => k === o.rep) || [, o.rep])[1];
-      R.toolbar.innerHTML = TOOLS.map(([t, icn]) => `<button class="tool${tool === t ? ' active' : ''}" data-tool="${t}" title="${esc(tips[t] || `${t[0].toUpperCase() + t.slice(1)}: not available in ${repName}`)}"${tips[t] ? '' : ' disabled'}>${icn}</button>`).join('') +
-        `<div class="tool-sep"></div><button class="tool" data-newcol title="${NEWCOL.has(o.rep) ? 'New collection' : `New collection: switch to Cards to see it`}"${NEWCOL.has(o.rep) ? '' : ' disabled'}>${ICON.newcol}</button>`;
+      R.toolbar.innerHTML = TOOLS.map(([t, icn]) => `<button type="button" aria-pressed="${tool === t}" data-tool="${t}" title="${esc(tips[t] || `${t[0].toUpperCase() + t.slice(1)}: not available in ${repName}`)}"${tips[t] ? '' : ' disabled'}>${icn}</button>`).join('') +
+        `<hr><button type="button" data-newcol title="${NEWCOL.has(o.rep) ? 'New collection' : `New collection: switch to Cards to see it`}"${NEWCOL.has(o.rep) ? '' : ' disabled'}>${ICON.newcol}</button>`;
     }
     const LITERAL = {
       list: { name: 'items', vals: [5, 3, 8] },

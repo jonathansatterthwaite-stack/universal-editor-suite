@@ -14,8 +14,8 @@
  *   Code, Cost, Operations, Step through, the Graph's panels) goes to Properties too, as Editor panels.
  * - Messages use `ctx.notify`; menus use `ctx.menu`.
  */
-import type { OutlineItem, DocumentKind, EditorType, Field, Json, PluginContext, PropertyList, PropertyPanel, PropertyRow } from '@chimerikal/plugin-api';
-import { LANGS, besideOf, copied, fromText, pasted, removed, type Copied, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
+import type { OutlineItem, DocumentFormat, DocumentKind, EditorType, Field, Json, PluginContext, PropertyList, PropertyPanel, PropertyRow } from '@chimerikal/plugin-api';
+import { LANGS, besideOf, copied, fromText, itemAt, pasted, removed, type Copied, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import './base.css';
@@ -78,10 +78,10 @@ const equal = (a: unknown, b: unknown): boolean => {
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => equal(x[k], y[k]));
 };
 /** What of a file cannot be shown, in words. */
-export function problemOf(d: Data): string | undefined {
+export function problemOf(d: Data): { line: number; text: string } | undefined {
   const { problem } = read(d.text, d.lang);
-  if (problem) return `Line ${problem.line}: ${problem.message}. ${d.vars.length ? 'What could be read is shown' : 'Nothing of it can be shown'} until that is put right in a Text Editor.`;
-  return d.vars.length || !d.text.trim() ? undefined : `Nothing in this file is data to show: no list, dict or other collection is given a name in it. A Text Editor shows its text.`;
+  if (problem) return { line: problem.line, text: `Line ${problem.line}: ${problem.message}. ${d.vars.length ? 'What could be read is shown' : 'Nothing of it can be shown'} until that is put right in a Text Editor.` };
+  return d.vars.length || !d.text.trim() ? undefined : { line: 1, text: `Nothing in this file is data to show: no list, dict or other collection is given a name in it. A Text Editor shows its text.` };
 }
 
 export const dataVisualizer: EditorType<DataVizState> = {
@@ -146,6 +146,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
             languages: Object.fromEntries(Object.entries(LANGS).map(([l, x]) => [l, x.title])) as Record<Lang, string>,
             setLanguage: language => void ctx.commands.run('dataviz.language', { doc: d, language }),
             problem: () => (ctx.data.info(d) ? problemOf(now()) : undefined),
+            showLine: line => void ctx.commands.run('text.goToLine', { doc: d, line }),
             uses: name => usedElsewhere(now(), name),
             stuck: names => {
               const { text, lang } = now(), r = lang === 'json' ? undefined : reordered(text, lang, names);
@@ -339,16 +340,16 @@ function itemsList(c: Coll, ptr: string, l: Lang): PropertyList {
 function outline(data: Json): OutlineItem[] {
   const vars = varsOf(data), l = langIn(data);
   const pyLit = (v: unknown) => DataViz.lit(v, l);
-  const walk = (c: Coll, path: string, depth: number): OutlineItem[] =>
+  const walk = (c: Coll, path: string, depth: number, ptr: string): OutlineItem[] =>
     c.items.slice(0, 200).map((it, i) => {
       const sub = c.kind === 'dict' ? `[${pyLit(it.k)}]` : c.kind === 'record' ? `.${String(it.k)}` : c.kind === 'set' ? pyLit(it.v) : `[${i}]`;
-      const kids = isColl(it.v) && depth < 6 ? walk(it.v, path + sub, depth + 1) : [];
+      const kids = isColl(it.v) && depth < 6 ? walk(it.v, path + sub, depth + 1, `${ptr}/items/${i}/v`) : [];
       const name = isColl(it.v) || c.kind === 'set' ? sub : `${sub} = ${pyLit(it.v)}`;
-      return { id: it.id, name: name.length > 48 ? `${name.slice(0, 47)}…` : name, type: typeOf(it.v, l), ...(kids.length ? { children: kids } : {}) };
+      return { id: it.id, name: name.length > 48 ? `${name.slice(0, 47)}…` : name, type: typeOf(it.v, l), ...((c.kind === 'dict' || c.kind === 'record') && !c.type && typeof it.k === 'string' ? { rename: `${ptr}/items/${i}/k` } : {}), ...(kids.length ? { children: kids } : {}) };
     });
-  return vars.map(v => {
-    const kids = walk(v, v.name ?? '?', 0);
-    return { id: v.id, name: v.name ?? '?', type: typeOf(v, l), ...(kids.length ? { children: kids } : {}) };
+  return vars.map((v, i) => {
+    const kids = walk(v, v.name ?? '?', 0, `/vars/${i}`);
+    return { id: v.id, name: v.name ?? '?', type: typeOf(v, l), ...(v.name === undefined ? {} : { rename: `/vars/${i}/name` }), ...(kids.length ? { children: kids } : {}) };
   });
 }
 
@@ -368,7 +369,7 @@ export const dataKind: DocumentKind = {
     if (item === undefined) {
       const d = dataOf(data), problem = problemOf(d);
       return [
-        { title: 'File', fields: [{ label: 'Written in', type: 'choice', value: l, options: Object.entries(LANGS).map(([value, x]) => ({ value, label: x.title })), command: { id: 'dataviz.language', arg: 'language' } }, { label: 'Lines', value: d.text.split(/\r\n?|\n/).length }, ...(problem ? [{ label: 'Not shown', value: problem }] : [])] },
+        { title: 'File', fields: [{ label: 'Written in', type: 'choice', value: l, options: Object.entries(LANGS).map(([value, x]) => ({ value, label: x.title })), command: { id: 'dataviz.language', arg: 'language' } }, { label: 'Lines', value: d.text.split(/\r\n?|\n/).length }, ...(problem ? [{ label: 'Not shown', value: problem.text }] : [])] },
         { title: 'Collections', fields: [], list: {
           path: '/vars',
           noun: 'collection',
@@ -417,6 +418,7 @@ export const dataKind: DocumentKind = {
       ...inner,
     ];
   },
+  itemAt: (data, at) => itemAt(dataOf(data), at),
   // Its file is only its text: they go beside it. What an Item has is in the data itself.
   custom: (_data, item) => (item === undefined ? '/beside/properties' : undefined),
   clipboard: {
@@ -436,6 +438,7 @@ export const dataKind: DocumentKind = {
 
 export const editors = [dataVisualizer];
 export const documentKinds = [dataKind];
+export const formats: DocumentFormat[] = [{ id: 'dataviz.file', read: async (f, host) => ({ text: await host.text(f) }) }];
 
 const reducedOf = (v: Json) => (v === 'on' ? true : v === 'off' ? false : null);
 

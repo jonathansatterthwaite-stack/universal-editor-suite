@@ -20,6 +20,7 @@ Editors that show a Document have a **Document selector** in the header, after t
 - **+** makes a new Document
 - the **bin** deletes it. The Area is then empty, and offers a new Document or the others you have. Ctrl+Z brings the
   deleted one back.
+- **Close**, in the menu of the document button, closes a saved Document and leaves its file alone
 
 **New** in the File menu makes a Document of any kind.
 
@@ -39,7 +40,7 @@ desktop app.
 - **File › Save** (Ctrl+S) writes every Document that has changed. The first time, it asks for a folder.
 - **File › Save As…** (Ctrl+Shift+S) writes all of them to another folder.
 - **File › Open Folder…** (Ctrl+O) opens a folder you saved before, with every Document in it.
-- **File › Open Recent…** lists the folders you had open before.
+- **File › Open Recent…** lists the folders you had open before. Two with the same name also say when you opened them last.
 - **File › New Project** closes everything and starts empty. It has no folder until you save.
 
 An orange dot marks what is not saved yet: in the Outliner, and beside the Project's name at the top left.
@@ -57,6 +58,8 @@ Good to know:
   at the last save.
 - Files saved before December 2026 that end in `.flow.json`, `.text.json` or `.data.json` still open. They become
   `.richtext.json`, `.txt` and `.py` at the next save.
+- If another program changes the file of a Document you have open, the app reads it again when you come back to its window.
+  If you changed it here as well, Save asks before it writes over the other version.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
   in this browser, so save to a folder anything you want to keep.
 
@@ -69,8 +72,6 @@ to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it op
 - Files like these open when you ask, not with the folder. That includes a Text or Data you saved here before.
 - Such a Document goes by its whole file name. Give it a name with another ending and the file gets that too. A new Text
   is saved as `.txt` and new Data as `.py`, unless the name already has an ending, such as `to do.md`.
-- If another program changes a file you have open, the app reads it again when you come back to its window. If you changed
-  it here as well, Save asks before it writes over the other version.
 - A file has to be text in UTF-8, as nearly all are, and no bigger than 2 MB. The app says so if it is not. A `.txt`, `.md` or
   `.html` file in another character set can be [imported](#import-files) instead, which makes a copy.
 
@@ -113,6 +114,7 @@ Use **File › Import Document…**, or drop files or a folder on the window.
 | Plain text (`.txt`) | a Text, which you can [make Rich Text](writing.md#make-it-rich-text-and-back) |
 | Markdown (`.md`) | a Rich Text |
 | HTML (`.html`) | a Rich Text |
+| Data (`.py`, `.json`, `.js`) | [Data](data-visualizer.md#your-data-is-a-code-file) |
 | A 3D model (`.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`) | a [3D Scene](3d-viewer.md#open-a-model) with the model in it |
 
 Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is

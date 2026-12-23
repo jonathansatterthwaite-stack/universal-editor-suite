@@ -8,6 +8,13 @@ export const textOf = (data: Json | undefined) => (data && typeof data === 'obje
 /** The text as it is shown and written in: a text field knows only one kind of line ending, and no mark in front. */
 export const shown = (text: string) => text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
 
+/** The place in the text itself of one in `shown(text)`. */
+export function placeIn(text: string, at: number): number {
+  let i = text.startsWith('\ufeff') ? 1 : 0;
+  for (; at > 0 && i < text.length; at--) i += text[i] === '\r' && text[i + 1] === '\n' ? 2 : 1;
+  return i;
+}
+
 const NEWLINE = /\r\n?|\n/g;
 /**
  * What was typed, as it goes in the file: `now` is `shown(old)` after an edit. Every line that was there keeps its

@@ -16,15 +16,17 @@ Document in the tree, it stays closed.
 - Double-click a Document, or press **Enter**, to show it in an editor. The same opens any
   [text file](documents.md#text-files-in-the-folder) or [3D model](3d-viewer.md#open-a-model). Other files, such as pictures, are listed but cannot be opened here.
 - Right-click for more, such as duplicating and exporting.
+- **Open as Text**, in that menu, opens a file as text that a double-click opens as something else, such as an `.obj` model.
+- **Close**, in that menu, closes Documents you are done with. Their files stay in the folder. File › Close Document does the same.
 - What is inside a Drawing or Data can be [copied, pasted and deleted](documents.md#copy-and-paste) here too, several at once.
 
 ### Arrange the folder
 
 - **Make a folder:** right-click where it should go and choose **Folder**, then type its name.
 - **Make a Document:** right-click a folder and choose a kind. The **+** in the header does the same for the folder you are in.
-- **Rename:** press **F2**.
+- **Rename:** press **F2**. This also renames a shape, a collection or a 3D object.
 - **Move:** drag it to another folder, or to the empty space below to put it in the top folder. You can also right-click it and choose **Move to Folder…**.
-- **Delete:** press **Delete**.
+- **Delete:** press **Delete**. To take that back later, right-click the crossed-out row and choose **Don't Delete**.
 
 **Nothing on your disk changes until you save.** Until then, an orange dot marks what is new, moved, renamed or changed, and what
 you deleted is crossed out. Point at one to see what Save will do. Ctrl+Z undoes any of it.
@@ -84,7 +86,7 @@ file beside it, `notes.txt.view.json`. Keep the two together.
 
 Undo History lists every step, oldest first. Click one to go back or forward to it. The steps after it stay in the list, dimmed.
 
-Rest the pointer on a step to see a small picture of the window as it was then. A step that another one followed at once has
+Rest the pointer on a step, or go to it with the arrow keys, to see a small picture of the window as it was then. A step that another one followed at once has
 no picture until you go to it.
 
 ### Timelines

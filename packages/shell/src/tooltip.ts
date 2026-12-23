@@ -13,6 +13,14 @@ export type TipSource = string | Tooltip | (() => string | Tooltip | undefined);
 /** Rich tooltips, by element. One map for every window: an element is only ever in one. */
 const rich = new WeakMap<Element, TipSource>();
 
+/** What `showTooltip` sends an element's window. */
+const ASK = 'ck-tooltip';
+/**
+ * Show an element's tooltip as if the pointer rested on it, such as for the row of a list that the arrow keys are at. The
+ * next key, a press or the pointer coming over something else takes it away.
+ */
+export const showTooltip = (el: Element) => void el.dispatchEvent(new CustomEvent(ASK, { bubbles: true }));
+
 /** Give an element a rich tooltip (`undefined` takes it off). Returns a function that takes this one off. */
 export function setTooltip(el: Element, tip: TipSource | undefined): () => void {
   if (tip === undefined) rich.delete(el);
@@ -253,7 +261,18 @@ export function installTooltips(view: Window, root: HTMLElement, o: TipOptions):
     pointer = { x: e.clientX, y: e.clientY };
     if (e.pointerType === 'touch') return;
     const t = find(e.target);
-    if (t === target) return;
+    if (t !== target) enter(t);
+  };
+  /** The keyboard is at it. A large element has no pointer near it: its tooltip goes to its middle. */
+  const at = (e: Event) => {
+    const el = e.target as HTMLElement;
+    if (e.type === 'focusin' && (!has(el) || !el.matches(':focus-visible') || el.matches('input:not([type=checkbox], [type=radio], [type=button]), textarea, [contenteditable]'))) return;
+    const r = el.getBoundingClientRect();
+    pointer = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    enter(find(el));
+  };
+  const blurred = (e: FocusEvent) => e.target === target && leave();
+  const enter = (t: HTMLElement | undefined) => {
     leave();
     if (!t) return;
     target = t;
@@ -282,6 +301,9 @@ export function installTooltips(view: Window, root: HTMLElement, o: TipOptions):
 
   doc.addEventListener('pointerover', over, true);
   doc.addEventListener('pointerout', out, true);
+  doc.addEventListener(ASK, at);
+  doc.addEventListener('focusin', at);
+  doc.addEventListener('focusout', blurred);
   doc.addEventListener('pointermove', move, { capture: true, passive: true });
   doc.addEventListener('pointerdown', press, true);
   doc.addEventListener('keydown', press, true);
@@ -291,6 +313,9 @@ export function installTooltips(view: Window, root: HTMLElement, o: TipOptions):
     leave();
     doc.removeEventListener('pointerover', over, true);
     doc.removeEventListener('pointerout', out, true);
+    doc.removeEventListener(ASK, at);
+    doc.removeEventListener('focusin', at);
+    doc.removeEventListener('focusout', blurred);
     doc.removeEventListener('pointermove', move, true);
     doc.removeEventListener('pointerdown', press, true);
     doc.removeEventListener('keydown', press, true);

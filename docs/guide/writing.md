@@ -71,7 +71,8 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
   pointer on a link to see where it goes before you open it.
 - Web pages open in your browser. An address such as `notes/plan.txt` opens that file from your folder, starting where this
   Document is saved. One such as `#pictures` goes to the heading with that name.
-- Ctrl+click also works in Markdown, and on addresses written out in plain text.
+- Ctrl+click also works in Markdown, and on addresses written out in plain text. While the cursor is in one, the header
+  has an **Open Link** button.
 
 ### Pictures
 

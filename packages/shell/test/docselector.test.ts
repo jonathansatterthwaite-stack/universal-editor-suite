@@ -23,6 +23,7 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
     templates: () => [],
     formats: () => [],
     plain: () => [],
+    canClose: () => false,
     current: () => shown,
     onShown: f => (heard.add(f), () => void heard.delete(f)),
     run: (id, a) => {

@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { describe as describeRich } from '../src/model';
-import { shown, textFormat, textKind, typed, withEndings } from '../src/text';
+import { placeIn, shown, textFormat, textKind, typed, withEndings } from '../src/text';
 
 describe('plain text', () => {
   it('keeps the line endings and the byte order mark of a file', () => {
@@ -26,6 +26,10 @@ describe('plain text', () => {
     const ends = (t: string) => textKind.describe!({ text: t })[0]!.fields.find(f => f.label === 'Line endings')?.value;
     expect(['a', 'a\n', 'a\r\n', 'a\r\nb\n'].map(ends)).toEqual([undefined, '\n', '\r\n', 'mixed']);
     expect(await textFormat.read!(new Blob(['a\r\nb']), { text: (f: Blob) => f.text() } as never)).toEqual({ text: 'a\r\nb' });
+  });
+  it('finds the place in the file of one on screen', () => {
+    const t = '\ufeffa\r\nb\nc\rd';
+    expect([...shown(t)].map((_, i) => t[placeIn(t, i)])).toEqual(['a', '\r', 'b', '\n', 'c', '\r', 'd']);
   });
   it('makes every line end the same way', () => {
     expect([withEndings('a\r\nb\nc\rd', '\n'), withEndings('a\nb\r\n', '\r\n'), withEndings('a', '\n')]).toEqual(['a\nb\nc\nd', 'a\r\nb\r\n', 'a']);

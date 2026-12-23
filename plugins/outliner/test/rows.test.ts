@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutlineItem, ProjectEntry } from '@chimerikal/plugin-api';
-import { busyFolders, canDrop, dropDir, hasPlace, rowRange, treeKeyMove, treeRows, type TreeDoc } from '../src/rows';
+import { busyFolders, canDrop, canRename, dropDir, hasPlace, rowRange, treeKeyMove, treeRows, valueAt, type TreeDoc } from '../src/rows';
 import { emptyFolder, withListing, type FolderData } from '../src/tree';
 
 const f = (name: string, more: Partial<ProjectEntry> = {}): ProjectEntry => ({ name, kind: 'file', ...more });
@@ -31,6 +31,20 @@ describe('the tree', () => {
     expect(rows[2]).toMatchObject({ key: 'd:m', dir: 'art/in', parent: 'f:art/in' });
     expect(rows[3]).toMatchObject({ key: 'f:art/ref.png', was: 'ref.png', dir: 'art' });
     expect(rows[5]).toMatchObject({ hasChildren: false, expanded: false });
+  });
+
+  it('shows a file and the Document that only shows it as one row, unless the file is open as something else', () => {
+    const seen: TreeDoc = { id: 'a', name: 'z', note: 'scene', dir: '', looksAt: 'z.md' };
+    const row = (docs: TreeDoc[]) => treeRows(folder, docs, itemsOf, new Set()).filter(r => r.name.startsWith('z'));
+    expect(row([seen])).toMatchObject([{ key: 'd:a', kind: 'doc', name: 'z.md', path: 'z.md', doc: 'a', hasChildren: true }]);
+    expect(row([seen, doc('t', 'z.md', '', 'z.md')]).map(r => [r.key, r.path])).toEqual([['d:a', undefined], ['d:t', undefined]]);
+    // Its file is not in the folder any more.
+    expect(row([{ ...seen, looksAt: 'gone.md' }]).map(r => r.key)).toEqual(['d:a', 'f:z.md']);
+  });
+  it('knows which Items can be renamed, and what they are called now', () => {
+    const rows = treeRows(undefined, [doc('q', 'Q')], () => [{ id: '1', name: '[\'k\'] = 5', rename: '/a~1b/0/k' }, { id: '2', name: '[0]' }], new Set(['d:q']));
+    expect(rows.map(canRename)).toEqual([true, true, false]);
+    expect([valueAt({ 'a/b': [{ k: 'k' }] }, rows[1]!.rename!), valueAt({}, '/x/y')]).toEqual(['k', undefined]);
   });
 
   it('says which folders hold something to save', () => {

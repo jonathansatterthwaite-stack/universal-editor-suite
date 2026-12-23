@@ -102,7 +102,7 @@ export function createFiles(viewOf: () => Window = () => window): HostFiles {
     emit();
     return info(s);
   }
-  const info = (s: Saved): FolderInfo => ({ id: s.id, name: s.name, ready: ready.has(s.id) });
+  const info = (s: Saved): FolderInfo => ({ id: s.id, name: s.name, ready: ready.has(s.id), opened: s.opened });
 
   async function dir(folder: string, path: string, create = false): Promise<DirHandle> {
     const s = saved.get(folder);

@@ -3,7 +3,7 @@
  * place in it and the Document's Items (`ctx.data.items`) under it; or just the Documents while no folder is open.
  * These functions decide what the rows are and where the keys move; the editor (index.ts) draws them.
  */
-import type { OutlineItem, ProjectEntry } from '@chimerikal/plugin-api';
+import type { Json, OutlineItem, ProjectEntry } from '@chimerikal/plugin-api';
 import { byName, join, type FolderData } from './tree';
 
 export interface Row {
@@ -16,11 +16,13 @@ export interface Row {
   expanded: boolean;
   /** The row it is under. */
   parent?: string;
-  /** The folder it is in, and for a folder or file where it is itself. */
+  /** The folder it is in, and for a folder or file where it is itself. A Document has a `path` only if it just shows that file. */
   dir: string;
   path?: string;
   doc?: string;
   item?: string;
+  /** For an Item: where its name is in the data, if it can be changed. */
+  rename?: string;
   /** Items in it without a row of their own. */
   holds?: string[];
   /** The kind's title for a Document, the Item's type for an Item. */
@@ -37,6 +39,8 @@ export interface TreeDoc {
   note: string;
   dir: string;
   path?: string;
+  /** The file it only shows: they are one row, the file's. */
+  looksAt?: string;
 }
 
 export const docKey = (doc: string) => `d:${doc}`;
@@ -46,17 +50,17 @@ export const pathKey = (path: string) => `f:${path}`;
 /** The rows to show. `open` holds the keys of what is expanded: everything is closed until it is opened. */
 export function treeRows(folder: FolderData | undefined, docs: readonly TreeDoc[], itemsOf: (doc: string) => OutlineItem[], open: ReadonlySet<string>): Row[] {
   const out: Row[] = [];
-  const addDoc = (d: TreeDoc, depth: number, parent?: string) => {
+  const addDoc = (d: TreeDoc, depth: number, parent?: string, file?: Partial<Row> & { name: string }) => {
     const key = docKey(d.id);
     const items = itemsOf(d.id);
     const expanded = items.length > 0 && open.has(key);
     const under = parent === undefined ? {} : { parent };
-    out.push({ key, kind: 'doc', name: d.name, note: d.note, depth, hasChildren: items.length > 0, expanded, dir: d.dir, doc: d.id, ...under });
+    out.push({ key, kind: 'doc', name: d.name, note: d.note, depth, hasChildren: items.length > 0, expanded, dir: d.dir, doc: d.id, ...under, ...file });
     const walk = (list: OutlineItem[], at: number, above: string) => {
       for (const it of list) {
         const k = itemKey(d.id, it.id), kids = it.children ?? [];
         const ex = kids.length > 0 && open.has(k);
-        out.push({ key: k, kind: 'item', name: it.name, ...(it.type ? { note: it.type } : {}), ...(it.holds ? { holds: it.holds } : {}), depth: at, hasChildren: kids.length > 0, expanded: ex, parent: above, dir: d.dir, doc: d.id, item: it.id });
+        out.push({ key: k, kind: 'item', name: it.name, ...(it.type ? { note: it.type } : {}), ...(it.holds ? { holds: it.holds } : {}), ...(it.rename === undefined ? {} : { rename: it.rename }), depth: at, hasChildren: kids.length > 0, expanded: ex, parent: above, dir: d.dir, doc: d.id, item: it.id });
         if (ex) walk(kids, at + 1, k);
       }
     };
@@ -67,7 +71,12 @@ export function treeRows(folder: FolderData | undefined, docs: readonly TreeDoc[
     return out;
   }
   const inDir = new Map<string, TreeDoc[]>(), files = new Set<string>();
+  const looks = new Map<string, TreeDoc>(), own = new Set(docs.map(d => d.path));
   for (const d of docs) {
+    if (d.looksAt !== undefined && !own.has(d.looksAt) && !looks.has(d.looksAt) && folder.items[d.looksAt]?.kind === 'file') {
+      looks.set(d.looksAt, d);
+      continue;
+    }
     const there = inDir.get(d.dir);
     if (there) there.push(d);
     else inDir.set(d.dir, [d]);
@@ -91,6 +100,7 @@ export function treeRows(folder: FolderData | undefined, docs: readonly TreeDoc[
     }
     for (const x of leaves.sort((a, b) => byName(a.name, b.name))) {
       if ('doc' in x) addDoc(x.doc, depth, parent);
+      else if (looks.has(x.path)) addDoc(looks.get(x.path)!, depth, parent, { name: x.name, path: x.path, ...marks(folder.items[x.path]!) });
       else out.push({ key: pathKey(x.path), kind: 'file', name: x.name, depth, hasChildren: false, expanded: false, dir, path: x.path, ...under, ...marks(folder.items[x.path]!) });
     }
   };
@@ -101,6 +111,13 @@ const marks = (n: { change?: ProjectEntry['change']; was?: string }) => ({ ...(n
 
 /** Something that has a place in the Project, so it can be moved and deleted: not an Item, nor what is deleted already. */
 export const hasPlace = (r: Row | undefined): r is Row => !!r && r.kind !== 'item' && r.change !== 'deleted';
+
+/** It can be given another name here. */
+export const canRename = (r: Row | undefined): r is Row => !!r && (r.rename !== undefined || hasPlace(r));
+
+/** What is at a JSON Pointer in a Document's data. */
+export const valueAt = (data: Json | undefined, pointer: string) =>
+  pointer.split('/').slice(1).reduce<Json | undefined>((at, t) => (at && typeof at === 'object' ? (at as Record<string, Json>)[t.replace(/~1/g, '/').replace(/~0/g, '~')] : undefined), data);
 
 /** The folders that hold something Save has to do, so a closed one can say so. */
 export function busyFolders(folder: FolderData | undefined, dirs: Iterable<string>): Set<string> {

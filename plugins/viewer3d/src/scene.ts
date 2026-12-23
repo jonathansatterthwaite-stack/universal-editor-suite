@@ -330,7 +330,7 @@ export const sceneKind: DocumentKind = {
         }
     return s as unknown as Json;
   },
-  items: data => sceneOf(data).objects.map((o): OutlineItem => ({ id: o.id, name: o.name, type: o.model ? 'model' : SHAPES[o.shape!].toLowerCase(), children: o.layers.map(l => ({ id: l.id, name: l.name, type: l.type })) })),
+  items: data => sceneOf(data).objects.map((o, i): OutlineItem => ({ id: o.id, name: o.name, rename: `/objects/${i}/name`, type: o.model ? 'model' : SHAPES[o.shape!].toLowerCase(), children: o.layers.map((l, j) => ({ id: l.id, name: l.name, rename: `/objects/${i}/layers/${j}/name`, type: l.type })) })),
   itemName: (data, item) => (f => f?.layer?.name ?? f?.object.name)(find(sceneOf(data), item)),
   describe(data, item): PropertyPanel[] {
     const s = sceneOf(data), f = find(s, item);

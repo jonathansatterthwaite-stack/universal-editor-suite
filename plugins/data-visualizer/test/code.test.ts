@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import { canon, langOf, placeOf, read, readValue, reordered, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
+import { canon, itemAt, langOf, placeOf, read, readValue, reordered, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
 
 const doc = (text: string, name = 'a.py') => settle({ text }, { name }) as unknown as Data;
 /** What is shown of a file, one line for each Binding. */
@@ -385,6 +385,11 @@ describe('a Data Document', () => {
     const at = (id: string) => (p => p && d.text.slice(p.from, p.to))(placeOf(d, id));
     expect(at(d.vars[0]!.id)).toBe('a = [1, [22]]');
     expect(at((d.vars[0]!.items[1]!.v as Coll).items[0]!.id)).toBe('22');
+  });
+  it('knows what stands at a place in the text', () => {
+    const d = doc("# notes\na = [1, [22]]\n\nb = {'k': 5}\n"), a = d.vars[0]!;
+    const at = (s: string) => itemAt(d, d.text.indexOf(s) + 1);
+    expect([at('a = '), at('1,'), at('22'), at("'k'"), at('notes')]).toEqual([a.id, a.items[0]!.id, (a.items[1]!.v as Coll).items[0]!.id, d.vars[1]!.items[0]!.id, undefined]);
   });
   it('reads one typed value', () => {
     expect(canon(readValue("{'hp': (1, 2)}", 'py'))).toBe('dict("hp":tuple(1,2))');

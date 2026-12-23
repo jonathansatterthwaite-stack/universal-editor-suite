@@ -21,7 +21,7 @@ export function nativeFiles(invoke: Invoke): HostFiles {
     emit();
   };
   const loaded = refresh();
-  const info = (r: Row): FolderInfo => ({ id: r.id, name: r.name, ready: r.ready });
+  const info = (r: Row): FolderInfo => ({ id: r.id, name: r.name, ready: r.ready, opened: r.opened });
   const split = (path: string) => {
     if (!path.split('/').pop()) throw new Error(`“${path}” is not a file.`);
   };

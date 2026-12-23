@@ -9,6 +9,7 @@ formatting ones, in **Edit › Preferences…** under **Keymap**.
 |---|---|
 | F3 | Command Search |
 | Ctrl+Space | Fill the window with the Area under the pointer, and back |
+| F6, Shift+F6 | Go to the next Area, or the one before |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy and paste ([more about these](documents.md#copy-and-paste)) |

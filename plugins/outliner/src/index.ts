@@ -13,7 +13,7 @@
 import type { DocumentKind, EditorType, FolderInfo, MenuItemSpec, PluginContext } from '@chimerikal/plugin-api';
 import { asFolder, baseName, describe, emptyFolder, extOf, join, loadedFolders, parentOf, withListing, type FolderData } from './tree';
 import { ROW, createRowList, places, type RowLook } from './rowlist';
-import { busyFolders, canDrop, docKey, dropDir, hasPlace, pathKey, rowRange, treeKeyMove, treeRows, type Row } from './rows';
+import { busyFolders, canDrop, canRename, docKey, dropDir, hasPlace, pathKey, rowRange, treeKeyMove, treeRows, valueAt, type Row } from './rows';
 
 export const FOLDER_KIND = 'files.folder';
 
@@ -326,7 +326,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         picked.clear();
         picked.add(key);
       }
-      if (doc && r.path !== undefined) {
+      if (doc && !r.doc && r.path !== undefined) {
         ctx.data.show(doc);
         ctx.data.setActive(doc);
         ctx.data.select(doc, [...picked].flatMap(k => (k.startsWith('f:') ? [k.slice(2)] : [])), r.path);
@@ -360,7 +360,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       else if (r.kind === 'file') r.change === 'deleted' ? ctx.notify(`“${r.name}” is deleted at the next Save. Undo brings it back.`, { area: true }) : run('project.openFile', { path: r.path });
     }
     const args = (rows: Row[]) => {
-      const paths = rows.flatMap(r => (r.path ? [r.path] : [])), ids = rows.flatMap(r => (r.doc ? [r.doc] : []));
+      const paths = rows.flatMap(r => (r.path ? [r.path] : [])), ids = rows.flatMap(r => (r.doc && !r.path ? [r.doc] : []));
       return { ...(paths.length ? { paths } : {}), ...(ids.length ? { docs: ids } : {}) };
     };
     function remove(rows: Row[]) {
@@ -368,17 +368,30 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (!one) return;
       picked.clear();
       // Its row says that it is deleted from now on: the keys stay there.
-      const file = one.doc && ctx.project.pathOf(one.doc);
+      const file = one.doc && (one.path ?? ctx.project.pathOf(one.doc));
       if (file && ready()) cursor = pathKey(file);
-      if (rows.length === 1 && one.doc) run('data.delete', { doc: one.doc });
+      if (rows.length === 1 && one.doc && !one.path) run('data.delete', { doc: one.doc });
       else run('project.delete', args(rows));
+    }
+    /** Close Documents. Their files stay in the tree, and the keys at the first of them. */
+    function close(ids: string[]) {
+      const file = ctx.project.looksAt(ids[0]!) ?? ctx.project.pathOf(ids[0]!);
+      const at = () => {
+        if (ctx.data.info(ids[0]!) || !file) return;
+        cursor = pathKey(file);
+        picked.clear();
+        later();
+      };
+      const done = run('project.close', { docs: ids });
+      // It asks first if changes would be lost.
+      done instanceof Promise ? void done.then(at) : at();
     }
     function move(rows: Row[], to: string) {
       if (!canDrop(rows, to) || !run('project.move', { ...args(rows), to })) return;
       // What was open stays open where it is now. It is still open under its old name too, for Undo.
       for (const r of rows) if (r.path) moveOpen(r.path, join(to, r.name));
       showDir(to);
-      keep(rows.map(r => (r.path ? pathKey(join(to, r.name)) : r.key)));
+      keep(rows.map(r => (r.path && !r.doc ? pathKey(join(to, r.name)) : r.key)));
     }
     /** Pick things again where they are now, once the folder was read again. */
     function keep(keys: string[]) {
@@ -394,9 +407,9 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** Rename a file or folder, and stay with it. */
     function renamePath(path: string, name: string) {
       if (!run('project.rename', { path, name })) return;
-      const to = join(parentOf(path), name.trim());
+      const to = join(parentOf(path), name.trim()), shown = list.find(r => r.path === path && r.doc);
       moveOpen(path, to);
-      keep([pathKey(to)]);
+      keep([shown?.key ?? pathKey(to)]);
     }
     function moveOpen(from: string, to: string) {
       for (const k of [...open]) if (k === pathKey(from) || k.startsWith(`${pathKey(from)}/`)) open.add(pathKey(to + k.slice(pathKey(from).length)));
@@ -434,24 +447,32 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const folders = ['', ...all.sort()].filter(p => canDrop(rows, p));
       ctx.menu.open(at, [{ header: 'Move to' }, ...folders.slice(0, 40).map(p => ({ label: p || 'The top folder', run: () => move(rows, p) })), ...(folders.length ? [] : [{ label: 'There is no other folder', disabled: true }])]);
     }
+    /** The other kinds of Document a file can be opened as, such as a model as text. */
+    const openAs = (path: string, now = ctx.project.opensAs(path)[0]): MenuItemSpec[] =>
+      ctx.project.opensAs(path).flatMap(k => (k === now ? [] : [{ label: `Open as ${ctx.data.kinds().find(x => x.id === k)?.title ?? k}`, run: () => run('project.openFile', { path, as: k }) }]));
     function rowMenu(at: { x: number; y: number }, r: Row | undefined) {
       const rows = chosen(r);
       const placed: MenuItemSpec[] = [
         ...(ready() && rows.length ? [{ label: 'Move to Folder…', run: () => moveMenu(at, rows) }] : []),
         ...(rows.length ? [{ label: 'Delete', detail: 'Delete', run: () => remove(rows) }] : []),
       ];
-      if (rows.length > 1) return ctx.menu.open(at, [{ header: `${rows.length} picked` }, ...placed]);
+      const closing = rows.flatMap(x => (x.doc && ctx.project.canClose(x.doc) ? [x.doc] : []));
+      if (rows.length > 1) return ctx.menu.open(at, [{ header: `${rows.length} picked` }, ...(closing.length ? [{ label: 'Close', run: () => close(closing) }] : []), ...placed]);
       const make = ['separator' as const, ...newItems(r && ready() ? dropDir(r) : '')];
       if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
-      if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Deleted at the next Save; Undo brings it back', disabled: true }, ...make]);
-      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [{ label: 'Open', detail: 'Enter', run: () => openRow(r) }] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Don’t Delete', detail: 'Or it goes at the next Save', run: () => run('project.keep', { path: r.path }) }, ...make]);
+      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [{ label: 'Open', detail: 'Enter', run: () => openRow(r) }, ...openAs(r.path!)] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      const file = r.path ?? (ready() ? ctx.project.pathOf(r.doc) : undefined);
       const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined, edits = ctx.data.editMenu();
       const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
         { header: about?.name ?? 'Document' },
         { label: 'Show in Editor', detail: 'Enter', run: () => run('data.show', { doc: d }) },
+        ...(file && isDoc ? openAs(file, about?.kind) : []),
+        ...(ctx.project.canClose(d) ? [{ label: isDoc ? 'Close' : 'Close Document', run: () => close([d]) }] : []),
         ...(isDoc || !edits.length ? [] : ['separator' as const, ...edits, 'separator' as const]),
-        // An Item is renamed and deleted in its editor; these are about the whole Document, and say so.
+        ...(isDoc || !canRename(r) ? [] : [{ label: 'Rename', detail: 'F2', run: () => startRename(r.key) }]),
+        // These are about the whole Document, and say so.
         { label: isDoc ? 'Rename' : 'Rename Document', detail: isDoc ? 'F2' : '', run: () => startRename(docKey(d)) },
         { label: isDoc ? 'Duplicate' : 'Duplicate Document', run: () => run('data.duplicate', { doc: d, show: true }) },
         ...formats.map(f => ({ label: `Export as ${f.title}…`, run: () => run('data.export', { doc: d, format: f.id }) })),
@@ -462,7 +483,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
 
     function startRename(key: string) {
       const at = list.findIndex(r => r.key === key);
-      if (!hasPlace(list[at])) return;
+      if (!canRename(list[at])) return;
       renaming = key;
       cursor = key;
       draw();
@@ -478,15 +499,18 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** The field a new name is typed in. */
     function nameField(r: { key: string; name: string; doc?: string; path?: string }) {
       const input = el('input', 'ol-rename') as HTMLInputElement;
-      input.value = r.name;
+      // The row of an Item may show more than its name, such as the value of a key.
+      const at = rowOf(r.key)?.rename, own = at === undefined ? r.name : String(valueAt(ctx.data.get(r.doc!), at) ?? '');
+      input.value = own;
       input.setAttribute('aria-label', 'Name');
       const done = (ok: boolean, stay = true) => {
         if (renaming !== r.key) return;
         renaming = undefined;
         const name = input.value.trim();
-        if (ok && name && name !== r.name) {
-          if (r.doc) run('data.rename', { doc: r.doc, name });
+        if (ok && name && name !== own) {
+          if (at !== undefined) ctx.data.set(r.doc!, at, name, `Rename “${own}”`);
           else if (r.path) renamePath(r.path, name);
+          else if (r.doc) run('data.rename', { doc: r.doc, name });
         }
         later();
         if (stay) tree.focus({ preventScroll: true });
@@ -562,7 +586,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       if (kind === 'item') return { ...base, note, sel: ctx.data.selection(d!).items.some(i => i === r.item || !!r.holds?.includes(i)) };
       if (kind === 'doc') {
         const saved = ready() ? ctx.project.pathOf(d!) : undefined;
-        const at = saved === undefined ? undefined : data()?.items[saved];
+        const file = saved ?? path, at = file === undefined ? undefined : data()?.items[file];
         return { ...base, note: about.titles.get(note!) ?? note, current: d === about.current, saved, was: at?.was, dot: ctx.project.unsaved(d!) || at?.change === 'moved' };
       }
       return { ...base, change, was, dot: change === 'new' || change === 'moved', holds: kind === 'folder' && !expanded && about.busy.has(path!) };
@@ -570,8 +594,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     const hint = (o: Look) => {
       if (o.kind === 'item') return '';
       if (o.kind === 'doc') {
-        const state = o.saved === undefined ? (ctx.project.unsaved(o.doc!) ? 'not saved yet' : 'made from a file to look at it, and saved only if you change it') : `${o.was ? `moved from ${o.was}` : `saved as ${o.saved}`}${o.dot ? ', with changes that are not saved yet' : ''}`;
-        return `${o.name}: a ${o.note} Document, ${state}. A double-click shows it in an editor, right-click for more.`;
+        const state = o.saved === undefined ? (ctx.project.unsaved(o.doc!) ? 'not saved yet' : `${o.path ? 'shown from its file' : 'made from a file'}, and saved as a new one only if you change it`) : `${o.was ? `moved from ${o.was}` : `saved as ${o.saved}`}${o.dot ? ', with changes that are not saved yet' : ''}`;
+        return `${o.name}: a ${o.note} Document, ${o.path && o.was ? `moved from ${o.was}, ` : ''}${state}. A double-click shows it in an editor, right-click for more.`;
       }
       const will = o.change === 'deleted' ? 'is deleted' : o.change === 'new' ? 'is made' : o.change === 'moved' ? `is moved here from ${o.was}` : '';
       return will ? `${o.path}: ${will} at the next Save` : o.holds ? `${o.path}: holds changes that are not saved yet` : o.kind === 'file' ? `${o.path}. A double-click opens it, if it is text.` : o.path!;
@@ -626,8 +650,8 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       drawBar();
       const at = data(), all = docs();
       const placed = (d: string) => {
-        const path = ctx.project.pathOf(d);
-        return { dir: ctx.project.dirOf(d), ...(path === undefined ? {} : { path }) };
+        const path = ctx.project.pathOf(d), looksAt = ctx.project.looksAt(d);
+        return { dir: ctx.project.dirOf(d), ...(path === undefined ? {} : { path }), ...(looksAt === undefined ? {} : { looksAt }) };
       };
       list = treeRows(at, all.map(d => ({ id: d.id, name: d.name, note: d.kind, ...(at ? placed(d.id) : { dir: '' }) })), d => ctx.data.items(d), open);
       collapseBtn.disabled = !list.some(r => r.expanded);
@@ -791,7 +815,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         e.preventDefault();
         return void ctx.commands.run('edit.delete');
       }
-      if (e.key === 'F2' && hasPlace(r)) {
+      if (e.key === 'F2' && canRename(r)) {
         e.preventDefault();
         return startRename(r.key);
       }

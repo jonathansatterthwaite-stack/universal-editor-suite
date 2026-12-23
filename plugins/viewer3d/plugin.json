@@ -2,7 +2,7 @@
   "id": "core.viewer3d",
   "name": "3D Viewer",
   "version": "0.1.0",
-  "apiVersion": "^0.10.25",
+  "apiVersion": "^0.10.26",
   "description": "Shows 3D shapes and model files, plays their animations, blends them, and moves them with formulas.",
   "main": "src/index.ts",
   "contributes": {

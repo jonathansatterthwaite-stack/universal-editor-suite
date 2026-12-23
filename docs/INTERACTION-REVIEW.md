@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. A fourteenth (2026-12-23), for [opening model files](#fourteenth-review-opening-model-files-2026-12-23): I94 and I95 are applied. I15–I17, I26–I30, I37–I39, I62, I63, I68–I70, I73, I77, I78, I87, I88, I96 and I97 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. A fourteenth (2026-12-23), for [opening model files](#fourteenth-review-opening-model-files-2026-12-23): I94 and I95 are applied. A fifteenth (2026-12-23), for [what was open](#fifteenth-review-what-was-open-2026-12-23): I15, I17, I27, I29, I37–I39, I63, I73, I77, I96–I101 are applied. I16, I26, I28, I30, I62, I68–I70, I78, I87, I88 and I102 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -62,9 +62,9 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I12 | A Text cannot become a Flow | Applied |
 | I13 | No recent Projects, and no way to close one | Applied |
 | I14 | Links in text cannot be opened | Applied |
-| I15 | The Outliner renames and deletes only Documents | **Open** |
+| I15 | The Outliner renames and deletes only Documents | Applied |
 | I16 | Shapes cannot be resized or nudged on the canvas | Waits for the Page editor |
-| I17 | No check by keyboard alone or with a screen reader | **Open** |
+| I17 | No check by keyboard alone or with a screen reader | Applied for the keyboard; the screen reader is I102 |
 | I18 | Deleting a Document showed the next one | Applied |
 | I19 | Plain text looked like a side function | Applied |
 | I20 | What the empty page did not offer | Applied |
@@ -132,16 +132,18 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 
 **Applied (2026-12-23):** so it does, in formatted text, Markdown and plain text. Alt+Enter and **Open** in the link box do it without Ctrl+click.
 
-## I15. The Outliner renames and deletes only whole things (open)
+## I15. The Outliner renames and deletes only whole things (applied)
 **Found:** with a shape or a heading selected, Delete and F2 do nothing. Documents, files and folders can be renamed, moved and deleted there since 2026-12-20.
 
-**Proposed:** a Document kind says which Items can be renamed and deleted, and the Outliner does it.
+**Applied:** Delete came with the clipboard (I9). An Item of the outline says where its name is (`rename`), and F2 changes that. Not the headings of a Rich Text: their names are text with formats, to be edited as such.
 
 ## I16. Shapes (waits)
 No handles to resize, no arrows to nudge, no zoom. Shapes is an example; the Page editor needs all of these and should bring them for both.
 
-## I17. By keyboard alone (open)
+## I17. By keyboard alone (applied)
 Every control the script found has a name, but nobody has used the whole app without a mouse yet. Splitting and joining Areas may not be possible that way.
+
+**Applied:** in the [fifteenth review](#fifteenth-review-what-was-open-2026-12-23).
 
 ## I18. Deleting a Document showed the next one (applied)
 **Found:** by the author. In every editor, deleting the Document shown put another in its place, so a second press of the bin, or going on typing, would have hit that one.
@@ -186,10 +188,10 @@ Every control the script found has a name, but nobody has used the whole app wit
 
 **Proposed:** the desktop app uses the system's bin (a Rust crate, to be vetted). A browser cannot.
 
-## I27. Bringing back one deleted file (open)
+## I27. Bringing back one deleted file (applied)
 **Found:** Undo brings it back, with everything done since. The crossed-out row's menu only says so.
 
-**Proposed:** **Don't Delete** in that menu, which is a step of its own.
+**Applied:** **Don't Delete** in that menu, which is a step of its own.
 
 ## I28. Finding something in a big folder (open)
 **Found:** the tree has no search. Blender's Outliner and VS Code's explorer both have one.
@@ -200,10 +202,10 @@ Every control the script found has a name, but nobody has used the whole app wit
 
 Tried in a browser and in the desktop window, on a folder with Windows line endings, files with no ending, a picture, Markdown and code: open, type, save, rename, duplicate, delete, undo, restart, and change a file from outside while it is open.
 
-## I29. Files that are open cannot be closed (open)
+## I29. Files that are open cannot be closed (applied)
 **Found:** a text file that was opened to look at stays open, and in the Document selector, until another folder is opened. The only button beside its name deletes it.
 
-**Proposed:** **Close** in the Outliner and the selector, for any Document whose file is saved. It stays in the tree as a file. The same for the whole Project is I13.
+**Applied:** **Close** in the Outliner, the selector and the File menu, for any Document whose file is saved. It stays in the tree as a file. The same for the whole Project is I13.
 
 ## I30. Formatting a Markdown file changes what file it is (open)
 **Found:** **Make Rich Text** on `notes.md` makes the next save replace it by `notes.richtext.json`. Someone with a folder of Markdown expects to write in it formatted, and to keep the `.md`.
@@ -259,20 +261,20 @@ without asking (since I32).
 
 **Applied:** `Object.freeze([...])`, the same as in the file.
 
-## I37. From the text to the card (open)
+## I37. From the text to the card (applied)
 **Found:** selecting a card marks its place in the text. Clicking in the text does not select the card.
 
-**Proposed:** do it when the caret rests, if it does not get in the way of typing.
+**Applied:** a Document kind says what is at a place in the text (`itemAt`). It waits while something is being typed, and a caret beside every value leaves the selection.
 
-## I38. From the mistake to its line (open)
+## I38. From the mistake to its line (applied)
 **Found:** the line above the cards says "Line 4", and getting there takes a Text Editor and counting.
 
-**Proposed:** a button there that shows the line in a Text Editor. Go to Line and line numbers in the Text Editor would serve every file.
+**Applied:** **Show Line** there. If no Text Editor is on screen, one opens beside the cards (`data.show` with `editor`). Line numbers and a Go to Line of the user's own are still to come.
 
-## I39. Dropped data files are not imported (open)
+## I39. Dropped data files are not imported (applied)
 **Found:** dropping a `.py`, `.json` or `.js` file on the window says that it cannot be imported. It opens only from the Project's folder.
 
-**Proposed:** make Data of it, as a dropped `.txt` becomes a Text. The file's name and its settings file have to come along.
+**Applied:** it becomes Data, as a dropped `.txt` becomes a Text, with its whole name and its settings file.
 
 ## Checked and kept
 
@@ -396,7 +398,7 @@ Tried in the app: typing, drawing, layouts, Workspaces and folder changes, undon
 | I60 | Steps with the same name, such as several of Type Text, could not be told apart | Applied: a picture of the window in each step's tooltip, also in **Edit › Undo History** |
 | I61 | A tooltip with a picture covered the steps below the pointer | Applied: it opens beside the list |
 | I62 | A timeline cannot be named or deleted. The oldest ones go by themselves | Open |
-| I63 | Going through the steps with the arrow keys shows no picture, as tooltips come with the pointer only | Open |
+| I63 | Going through the steps with the arrow keys shows no picture, as tooltips come with the pointer only | Applied: a tooltip also comes to what the keyboard is on |
 
 
 ## Ninth review: copy and paste (2026-12-23)
@@ -422,7 +424,7 @@ Tried in the app: opening two folders, going between them with **Open Recent…*
 |---|---|---|
 | I71 | The Outliner's recent folders were in the order they were first picked, and had folders linked for Plugins among them | Applied: one list for the menu and the Outliner |
 | I72 | A folder that was moved or deleted could not be opened because "access was not allowed" | Applied: the message names the folder and both reasons |
-| I73 | Two recent folders with the same name look the same. The app does not know their paths in a browser | Open |
+| I73 | Two recent folders with the same name look the same. The app does not know their paths in a browser | Applied: each says when it was last opened |
 
 
 
@@ -435,7 +437,7 @@ Tried in the app: Ctrl+click, Alt+Enter and the link box, on links to web pages,
 | I74 | A click near the top or bottom edge of formatted text scrolled it while the button was down, which could select text | Applied: only the keyboard keeps room around the caret |
 | I75 | In a browser, Help links said “Could not open” though they had opened | Applied |
 | I76 | In the desktop app, Help links opened in a bare window without an address bar or a Back button | Applied: they open in the browser |
-| I77 | In Markdown and plain text nothing shows that an address can be opened | Open |
+| I77 | In Markdown and plain text nothing shows that an address can be opened | Applied: **Open Link** is in the header while the caret is in one |
 | I78 | A link box cannot pick a file or a heading: its address has to be typed | Open |
 
 
@@ -483,5 +485,18 @@ Tried in the app: double-click and Enter on `.obj` and `.gltf` files, twice on t
 | | Found | Outcome |
 |---|---|---|
 | I95 | A `.gltf` that lacks a file said to drop the whole folder, also when nothing was dropped | Applied: it says to keep both in one folder |
-| I96 | A model that is looked at has a row of its own beside its file's, and stays open until it is deleted, so many of them fill the Outliner | Open |
-| I97 | `.obj`, `.gltf` and `.ply` files can be text too, but the Text Editor cannot open them any more | Open: a choice in the right-click menu would do, for every file more than one editor can open |
+| I96 | A model that is looked at has a row of its own beside its file's, and stays open until it is deleted, so many of them fill the Outliner | Applied: one row, and **Close** |
+| I97 | `.obj`, `.gltf` and `.ply` files can be text too, but the Text Editor cannot open them any more | Applied: **Open as Text** in the right-click menu, for every file more than one editor can open |
+
+
+## Fifteenth review: what was open (2026-12-23)
+
+Tried in the app: each of the findings below; then a tour by keyboard alone in the Data Workspace, with F6, Tab, the lines between Areas, splitting, joining and resizing. Not tried: a screen reader, the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I98 | An Area reached with Tab was not the Area worked in: its keys and Find went elsewhere | Applied: the keyboard makes it so, as a press does |
+| I99 | No key went from Area to Area, and lines between Areas could only be dragged. Splitting asked for a click | Applied: F6; the lines take arrow keys and Enter; arrow keys and Enter split |
+| I100 | F6 would have landed on the first button of the editor, which for the cards is one that deletes | Applied: it goes to the editor's list or text, or else to the editor itself |
+| I101 | In a narrow Area the header's buttons were drawn over each other | Applied: they keep their size, and the header folds |
+| I102 | Not tried with a screen reader. Cards in the Data Visualizer and nodes in a graph may not say what they are | Open |

@@ -98,7 +98,7 @@ export function readText(bytes: Uint8Array): { text: string } | { error: string 
 const MOST_TEXT = 2 * 1024 * 1024;
 
 /** The file beside a plain one, for what its text has no place for. */
-const VIEW = '.view.json';
+export const VIEW = '.view.json';
 const VIEW_FORMAT = 'chimerikal.view';
 export const viewText = (data: Json) => `${JSON.stringify({ format: VIEW_FORMAT, version: DOC_VERSION, data }, null, 2)}\n`;
 export function readView(text: string): { data: Json } | { error: string } {
@@ -189,7 +189,7 @@ export interface ProjectDeps {
    * How to read a file that is for looking at, such as a 3D model, by its name. Undefined for any other. What it
    * gives becomes a Document that has no file of its own until the user changes it.
    */
-  look?: (name: string) => ((folder: string, path: string) => Promise<{ kind: string; name: string; data: Json }>) | undefined;
+  look?: (name: string) => { kind: string; read(folder: string, path: string): Promise<{ name: string; data: Json }> } | undefined;
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
@@ -226,7 +226,12 @@ export interface HostProject extends ProjectService {
   start(): Promise<boolean>;
   forgetRecent(): void;
   /** Open one file of the folder as a Document, which is returned: a text file, or a Document that was not open yet. Says why if it cannot be. */
-  openFile(path: string): Promise<string | undefined>;
+  openFile(path: string, as?: string): Promise<string | undefined>;
+  /** Close Documents that can be opened again from their files, as one Undo step. Asks first if changes would be lost. */
+  closeDocs(docs: string[]): boolean | Promise<boolean>;
+  canClose(doc: string): boolean;
+  /** Take back that something is to be deleted at the next Save, as one Undo step. */
+  keepEntry(path: string): boolean;
   /** Read the plain files again that another program changed, but for those with changes here. */
   readAgain(): Promise<void>;
   /** The name a Document would get: that of a plain file keeps its ending if the new one has none. */
@@ -279,6 +284,15 @@ export function createProject(d: ProjectDeps): HostProject {
    */
   const looks = new Map<string, Look & { text: string }>();
   const looking = (doc: string) => !paths.has(doc) && looks.get(doc)?.text === textOf(doc);
+  /** The file a Document only shows, where that is for the user. */
+  const looksAt = (doc: string) => {
+    const at = looks.get(doc)?.path;
+    return at !== undefined && d.store.info(doc) && looking(doc) ? forward(changes, at) : undefined;
+  };
+  /** Documents that are gone because the user closed them, or wants to keep their files: those stay. Undo can bring them back. */
+  const closed = new Set<string>();
+  /** The size and date a file had when it was last found to hold what `seen` says: while it has them, it need not be read. */
+  const stamps = new Map<string, string>();
   /** What the user did to the folder since the last save. */
   let changes: FolderChange[] = [];
   /** Counts what saves did: an Undo step from before one cannot just put the list back as it was. */
@@ -287,7 +301,7 @@ export function createProject(d: ProjectDeps): HostProject {
   /** Where a Document is for the user, and the folder on the disk it is in or would be in now. */
   const placeOf = (doc: string) => (paths.has(doc) ? forward(changes, paths.get(doc)!) : undefined);
   const dirOf = (doc: string) => {
-    const p = placeOf(doc);
+    const p = placeOf(doc) ?? looksAt(doc);
     return p === undefined ? (dirs.get(doc) ?? '') : parentPath(p);
   };
   const diskDir = (doc: string) => (paths.has(doc) ? parentPath(paths.get(doc)!) : (back(changes, dirs.get(doc) ?? '') ?? ''));
@@ -296,7 +310,7 @@ export function createProject(d: ProjectDeps): HostProject {
   /** Files to remove that no Document has any more: a renamed one's old file, or a deleted one's. Kept until they are gone. */
   let leftover: string[] = [];
   /** Files whose Document was deleted (Undo can still bring it back, with its file). Save removes them. */
-  const removed = () => [...new Set([...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id)).map(([, p]) => p)])];
+  const removed = () => [...new Set([...leftover, ...[...paths].filter(([id]) => !d.store.info(id) && saved.has(id) && !closed.has(id)).map(([, p]) => p)])];
   const subs = new Set<() => void>();
   /** The open Documents by where they are, worked out again after a change. */
   let byPlace: Map<string, string> | undefined;
@@ -406,8 +420,12 @@ export function createProject(d: ProjectDeps): HostProject {
     return 'error' in r ? r : { ...r, seen: hashOf(text) };
   }
   /** Add a Document that was read from `path`. Not an Undo step: nothing was changed. */
-  function add(l: { path: string; kind: string; name: string; data: Json; seen: string; view?: string }): string {
-    const id = d.store.add({ kind: l.kind, name: l.name }, l.data);
+  function add(l: { path: string; kind: string; name: string; data: Json; seen: string; view?: string }, was?: string): string {
+    // One that was closed is the same Document again. There are Undo steps about it, so this has to be one too.
+    const id = was === undefined ? d.store.add({ kind: l.kind, name: l.name }, l.data) : d.undo.together(`Open ${nameThem([l.name])}`, () => {
+      flip([was], false);
+      return d.store.create({ id: was, kind: l.kind, name: l.name }, l.data);
+    });
     paths.set(id, l.path);
     saved.set(id, { path: l.path, text: textOf(id) });
     seen.set(id, [l.seen]);
@@ -435,12 +453,37 @@ export function createProject(d: ProjectDeps): HostProject {
     dirs.clear();
     from.clear();
     looks.clear();
+    closed.clear();
+    stamps.clear();
     d.attachments?.clear();
     leftover = [];
     changes = [];
     known.clear();
     step();
     folderId = undefined;
+  }
+  /** Say of Documents that they are closed, or not any more, as part of an Undo step. */
+  function flip(ids: string[], on: boolean) {
+    const go = (to: boolean) => ids.forEach(id => (to ? closed.add(id) : closed.delete(id)));
+    go(on);
+    d.undo.push({ label: 'Close', undo: () => go(!on), redo: () => go(on) });
+  }
+  const canClose = (doc: string) => !!d.store.info(doc) && (saved.has(doc) || looking(doc));
+  function closeDocs(ids: string[]): boolean | Promise<boolean> {
+    d.store.flush();
+    const docs = [...new Set(ids)].filter(id => d.store.info(id)), not = docs.find(id => !canClose(id));
+    if (!docs.length) return false;
+    if (not) return refuse(`“${d.store.info(not)!.name}” has no file yet. Save it first, or delete it.`);
+    const label = `Close ${nameThem(docs.map(id => d.store.info(id)!.name))}`;
+    const go = () => {
+      d.undo.together(label, () => {
+        flip(docs, true);
+        d.store.together(() => docs.forEach(id => d.store.delete(id)));
+      });
+      return true;
+    };
+    const lost = docs.filter(unsaved);
+    return lost.length ? d.confirm(`${label} and lose the changes that are not saved${docs.length > lost.length ? ` in ${lost.map(id => `“${d.store.info(id)!.name}”`).join(', ')}` : ''}?`).then(ok => ok && go()) : go();
   }
   /** An empty Project, with no folder until it is saved. */
   async function start(): Promise<boolean> {
@@ -487,7 +530,7 @@ export function createProject(d: ProjectDeps): HostProject {
     close();
     used(f.id);
     d.store.together(() => {
-      loaded.forEach(add);
+      loaded.forEach(l => add(l));
     });
     if (loaded[0]) d.store.setActive(d.store.documents().find(x => paths.get(x.id) === loaded[0]!.path)?.id);
     d.replaced();
@@ -499,6 +542,7 @@ export function createProject(d: ProjectDeps): HostProject {
 
   /** A Document is saved in `path` now. The file it had before is to be removed. */
   function took(id: string, path: string, text: string, file: string) {
+    stamps.delete(id);
     const own = saved.get(id)?.path;
     if (own && own !== path) leftover.push(own);
     paths.set(id, path);
@@ -612,7 +656,7 @@ export function createProject(d: ProjectDeps): HostProject {
       // Old files go once the new ones are there. The app opened or wrote them, so they are its own to remove.
       leftover = removed();
       for (const [id] of [...paths]) {
-        if (d.store.info(id)) continue;
+        if (d.store.info(id) || closed.has(id)) continue;
         lose(id);
       }
       for (const r of [...leftover]) {
@@ -657,15 +701,34 @@ export function createProject(d: ProjectDeps): HostProject {
     const now = last.then(async () => {
       const names: string[] = [];
       for (const { id, name } of savable()) {
-        if (!isPlain(id) || unsaved(id) || folderId !== f.id || !(await changedSince(f, id).catch(() => false))) continue;
         const path = saved.get(id)?.path;
-        const text = path === undefined ? undefined : await readPlain(f.id, path).catch(() => undefined);
-        const view = text === undefined ? undefined : await readBeside(f.id, path!);
+        if (path === undefined || unsaved(id) || folderId !== f.id) continue;
+        // Its size and date first: every Document of the folder is open, and most of their files are as they were.
+        const stamp = await stampsOf(f.id, path);
+        if (stamp === undefined || stamp === stamps.get(id)) continue;
+        if (!(await changedSince(f, id).catch(() => true))) {
+          if (saved.get(id)?.path === path) stamps.set(id, stamp);
+          continue;
+        }
+        if (!isPlain(id)) {
+          // A file that cannot be read now is left for Save to ask about: it may be half written.
+          const { kind } = d.store.info(id)!, r = await readDoc(f.id, path, kind).catch(() => undefined);
+          if (!r || 'error' in r || saved.get(id)?.path !== path || !d.store.info(id) || unsaved(id)) continue;
+          d.store.reload(id, r.data);
+          saved.set(id, { path, text: textOf(id) });
+          seen.set(id, [r.seen]);
+          stamps.set(id, stamp);
+          names.push(name);
+          continue;
+        }
+        const text = await readPlain(f.id, path).catch(() => undefined);
+        const view = text === undefined ? undefined : await readBeside(f.id, path);
         if (text === undefined || !d.store.info(id) || unsaved(id)) continue;
         const { beside: _, ...data } = d.store.get(id) as { [k: string]: Json };
         d.store.reload(id, { ...data, text, ...(view ? { beside: view.data } : {}) });
-        saved.set(id, { path: path!, text: textOf(id) });
+        saved.set(id, { path, text: textOf(id) });
         seen.set(id, [hashOf(text)]);
+        stamps.set(id, stamp);
         view ? views.set(id, [hashOf(view.text)]) : views.delete(id);
         names.push(name);
       }
@@ -679,44 +742,56 @@ export function createProject(d: ProjectDeps): HostProject {
   }
 
   const stampOf = async (folder: string, path: string) => (s => `${s.size}:${s.modified}`)(await d.files.stat(folder, path));
+  /** The same of a Document's file, and of the one beside it. Undefined if it is not there. */
+  const stampsOf = async (folder: string, path: string) => {
+    const own = await stampOf(folder, path).catch(() => undefined);
+    return own && `${own}|${await stampOf(folder, path + VIEW).catch(() => '')}`;
+  };
   /** Read a file that is looked at again if it changed, unless the user changed the Document. Says whether it did. */
   async function lookAgain(id: string): Promise<boolean> {
     const l = looks.get(id), folder = folderId;
     if (!l?.path || !folder || !d.store.info(id) || !looking(id)) return false;
     const { path } = l, stamp = await stampOf(folder, path);
     if (stamp === l.stamp) return false;
-    const r = await d.look?.(baseOf(path))?.(folder, path);
+    const r = await d.look?.(baseOf(path))?.read(folder, path);
     if (!r || folder !== folderId || looks.get(id) !== l || !d.store.info(id) || !looking(id)) return false;
     d.store.reload(id, r.data);
     looks.set(id, { path, stamp, text: textOf(id) });
     return true;
   }
   const opening = new Map<string, Promise<string | undefined>>();
-  function openFile(path: string): Promise<string | undefined> {
+  /** The kinds of Document a file can be opened as, the usual one first: one to look at it, and one to edit it as text. */
+  function opensAs(path: string): string[] {
+    const name = baseOf(path), ofDoc = kindOfFile(name, docEndings());
+    if (ofDoc) return [ofDoc.kind];
+    const plain = [...d.kinds().values()].filter(k => k.plain);
+    const kind = kindOfFile(name, plain.flatMap(k => [k.extension!, ...(k.opens ?? []).filter(e => e !== '*')].map(extension => ({ id: k.id, extension }))))?.kind ?? plain.find(k => k.opens?.includes('*'))?.id;
+    return [...new Set([d.look?.(name)?.kind, kind])].filter(k => k !== undefined);
+  }
+  function openFile(path: string, as?: string): Promise<string | undefined> {
     const doc = docsByPlace().get(path);
-    if (doc) return Promise.resolve(doc);
-    const shown = [...looks].find(([id, l]) => l.path !== undefined && forward(changes, l.path) === path && d.store.info(id) && looking(id))?.[0];
-    if (shown) return lookAgain(shown).then(() => shown, () => shown);
+    if (doc && (as === undefined || d.store.info(doc)!.kind === as)) return Promise.resolve(doc);
+    const shown = [...looks.keys()].find(id => looksAt(id) === path);
+    if (shown && (as === undefined || d.store.info(shown)!.kind === as)) return lookAgain(shown).then(() => shown, () => shown);
     // A second double-click while it is still being read means the same Document.
-    const going = opening.get(path) ?? readIn(path).finally(() => opening.delete(path));
-    opening.set(path, going);
+    const key = `${as ?? ''}:${path}`, going = opening.get(key) ?? readIn(path, as).finally(() => opening.delete(key));
+    opening.set(key, going);
     return going;
   }
-  async function readIn(path: string): Promise<string | undefined> {
+  async function readIn(path: string, as?: string): Promise<string | undefined> {
     const no = (m: string) => (d.notify(m, { kind: 'error' }), undefined);
     if (!isOpen()) return undefined;
     const at = back(changes, path), name = baseOf(path), folder = folderId!;
     if (kindAt(path) !== 'file' || at === undefined) return no(unseen(path));
     const ofDoc = kindOfFile(name, docEndings());
-    const plain = [...d.kinds().values()].filter(k => k.plain);
-    const kind = kindOfFile(name, plain.flatMap(k => [k.extension!, ...(k.opens ?? []).filter(e => e !== '*')].map(extension => ({ id: k.id, extension }))))?.kind ?? plain.find(k => k.opens?.includes('*'))?.id;
+    const kinds = opensAs(path), kind = as ?? kinds[0];
+    if (!kind || !kinds.includes(kind)) return no(`No editor here opens “${name}”.`);
     const look = ofDoc ? undefined : d.look?.(name);
-    if (!ofDoc && !kind && !look) return no(`No editor here opens “${name}”.`);
-    if (look)
+    if (look && look.kind === kind)
       try {
-        const stamp = await stampOf(folder, at), r = await look(folder, at);
+        const stamp = await stampOf(folder, at), r = await look.read(folder, at);
         if (folder !== folderId || back(changes, path) !== at) return no(`“${name}” is not where it was. Try again.`);
-        const id = d.store.add({ kind: r.kind, name: r.name }, r.data);
+        const id = d.store.add({ kind, name: r.name }, r.data);
         if (parentPath(path)) dirs.set(id, parentPath(path));
         looks.set(id, { path: at, stamp, text: textOf(id) });
         revision++;
@@ -727,7 +802,7 @@ export function createProject(d: ProjectDeps): HostProject {
       }
     let made: Parameters<typeof add>[0];
     try {
-      if (d.kinds().get(ofDoc?.kind ?? kind!)?.plain) await d.prepare?.(ofDoc?.kind ?? kind!);
+      if (d.kinds().get(kind)?.plain) await d.prepare?.(kind);
       if (ofDoc) {
         const r = await readDoc(folder, at, ofDoc.kind);
         if ('error' in r) return no(`“${name}” cannot be opened: ${r.error}.`);
@@ -736,14 +811,15 @@ export function createProject(d: ProjectDeps): HostProject {
         const { size } = await d.files.stat(folder, at);
         if (size > MOST_TEXT) return no(`“${name}” is too big to edit here: it is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MOST_TEXT / 1024 / 1024} MB is the most.`);
         const text = await readPlain(folder, at), view = await readBeside(folder, at);
-        made = { path: at, kind: kind!, name, data: { text, ...(view ? { beside: view.data } : {}) }, seen: hashOf(text), ...(view ? { view: hashOf(view.text) } : {}) };
+        made = { path: at, kind, name, data: { text, ...(view ? { beside: view.data } : {}) }, seen: hashOf(text), ...(view ? { view: hashOf(view.text) } : {}) };
       }
     } catch (e) {
       return no(`“${name}” cannot be opened: ${message(e)}.`);
     }
     // Moved, deleted or saved while it was being read.
     if (folder !== folderId || back(changes, path) !== at) return no(`“${name}” is not where it was. Try again.`);
-    const id = d.store.together(() => add(made));
+    const was = [...paths].find(([id, p]) => p === at && closed.has(id) && !d.store.info(id))?.[0];
+    const id = d.store.together(() => add(made, was));
     revision++;
     emit();
     return id;
@@ -1079,6 +1155,8 @@ export function createProject(d: ProjectDeps): HostProject {
     let within = 0;
     for (const p of outermost(o.paths ?? [])) {
       const doc = docsByPlace().get(p), kind = kindAt(p);
+      // What only shows the file goes with it.
+      for (const id of looks.keys()) if (looksAt(id) === p) docs.add(id);
       if (doc) {
         if (!docs.has(doc)) docs.add(doc), names.push(d.store.info(doc)!.name);
         continue;
@@ -1087,7 +1165,7 @@ export function createProject(d: ProjectDeps): HostProject {
       names.push(baseOf(p));
       list.push({ op: 'delete', path: p, kind });
       // Its Documents close with it, also those that were not saved yet.
-      if (kind === 'folder') for (const x of savable()) if (inside(dirOf(x.id), p) !== undefined && !docs.has(x.id)) docs.add(x.id), within++;
+      if (kind === 'folder') for (const x of savable()) if (inside(dirOf(x.id), p) !== undefined && !docs.has(x.id)) docs.add(x.id), (within += looking(x.id) ? 0 : 1);
     }
     if (!names.length) return false;
     const label = `Delete ${nameThem(names)}`;
@@ -1098,6 +1176,38 @@ export function createProject(d: ProjectDeps): HostProject {
       d.store.together(() => docs.forEach(id => d.store.delete(id)));
     });
     d.notify(`Deleted ${nameThem(names)}${within ? ` and the ${within === 1 ? 'Document' : `${within} Documents`} in ${names.length === 1 ? 'it' : 'them'}` : ''}. ${files ? `Save removes ${names.length === 1 ? 'it' : 'them'} from the Project; ` : ''}Undo brings ${names.length === 1 ? 'it' : 'them'} back.`);
+    return true;
+  }
+
+  function keepEntry(path: string): boolean {
+    const taken = () => kindAt(path) !== undefined && !removed().some(p => forward(changes, p) === path);
+    const own = () => [...paths].find(([id, p]) => !d.store.info(id) && saved.has(id) && !closed.has(id) && forward(changes, p) === path)?.[0];
+    /** The change that deletes it, and the Documents that were closed with it. */
+    const found = () => {
+      const i = changes.findIndex((c, i) => c.op === 'delete' && !c.started && deletions(changes.slice(i))[0]?.path === path);
+      const c = changes[i];
+      if (c?.op !== 'delete') return undefined;
+      return { i, c, docs: [...paths].flatMap(([id, p]) => (!d.store.info(id) && !closed.has(id) && inside(forward(changes.slice(0, i), p) ?? '', c.path) !== undefined ? [id] : [])) };
+    };
+    const label = `Keep ${nameThem([baseOf(path)])}`, doc = own(), at = doc ? undefined : found();
+    if (!doc && !at) return refuse(`“${baseOf(path)}” is not going to be deleted.`);
+    if (at && taken()) return refuse(`There is something else called “${baseOf(path)}” there now.`);
+    const was = { changes, epoch, folder: folderId }, docs = doc ? [doc] : at!.docs;
+    const told = () => (revision++, emit());
+    const redo = () => {
+      const now = at && found();
+      if (now) changes = changes.filter((_, i) => i !== now.i);
+      docs.forEach(id => closed.add(id));
+      told();
+    };
+    const undo = () => {
+      if (folderId !== was.folder) return;
+      docs.forEach(id => closed.delete(id));
+      if (at) changes = epoch === was.epoch ? was.changes : withChange(changes, { op: 'delete', path, kind: at.c.kind });
+      told();
+    };
+    redo();
+    d.undo.push({ label, project: true, undo, redo });
     return true;
   }
 
@@ -1159,6 +1269,8 @@ export function createProject(d: ProjectDeps): HostProject {
     },
     start,
     pathOf: placeOf,
+    looksAt,
+    opensAs,
     docAt: path => docsByPlace().get(path),
     dirOf,
     list,
@@ -1190,6 +1302,9 @@ export function createProject(d: ProjectDeps): HostProject {
     save,
     saveAs,
     openFile,
+    closeDocs,
+    canClose,
+    keepEntry,
     readAgain,
     nameFor,
     fileName: doc => {

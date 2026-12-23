@@ -16,7 +16,7 @@ import {
 } from './model';
 import { addressAt, createSource, formatted, type Format, type Source } from './source';
 import { style } from './style';
-import { TEXT, shown, textFormat, textKind, textOf, typed, withEndings } from './text';
+import { TEXT, placeIn, shown, textFormat, textKind, textOf, typed, withEndings } from './text';
 import { createView, type RichView } from './view';
 
 const RICH = 'richtext';
@@ -61,6 +61,8 @@ interface Live {
   askLink(): void;
   /** Open the link at the caret. */
   openLink(): void;
+  /** Go to a line of the text as it is written, counted from 1. */
+  goToLine(line: number): void;
   askImage(): void;
 }
 /** What Ctrl+click is called here. */
@@ -69,7 +71,18 @@ const CLICK = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘-click' : 'Ctrl+c
 const slug = (text: string) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 /** The one focused last first: a Command without arguments means that one. */
 const live: Live[] = [];
+/** A line to go to in the next Text Editor that shows the Document. */
+let lineTo: { doc: string; line: number } | undefined;
 const showing = (doc: string) => live.filter(e => e.doc() === doc && e.rich());
+
+const toLine = () => {
+  const to = lineTo && live.find(x => x.doc() === lineTo!.doc && x.source());
+  if (!to) return;
+  const { line } = lineTo!;
+  lineTo = undefined;
+  // Once it is in its Area: a field that is not on screen cannot scroll.
+  setTimeout(() => to.goToLine(line));
+};
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: { className?: string; type?: string; textContent?: string; placeholder?: string; value?: string; spellcheck?: boolean } = {}, ...kids: (Node | string)[]) => {
   const el = Object.assign(document.createElement(tag), props);
@@ -199,6 +212,11 @@ const textEditor: EditorType<TextState> = {
       source.wrap(wrapOn);
       refresh();
     });
+    // Text as it is written has no links to see. This one is there while the caret is in an address.
+    const linkBtn = h('button', { className: 'fl-hbtn', type: 'button', textContent: 'Open Link' });
+    ctx.tooltips.set(linkBtn, () => ({ title: 'Open Link', text: `${linkHere() ?? ''}\nOr ${CLICK} it in the text.`, command: 'text.openLink' }));
+    linkBtn.addEventListener('click', () => self.openLink());
+    linkBtn.addEventListener('mousedown', e => e.preventDefault());
     // A press must not take the focus, and with it the selection, out of the text.
     for (const b of tools) b.addEventListener('mousedown', e => e.preventDefault());
 
@@ -209,6 +227,7 @@ const textEditor: EditorType<TextState> = {
       views.hidden = !doc || plain();
       wrapBtn.hidden = !ready || !!rich;
       richBtn.hidden = kindNow() !== TEXT;
+      linkBtn.hidden = !ready || !raw() || !linkHere();
       wrapBtn.setAttribute('aria-pressed', String(wrapOn));
       for (const [v, el] of viewButtons) el.setAttribute('aria-pressed', String(v === as));
       if (!rich) {
@@ -252,7 +271,18 @@ const textEditor: EditorType<TextState> = {
     };
     const sections = () => base!.children.flatMap((n, i) => (n.type.name === 'heading' ? [i] : []));
     const pushFromSource = () => {
-      if (!doc || !base || !convert || plain() || !source.focused()) return;
+      if (!doc || !source.focused()) return;
+      if (plain()) {
+        const text = textOf(ctx.data.get(doc));
+        // Not while something is still being typed: places in the text are not the Document's yet.
+        if (shown(text) !== source.value()) return;
+        const item = ctx.data.itemAt(doc, placeIn(text, source.place().from));
+        const now = ctx.data.selection(doc);
+        // The caret beside every Item leaves what is selected: a Text has none at all.
+        if (item !== undefined && !(now.items.length === 1 && now.active === item)) ctx.data.select(doc, [item]);
+        return;
+      }
+      if (!base || !convert) return;
       const at = headingsNow(), list = sections();
       // Not the same headings: it is still being typed, or it has some in HTML.
       if (at.length !== list.length) return;
@@ -456,7 +486,10 @@ const textEditor: EditorType<TextState> = {
         if (doc) ctx.data.defer(doc, commitSource);
         if (plain()) recount();
       },
-      moved: () => pushFromSource(),
+      moved: () => {
+        linkBtn.hidden = !linkHere();
+        pushFromSource();
+      },
       focus: () => front(),
       blur: () => flush(),
       undo: () => ctx.commands.run('screen.undo'),
@@ -574,6 +607,13 @@ const textEditor: EditorType<TextState> = {
       focus: () => find.focus(),
       askLink: () => (raw() ? self.format({ mark: 'link' }) : askLink()),
       openLink: () => followLink(linkHere()),
+      goToLine(line) {
+        if (!raw()) return;
+        const lines = source.value().split('\n'), n = Math.max(1, Math.min(line, lines.length));
+        const from = lines.slice(0, n - 1).reduce((at, l) => at + l.length + 1, 0);
+        source.focus();
+        source.select(from, from + lines[n - 1]!.length);
+      },
       askImage,
       source: () => (doc && raw() ? source : undefined),
       format(f) {
@@ -606,10 +646,11 @@ const textEditor: EditorType<TextState> = {
         if (initial?.text !== undefined && !ctx.data.info(initial.doc ?? '')) doc = ctx.data.add({ kind: TEXT, name: 'Notes' }, { text: initial.text });
         const picker = h('span');
         hasHeader = !!r.header;
-        r.header?.append(picker, views, ...tools, richBtn, wrapBtn, words);
+        r.header?.append(picker, views, ...tools, richBtn, wrapBtn, linkBtn, words);
         show(doc);
         const offSelector = r.header ? ctx.data.selector(picker, { kind: [TEXT, RICH], plain: true, pick: open, empty: r.main }) : () => {};
         live.push(self);
+        toLine();
         const offData = ctx.data.onChange(e => {
           if (e.type === 'documents') {
             if (doc && !ctx.data.info(doc)) show(undefined);
@@ -765,6 +806,15 @@ export function activate(ctx: PluginContext) {
     },
   });
   ctx.commands.register({ id: 'text.link', run: () => written({ mark: 'link' }) || here().editor.askLink() });
+  ctx.commands.register<{ doc: string; line: number }>({
+    id: 'text.goToLine',
+    run: a => {
+      if (!a || !ctx.data.info(a.doc)) return false;
+      lineTo = a;
+      if (!ctx.commands.run('data.show', { doc: a.doc, editor: 'text' })) return void (lineTo = undefined);
+      toLine();
+    },
+  });
   // It looks up the link, then runs `app.openLink` with its address.
   ctx.commands.register({ id: 'text.openLink', run: () => (live.find(x => x.rich() || x.source()) ?? here().editor).openLink() });
   ctx.commands.register<Partial<Range> & { images?: Picture[] }>({

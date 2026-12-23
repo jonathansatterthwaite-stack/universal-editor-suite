@@ -935,10 +935,10 @@ The spike only chose a library ([ADR-0005](adr/0005-flowing-text-first.md)); non
 
 **Applied:** everything that enters the store becomes plain JSON of its own and is frozen. Editors no longer need a defensive copy to read it.
 
-## 101. The Data Visualizer's own timeline — Merge (open)
+## 101. The Data Visualizer's own timeline — Merge (applied)
 **Found:** for Replay, each Data Visualizer keeps a whole copy of its Document at every step, beside the one Undo history, so a big Document is still held many times there.
 
-**Proposed:** when that editor is next worked on, let Replay read the states from the Undo history.
+**Applied:** in the fifty-seventh review. Replay keeps the Document's own states instead of copies. They are frozen and share what did not change, so the list costs little. The Undo history itself has only the changes, and could not give a state without going there.
 
 ## Checked and kept (twenty-sixth review)
 
@@ -1351,10 +1351,12 @@ The earlier reviews say **Flow**, as it was called then. It is **Rich Text** now
 
 **Applied:** for every kind, with one hash for each file.
 
-## 151. Reading again only plain files (waits)
+## 151. Reading again only plain files (applied)
 **Found:** when the window gets the focus, only plain files are looked at again. A Data Document changed by Git is not, though Save does ask before it writes over it.
 
 **Why it waits:** all Documents of a Project are open, so this would read all their files each time. The service that gives a file's date would have to be asked first, and the desktop app could watch the folder instead. Data as code (PLAN.md §8.3) will need it.
+
+**Applied:** in the fifty-seventh review: the size and date are asked first, so only files that changed are read.
 
 ## Checked and kept (forty-first review)
 
@@ -1715,8 +1717,10 @@ The Data Visualizer's Step bar and the viewer's playback bar both have Play, Pau
 
 **Applied:** `ctx.data.preview` and `endPreview` are in the Plugin API, and both editors use them.
 
-## 192. Every Toolbar draws its own buttons (open)
+## 192. Every Toolbar draws its own buttons (applied)
 The Data Visualizer, the Canvas Demo and the 3D Viewer each have their own code and style for a Tool's button. They look the same by care only. The shell could draw them from a list of Tools, as it does menus.
+
+**Applied:** in the fifty-seventh review, more simply: an editor puts plain buttons in its Toolbar, and the shell's style draws them. The three styles are gone.
 
 ## Checked and kept (fifty-fifth review)
 
@@ -1743,3 +1747,33 @@ The Data Visualizer, the Canvas Demo and the 3D Viewer each have their own code 
 | Opening a file to look at vs importing it | The same code reads both. An import is a change the user made: it is an Undo step and is saved. Looking is neither. |
 | `opens` of a kind vs `opens` of a format | Both say which files a double-click opens. A kind's file is the Document itself and is saved in place; a format's file is only read. |
 | Its own copy of the model once saved vs the file where it is | A scene keeps working when the file is changed or moved, as with an import. |
+
+
+# Fifty-seventh review: what was open (2026-12-23)
+
+Items 101, 151 and 192 were still open, and are applied. The new parts:
+
+## 194. Show in an editor of one type (applied)
+**Found:** the button that goes from a mistake in Data to its line needs a Text Editor, and opens one if there is none. That could have been the Data Visualizer's own code.
+
+**Applied:** the Command `data.show` takes the type of editor, for any Document and any editor.
+
+## 195. The caret selects, in every plain kind (applied)
+**Found:** only Data has values in its text now.
+
+**Applied:** it is `itemAt` of a Document kind, the other way round of `place`, so the Text Editor knows nothing of Data.
+
+## 196. Settings beside a dropped file (applied)
+**Found:** the settings file of dropped Data could have been read by its format.
+
+**Applied:** the shell reads it for every plain kind, with the code that opens a Project.
+
+## Checked and kept (fifty-seventh review)
+
+| Pair | Why they stay |
+|---|---|
+| Close vs Delete | One leaves the file and the other does not. |
+| Don't Delete vs Undo | Undo also takes back everything done since. |
+| Close Document vs New Project | One Document, or all of them and the folder. |
+| Dropping a data file vs opening it from the folder | One makes a copy, the other edits the file itself, as with `.txt`. |
+| 121, 128, 108 and 112 | New features, or waiting for one. 186 and 190 wait for another editor to need them. |

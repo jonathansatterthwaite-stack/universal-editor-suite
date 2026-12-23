@@ -93,10 +93,10 @@ any other program.
 ![The same file in the Data Visualizer and in a Text Editor below it. The dictionary that is selected in one is marked in the other](images/code.png)
 
 - **See both:** change another Area to a **Text Editor** and pick the file there. What you change in one shows in the other. Clicking a card
-  or a value marks its place in the text.
+  or a value marks its place in the text, and putting the cursor in the text selects the value there.
 - **Or switch:** change the Area itself from Data Visualizer to Text Editor. It goes on showing the same file.
 - **Open one you have:** put it in your [Project's folder](documents.md#save-your-work-in-a-folder) and double-click it in the Outliner. It can be a
-  `.py`, `.json` or `.js` file.
+  `.py`, `.json` or `.js` file. Or drop it on the window, which makes a copy.
 
 **What is shown:** lists, tuples, sets, dictionaries and records that the file gives a name to, such as `scores = [12, 7, 31]`. The app reads the
 file and never runs it. What has to be worked out, such as `len(scores)`, is shown as the code it is, and can be changed only in the
@@ -104,7 +104,7 @@ text. The rest of the file, such as functions, is not shown.
 
 **What is changed:** only the value you change. Your comments, spacing and other code stay as they are.
 
-**If the text has a mistake**, a line above the cards says where it is. Cards that can't be read come back when it is put right.
+**If the text has a mistake**, a line above the cards says where it is. **Show Line** beside it goes there in a Text Editor, and opens one if you have none. Cards that can't be read come back when it is put right.
 
 ### Python, JSON or JavaScript
 

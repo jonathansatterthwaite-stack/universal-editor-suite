@@ -3,11 +3,15 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.25';
+export const API_VERSION = '0.10.26';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
  * what an Editor shows go to the Properties editor, as the Document kind's Fields and the Editor's own Editor panels.
+ */
+/**
+ * `toolbar`: put plain `<button>`s in it, with `aria-pressed` for the Tool in use, and an `<hr>` between groups. The host
+ * draws them, so every Toolbar looks the same. Since 0.10.26.
  */
 export type RegionId = 'header' | 'toolbar' | 'main';
 
@@ -248,6 +252,8 @@ export interface DataService {
   editMenu(o?: { delete?: boolean }): MenuItemSpec[];
   /** Where an Item stands in the text of a plain Document, if its kind says so (`place`). Since 0.10.17. */
   place(doc: string, item: string): { from: number; to: number } | undefined;
+  /** The innermost Item at a place in the text of a plain Document, if its kind says so (`itemAt`). Since 0.10.26. */
+  itemAt(doc: string, at: number): string | undefined;
   /**
    * Draw the Document selector into `el` (editors only): the Document this editor shows (`show`), a menu of the
    * other Documents of `kind`, its name to rename it, and New, Duplicate and Delete, as Blender's data-block
@@ -310,6 +316,8 @@ export interface OutlineItem {
   /** A short word for what it is, such as "list" or "circle". */
   type?: string;
   children?: OutlineItem[];
+  /** JSON Pointer to its name in the data, if it can be changed there, as in a `PropertyRow`. Since 0.10.26. */
+  rename?: string;
   /** Items in it that have no row of their own: it is highlighted while one of them is selected. Since 0.10.18. */
   holds?: string[];
 }
@@ -444,6 +452,8 @@ export interface DocumentKind {
   settle?(data: Json, o: { was?: Json; name: string }): Json;
   /** For a plain kind: where an Item stands in the text, so the Text Editor can go there. Since 0.10.17. */
   place?(data: Json, item: string): { from: number; to: number } | undefined;
+  /** For a plain kind: the innermost Item that is at a place in the text, so the caret can select it. Since 0.10.26. */
+  itemAt?(data: Json, at: number): string | undefined;
   /** Its Items can be cut, copied, pasted, duplicated and deleted, in every editor that shows them. Since 0.10.22. */
   clipboard?: ItemClipboard;
 }
@@ -508,6 +518,8 @@ export interface FolderInfo {
   name: string;
   /** False for a folder opened in an earlier session until the user allows access again (`reopen`). */
   ready: boolean;
+  /** When it was last opened, in milliseconds since 1970. Since 0.10.26. */
+  opened?: number;
 }
 
 export interface FolderEntry {
@@ -593,6 +605,15 @@ export interface ProjectService {
   recent(): FolderInfo[];
   /** Where a Document is saved in the Project. Undefined if it has not been saved yet. */
   pathOf(doc: string): string | undefined;
+  /**
+   * The file in the Project that a Document only shows, such as a 3D model that was opened to look at. Undefined once the
+   * Document was changed: then it is one of its own. Since 0.10.26.
+   */
+  looksAt(doc: string): string | undefined;
+  /** The kinds of Document the file at `path` can be opened as (`project.openFile`, `as`), the usual one first. Since 0.10.26. */
+  opensAs(path: string): string[];
+  /** Whether `project.close` can close a Document: it can be opened again from its file. Since 0.10.26. */
+  canClose(doc: string): boolean;
   /** The Document saved at `path`, if it is open. */
   docAt(path: string): string | undefined;
   /** The folder in the Project a Document is in, or will be saved in: '' for the top one. Since 0.10.15. */
@@ -751,6 +772,11 @@ export interface TooltipService {
    * returning `undefined` shows none. Replaces the element's `title` while set. Returns a function that takes it off.
    */
   set(el: Element, tip: string | Tooltip | (() => string | Tooltip | undefined)): () => void;
+  /**
+   * Show an element's tooltip after the usual delay, though the pointer is elsewhere: for the row of a list that the
+   * arrow keys came to. An element that takes the keyboard focus itself does this without being asked. Since 0.10.26.
+   */
+  show(el: Element): void;
 }
 
 export interface MenusService {

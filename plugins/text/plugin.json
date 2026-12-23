@@ -2,7 +2,7 @@
   "id": "core.text",
   "name": "Text",
   "version": "0.1.0",
-  "apiVersion": "^0.10.20",
+  "apiVersion": "^0.10.26",
   "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
   "main": "src/index.ts",
   "contributes": {
@@ -29,6 +29,7 @@
       { "id": "text.endings", "title": "Text: Change Line Endings" },
       { "id": "text.link", "title": "Text: Link…", "when": "open.text" },
       { "id": "text.openLink", "title": "Text: Open Link", "when": "open.text" },
+      { "id": "text.goToLine", "title": "Text: Go to Line" },
       { "id": "text.image", "title": "Text: Image…", "when": "open.text" },
       { "id": "text.replace", "title": "Text: Replace Text" },
       { "id": "text.blocks", "title": "Text: Replace Blocks" }

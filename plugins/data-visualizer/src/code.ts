@@ -1471,6 +1471,25 @@ export function placeOf(d: Data, id: string): { from: number; to: number } | und
   return undefined;
 }
 
+/** The innermost Item at a place in the text: the inverse of `placeOf`. */
+export function itemAt(d: Data, at: number): string | undefined {
+  const has = (n: { from: number; to: number }) => n.from <= at && at <= n.to;
+  const walk = (n: Node, c: Coll): string | undefined => {
+    for (const [i, it] of c.items.entries()) {
+      const e = n.items?.[i];
+      if (!e || !has(e)) continue;
+      return (isColl(it.v) && e.v.kind && has(e.v) ? (walk(e.v, it.v) ?? it.v.id) : undefined) ?? it.id;
+    }
+    return undefined;
+  };
+  const p = read(d.text, d.lang);
+  for (const [i, v] of d.vars.entries()) {
+    const s = p.list[i];
+    if (s && has(s)) return walk(s.node, v) ?? v.id;
+  }
+  return undefined;
+}
+
 // ---- Items copied, pasted and removed ----
 
 /** What was copied: a Collection with its name, or a value, with its key if it has one. */

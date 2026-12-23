@@ -1,9 +1,6 @@
 /* The shared mockup rules the Data Visualizer was built on (mockups/mockup.css), scoped to its own regions
    (.dv-scope) so they never reach the shell or other editors. The design tokens come from the shell. */
 .dv-scope svg.ic { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.dv-scope .tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-dim); }
-.dv-scope .tool.active { background: var(--accent); color: var(--on-accent); }
-.dv-scope .tool-sep { width: 20px; height: 1px; background: var(--button-hover); margin: 3px 0; }
 .dv-scope .panel { margin: 6px; border-radius: 5px; background: var(--panel-bg); padding-bottom: 4px; }
 .dv-scope .panel-h { padding: 5px 8px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
 .dv-scope summary.panel-h { list-style: none; cursor: default; border-radius: 5px; }

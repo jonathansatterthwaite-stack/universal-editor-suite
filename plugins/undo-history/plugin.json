@@ -2,7 +2,7 @@
   "id": "core.undo-history",
   "name": "Undo History",
   "version": "0.1.0",
-  "apiVersion": "^0.10.21",
+  "apiVersion": "^0.10.26",
   "description": "Every Undo step, with the Command call that made it.",
   "main": "src/index.ts",
   "contributes": {
