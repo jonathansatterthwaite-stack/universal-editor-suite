@@ -1705,3 +1705,23 @@ The Data Visualizer's Step bar and the viewer's playback bar both have Play, Pau
 | Shapes in the viewer vs only model files | A shape is the simplest object: a motion can be tried without having a file. |
 | `scene3d.add` vs `scene3d.addModel` | The second asks for a file, then runs the first. |
 | Layer Weights in the view vs the bars in Properties | One shows how much there is at this moment, the other sets it. |
+
+
+
+# Fifty-fifth review: dragging in the 3D view (2026-12-23)
+
+## 191. One way to show a drag (applied)
+**Found:** Properties showed a dragged number everywhere with the core's `preview`, which editors could not reach. The Drawing Editor moved its own pictures instead, and the 3D Viewer would have been a third way.
+
+**Applied:** `ctx.data.preview` and `endPreview` are in the Plugin API, and both editors use them.
+
+## 192. Every Toolbar draws its own buttons (open)
+The Data Visualizer, the Canvas Demo and the 3D Viewer each have their own code and style for a Tool's button. They look the same by care only. The shell could draw them from a list of Tools, as it does menus.
+
+## Checked and kept (fifty-fifth review)
+
+| Pair | Why they stay |
+|---|---|
+| `scene3d.place` vs `data.set` | A drag can change the place and rotation of several objects, as one step with its own name. |
+| Move, Rotate, Scale vs one set of handles for all | Three at once hide a small object, and are easy to miss. |
+| `shapes.move` vs `scene3d.place` | One adds a distance to flat shapes, the other says where objects are. Their Documents differ. |

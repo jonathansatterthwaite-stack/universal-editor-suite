@@ -111,7 +111,7 @@ The Editor state an Area keeps for each Editor type it has shown before. It is r
 _Avoid_: History, cache
 
 **Tool**:
-An interaction mode that the user picks from an Editor's Toolbar, such as Select, Insert or Delete. Tools belong to the Editor, not to one Representation: each Representation says what a Tool means in it (Insert adds an Item in Cards, a row in a Table, a node in a Graph).
+An interaction mode that the user picks from an Editor's Toolbar, such as Select, Insert or Delete, or Move, Rotate and Scale in the 3D Viewer. Tools belong to the Editor, not to one Representation: each Representation says what a Tool means in it (Insert adds an Item in Cards, a row in a Table, a node in a Graph).
 _Avoid_: Using "tool" to mean a Plugin or an Editor
 
 **Properties**:
@@ -234,6 +234,10 @@ _Avoid_: World, viewport (that is what a viewer shows), stage (a class in the co
 **Animation layer**:
 One thing that moves an object of a 3D Scene: a **Clip** or a **Motion**. An object's layers are a list, applied from the top down. Each has a **weight** from 0 to 1, and goes over the layers above it or is added to them. In the interface, inside the Animation list, "layer" is enough.
 _Avoid_: Track, channel, action, strip, modifier
+
+**Handles**:
+The arrows, rings and boxes on the selected object in the 3D Viewer, dragged to move, rotate or scale it. The Tool says which there are.
+_Avoid_: Gizmo, manipulator, widget
 
 **Clip**:
 An animation from a model's file, as an Animation layer.

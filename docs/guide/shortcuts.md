@@ -86,6 +86,9 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Space | Play or pause |
 | Home | See everything |
 | F | See what is selected |
+| W | Select: no handles |
+| G, R, S | Move, rotate or scale with the handles. Hold Ctrl while you drag for even steps |
+| Esc | Put back what you are dragging |
 | Delete | Remove the selected object or animation layer |
 
 ## Undo History

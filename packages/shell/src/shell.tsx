@@ -446,6 +446,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (file) activeWin.notify(`At the next Save, <b>${project.fileName(d)}</b> takes the place of <b>${file}</b>. Undo changes it back.`);
     },
     set: (d, p, v, label) => void run('data.set', { doc: d, path: p, value: v, ...(label ? { label } : {}) }),
+    preview: (d, p, v) => store.preview(d, p, v),
+    endPreview: d => store.endPreview(d),
     reload: (d, v) => store.reload(d, v),
     selection: d => store.selection(d),
     select: (d, items, act) => store.select(d, items, act),

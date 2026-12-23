@@ -1,20 +1,28 @@
 /** What is drawn: the objects of a scene, the light, the grid and the camera. It draws when something changed, not all the time. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { differs, dragged, type Place, type Tool } from './drag';
 import { boxOf, load, type Loaded } from './files';
 import { Rig } from './rig';
-import { variables, type Scene, type SceneObject, type ShapeName } from './scene';
+import { variables, type Scene, type SceneObject, type ShapeName, type Vec } from './scene';
 
 export interface Camera { at: [number, number, number]; to: [number, number, number] }
 export type Shown = { grid: boolean; skeleton: boolean; wire: boolean };
 export type Side = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
+/** The handles: what they do, on which objects (the active one last), and whether along the object's own directions. */
+export interface Handles { tool: Tool; items: readonly string[]; own: boolean }
 export interface StageHost {
   file(ref: string): Promise<Blob | undefined>;
   /** Draw again soon. */
   need(): void;
   accent(): string;
+  /** The handles are being dragged: show the objects there. */
+  placing(now: Place[]): void;
+  /** They were let go. Without `now` nothing is to change. */
+  placed(now?: Place[]): void;
 }
 
 const GEOMETRY: Record<ShapeName, () => THREE.BufferGeometry> = {
@@ -174,6 +182,12 @@ export class Stage {
   private readonly marks = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
   private readonly controls: OrbitControls;
+  private readonly grip: TransformControls;
+  /** What the handles hold: it is where the active object is in this moment, and the objects follow what is done to it. */
+  private readonly held = new THREE.Object3D();
+  private drag?: { was: SceneObject[]; at: THREE.Vector3; facing: THREE.Quaternion; step: number; now?: Place[]; near: Map<string, Vec> };
+  private handles: Handles = { tool: 'select', items: [], own: false };
+  private even = false;
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
   private readonly ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.28 }));
   private readonly wire = new THREE.MeshBasicMaterial({ wireframe: true, color: 0x9fb4d0 });
@@ -205,6 +219,18 @@ export class Stage {
 
     this.follows = !camera;
     this.camera.position.set(...(camera?.at ?? [3, 2.2, 4.2]));
+    // Before the controls that turn the view, so that a drag on a handle does not turn it too.
+    const grip = (this.grip = new TransformControls(this.camera, canvas));
+    grip.setColors(0xf0465a, 0x7fc62e, 0x3b8eff, 0xffd34d);
+    this.marks.add(this.held, grip.getHelper());
+    for (const e of ['pointerdown', 'pointermove'] as const) canvas.addEventListener(e, ev => ((this.even = ev.ctrlKey || ev.metaKey), (grip.rotationSnap = this.even ? Math.PI / 12 : null)), true);
+    grip.addEventListener('change', () => this.host.need());
+    grip.addEventListener('axis-changed', () => (canvas.style.cursor = grip.axis ? 'grab' : ''));
+    grip.addEventListener('dragging-changed', () => ((this.controls.enabled = !grip.dragging), (canvas.style.cursor = grip.dragging ? 'grabbing' : '')));
+    grip.addEventListener('mouseDown', () => this.grab());
+    grip.addEventListener('objectChange', () => this.pull());
+    grip.addEventListener('mouseUp', () => this.letGo(true));
+
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(...(camera?.to ?? [0, 0.5, 0]));
     this.controls.enableDamping = false;
@@ -262,7 +288,7 @@ export class Stage {
   }
 
   /** Draw the scene as it is at `t` seconds. `marked`: the ids of the selected objects, the active one last. */
-  draw(t: number, marked: readonly string[], shown: Shown) {
+  draw(t: number, marked: readonly string[], shown: Shown, handles: Handles) {
     const { data, renderer, camera } = this;
     renderer.setClearColor(data?.background ?? '#2a2d33');
     renderer.clear();
@@ -301,11 +327,57 @@ export class Stage {
     camera.near = Math.max(far * 0.005, r * 1e-4);
     camera.far = far * 60 + r * 60;
     camera.updateProjectionMatrix();
+    this.hold(handles);
     this.scene.overrideMaterial = shown.wire ? this.wire : null;
     this.ground.visible = !shown.wire;
     renderer.render(this.scene, camera);
     renderer.render(this.marks, camera);
   }
+
+  // ---- The handles ----
+  private hold(h: Handles) {
+    const { grip, held } = this, on = h.items.at(-1), a = on === undefined ? undefined : this.actors.get(on);
+    this.handles = h;
+    if (!a?.rig || !a.data.visible || h.tool === 'select') return void (grip.object && (this.cancel(), grip.detach()));
+    if (grip.dragging) return;
+    held.position.copy(a.holder.position);
+    held.quaternion.copy(a.holder.quaternion);
+    held.scale.set(1, 1, 1);
+    grip.setMode(h.tool === 'move' ? 'translate' : h.tool);
+    grip.setSpace(h.own ? 'local' : 'world');
+    if (!grip.object) grip.attach(held);
+  }
+  private grab() {
+    const was = this.handles.items.flatMap(id => this.data?.objects.find(o => o.id === id) ?? []);
+    this.drag = { was, at: this.held.position.clone(), facing: this.held.quaternion.clone(), step: (this.step || 1) / 10, near: new Map() };
+    // Whoever drags something wants the view to stay.
+    this.follows = false;
+  }
+  private pull() {
+    const { drag: d, held, handles: h } = this;
+    if (!d) return;
+    const pull = h.tool === 'move' ? { move: held.position.clone().sub(d.at), ...(h.own ? { facing: d.facing } : {}) } : h.tool === 'rotate' ? { turn: held.quaternion.clone().multiply(d.facing.clone().invert()) } : { grow: held.scale, facing: d.facing };
+    d.now = dragged(d.was, pull, d.step, this.even, d.near);
+    for (const p of d.now) d.near.set(p.id, p.rotation);
+    this.host.placing(d.now);
+  }
+  private letGo(keep: boolean) {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = undefined;
+    this.host.placed(keep && d.now && differs(d.was, d.now) ? d.now : undefined);
+    this.host.need();
+  }
+  /** Stop a drag of the handles, with everything back where it was. False if there is none. */
+  cancel(): boolean {
+    if (!this.drag) return false;
+    this.grip.dragging = false;
+    this.letGo(false);
+    return true;
+  }
+  dragging = () => !!this.drag;
+  /** The pointer is on a handle. */
+  gripped = () => !!this.grip.object && !!this.grip.axis;
 
   /** The grid, with lines as far apart as suits the size of what is there. */
   private lay(r: number, background: string, on: boolean) {
@@ -389,6 +461,8 @@ export class Stage {
   dispose() {
     for (const id of [...this.actors.keys()]) this.drop(id);
     this.controls.dispose();
+    this.grip.detach();
+    this.grip.dispose();
     this.grid?.dispose();
     this.scene.environment?.dispose();
     this.sun.dispose();

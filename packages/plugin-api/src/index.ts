@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.23';
+export const API_VERSION = '0.10.24';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -182,6 +182,13 @@ export interface DataService {
   convert(doc: string, kind: string, data: Json, label: string, name?: string): void;
   /** Set one value by JSON Pointer (RFC 6901), as one Undo step. Quick however big the Document is. */
   set(doc: string, pointer: string, value: Json, label?: string): void;
+  /**
+   * Show what a value would be while the user drags something, in every editor. It is no Undo step, and the next one takes its place. When
+   * they let go, call `endPreview`, then make the change. Anything else that changes the Document ends it too. Since 0.10.24.
+   */
+  preview(doc: string, pointer: string, value: Json): void;
+  /** Back to how the Document really is. Since 0.10.24. */
+  endPreview(doc: string): void;
   /**
    * Replace the data with what its source holds now, such as a folder's listing read again from disk. Not an
    * Undo step: the user did not change anything. Use it only for Documents that mirror something outside the app.

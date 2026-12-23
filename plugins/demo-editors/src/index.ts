@@ -474,22 +474,19 @@ export const shapesEditor: EditorType<{ doc?: string | null }> = {
       const start = toLocal(e);
       let dx = 0, dy = 0;
       root.setPointerCapture(e.pointerId);
-      const els = [...root.querySelectorAll<SVGElement>('.shape, .sel-ring, .label')].filter(el => {
-        const sid = el.dataset.id;
-        return sid ? moving.has(sid) : true;
-      });
+      const on = doc, was = scene()!.shapes;
       const move = (ev: PointerEvent) => {
         const p = toLocal(ev);
         dx = Math.round(p.x - start.x);
         dy = Math.round(p.y - start.y);
-        for (const el of els) el.setAttribute('transform', `translate(${dx} ${dy})`);
+        ctx.data.preview(on, '/shapes', was.map(s => (moving.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s)) as unknown as Json);
       };
-      const up = () => {
+      const up = (ev: PointerEvent) => {
         root.removeEventListener('pointermove', move);
         root.removeEventListener('pointerup', up);
         root.removeEventListener('pointercancel', up);
-        if (!dx && !dy) return draw();
-        ctx.commands.run('shapes.move', { doc, items: [...moving], dx, dy });
+        ctx.data.endPreview(on);
+        if (ev.type === 'pointerup' && (dx || dy)) ctx.commands.run('shapes.move', { doc: on, items: [...moving], dx, dy });
       };
       root.addEventListener('pointermove', move);
       root.addEventListener('pointerup', up);
