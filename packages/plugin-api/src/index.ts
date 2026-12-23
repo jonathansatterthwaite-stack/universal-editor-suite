@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.22';
+export const API_VERSION = '0.10.23';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -582,6 +582,8 @@ export interface ProjectEntry extends FolderEntry {
 export interface ProjectService {
   /** The open Project's folder, if any. */
   folder(): FolderInfo | undefined;
+  /** The folders that were open before this one, the last one first. Open one with `open(id)`. Since 0.10.23. */
+  recent(): FolderInfo[];
   /** Where a Document is saved in the Project. Undefined if it has not been saved yet. */
   pathOf(doc: string): string | undefined;
   /** The Document saved at `path`, if it is open. */

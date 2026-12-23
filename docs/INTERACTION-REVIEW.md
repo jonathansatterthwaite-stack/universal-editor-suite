@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. I13–I17, I26–I30, I37–I39, I62, I63 and I68–I70 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. I14–I17, I26–I30, I37–I39, I62, I63, I68–I70 and I73 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -60,7 +60,7 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 | I10 | Names that do not say what a thing is for | Applied |
 | I11 | A double-click on a Document renames it, or opens it | Applied |
 | I12 | A Text cannot become a Flow | Applied |
-| I13 | No recent Projects, and no way to close one | **Open** |
+| I13 | No recent Projects, and no way to close one | Applied |
 | I14 | Links in text cannot be opened | **Open** |
 | I15 | The Outliner renames and deletes only Documents | **Open** |
 | I16 | Shapes cannot be resized or nudged on the canvas | Waits for the Page editor |
@@ -122,10 +122,10 @@ Done in the browser version with a script that clicks, right-clicks and presses 
 
 **Applied:** **Make Rich Text** in the header of a Text, and **Make Plain Text** in the style menu of a Rich Text. Markdown signs in the text become formatting. The Document stays the same one, and each way is one Undo step.
 
-## I13. Projects (open)
+## I13. Projects (applied)
 **Found:** the File menu can open a folder but not one used before, and cannot go back to an empty Project.
 
-**Proposed:** Open Recent, and New Project, which asks about unsaved work as Open Folder does.
+**Applied (2026-12-23):** **File › Open Recent…**, and **New Project**, which asks about unsaved work as Open Folder does. Not a Close Folder beside it: it would do the same, but only with a folder open.
 
 ## I14. Links in text cannot be opened (open)
 **Proposed:** Ctrl+click opens one in the browser, and its tooltip says so and shows the address.
@@ -410,3 +410,14 @@ Tried in the app with real keys, right-click menus and the Edit menu: shapes, va
 | I68 | Files and whole Documents cannot be cut, copied and pasted in the Outliner. Dragging, **Move to Folder…** and **Duplicate** do it | Open |
 | I69 | The Data Visualizer selects one thing at a time, so only the Outliner copies several values | Open |
 | I70 | A copied shape is text in other apps, not a picture | Open |
+
+
+## Tenth review: Projects (2026-12-23)
+
+Tried in the app: opening two folders, going between them with **Open Recent…**, a new Project with and without unsaved work, and a restart. Not tried: the desktop window.
+
+| | Found | Outcome |
+|---|---|---|
+| I71 | The Outliner's recent folders were in the order they were first picked, and had folders linked for Plugins among them | Applied: one list for the menu and the Outliner |
+| I72 | A folder that was moved or deleted could not be opened because "access was not allowed" | Applied: the message names the folder and both reasons |
+| I73 | Two recent folders with the same name look the same. The app does not know their paths in a browser | Open |

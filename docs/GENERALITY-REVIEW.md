@@ -1632,3 +1632,23 @@ picture is selected.
 | `items.duplicate` vs `data.duplicate` | Items in a Document, and a Document. They have different names and places. |
 | Paste vs Import | A file becomes a Document; a paste goes into one. |
 | Ctrl+C in the Undo History | It copies the Command of a step. Steps are not Items of a Document. |
+
+
+
+# Fifty-second review: New Project and Open Recent (2026-12-23)
+
+## 182. Closing a Project was part of opening one (applied)
+**Applied:** `mayClose` and `close` are used by both, so a new Project asks the same question and leaves nothing behind that opening a folder would not.
+
+## 183. One list of recent folders (applied)
+**Found:** the Outliner worked it out from every folder the app remembers. The File menu would have done it again.
+
+**Applied:** the Project keeps it (`ctx.project.recent()`), and both show it.
+
+## Checked and kept (fifty-second review)
+
+| Pair | Why they stay |
+|---|---|
+| New Project vs Close Folder | One Command, New Project. It does the same with and without a folder. |
+| New Project vs Load Factory Settings | The Documents, and the Workspaces with the Preferences. |
+| Recent folders in the Outliner vs Open Recent… | The Outliner shows them where nothing is open yet, the menu always. |

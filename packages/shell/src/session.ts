@@ -151,6 +151,7 @@ export function readSession(raw: unknown, problems: string[] = []): Session | un
         if (isObj(x)) docs[id] = { ...(typeof x.path === 'string' && x.path ? { path: x.path } : {}), ...(x.unsaved === true ? { unsaved: true } : {}), ...Object.fromEntries((['to', 'dir', 'from', 'fromDir'] as const).flatMap(k => (typeof x[k] === 'string' && x[k] ? [[k, x[k]]] : []))), ...Object.fromEntries((['seen', 'view'] as const).flatMap(k => (Array.isArray(x[k]) ? [[k, x[k].filter(s => typeof s === 'string')]] : []))) };
     project = {
       ...(typeof data.project.folder === 'string' ? { folder: data.project.folder } : {}),
+      ...(Array.isArray(data.project.recent) ? { recent: data.project.recent.filter((f): f is string => typeof f === 'string') } : {}),
       docs,
       ...(readChanges(data.project.changes).length ? { changes: readChanges(data.project.changes) } : {}),
       ...(Array.isArray(data.project.removed) ? { removed: data.project.removed.filter((p): p is string => typeof p === 'string') } : {}),

@@ -38,6 +38,8 @@ desktop app.
 - **File › Save** (Ctrl+S) writes every Document that has changed. The first time, it asks for a folder.
 - **File › Save As…** (Ctrl+Shift+S) writes all of them to another folder.
 - **File › Open Folder…** (Ctrl+O) opens a folder you saved before, with every Document in it.
+- **File › Open Recent…** lists the folders you had open before.
+- **File › New Project** closes everything and starts empty. It has no folder until you save.
 
 An orange dot marks what is not saved yet: in the Outliner, and beside the Project's name at the top left.
 
@@ -46,7 +48,7 @@ anything in it. Save does the same to the folder on your disk.
 
 Good to know:
 
-- Opening another folder closes the Documents you have open. If any have unsaved changes, the app asks first.
+- Opening another folder, or starting a new Project, closes the Documents you have open. If any have unsaved changes, the app asks first.
 - Deleting a Document removes its file the next time you save. Until then, Ctrl+Z brings back both.
 - Other [text files](#text-files-in-the-folder) open when you double-click them. Nothing else in the folder is touched, unless you move, rename or delete them yourself. Save asks before it deletes
   one, because it is then gone for good: it does not go to the recycle bin.

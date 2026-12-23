@@ -181,6 +181,46 @@ describe('the Project', () => {
     expect(readDocFile(t.fs.disk.get('Guide.scene.json')!, 'scene')).toEqual({ data: { n: 1 } });
   });
 
+  it('starts an empty Project, and asks first if something would be lost', async () => {
+    let yes = false, asked: string[] = [];
+    const t = setup({ 'Hall.scene.json': docFileText('scene', 1) }, m => (asked.push(m), yes));
+    await t.project.open();
+    t.store.change(t.store.documents()[0]!.id, 'Edit', () => 2);
+    expect(await t.project.start()).toBe(false);
+    expect([asked, t.store.documents().length]).toEqual([['Start a new Project and lose the unsaved changes to “Hall”?'], 1]);
+    yes = true;
+    expect(await t.project.start()).toBe(true);
+    expect([t.project.folder(), t.store.documents(), t.undo.position, t.project.pending(), t.replaced()]).toEqual([undefined, [], 0, false, 2]);
+    // The folder is as it was, and nothing of the new Project goes there.
+    expect(t.fs.disk.get('Hall.scene.json')).toBe(docFileText('scene', 1));
+    asked = [];
+    expect([await t.project.start(), asked]).toEqual([true, []]);
+  });
+
+  it('knows the folders that were open before, the last one first', async () => {
+    const t = setup({});
+    const all = [{ id: 'f1', name: 'Proj', ready: true }, { id: 'f2', name: 'Other', ready: false }, { id: 'p', name: 'Plugin', ready: true }];
+    t.fs.files.folders = () => all;
+    // From before there was a list: all there are.
+    const ids = () => t.project.recent().map(f => f.id);
+    expect(ids()).toEqual(['f1', 'f2', 'p']);
+    t.project.restore({ docs: {}, recent: ['f2', 'gone', 'f1'] });
+    expect(ids()).toEqual(['f2', 'f1']);
+    await t.project.open('f1');
+    expect([ids(), t.project.snapshot().recent]).toEqual([['f2'], ['f1', 'f2', 'gone']]);
+    await t.project.start();
+    expect(ids()).toEqual(['f1', 'f2']);
+    await t.project.open('f2');
+    t.project.forgetRecent();
+    expect(ids()).toEqual([]);
+    await t.project.start();
+    expect(ids()).toEqual(['f2']);
+    // One that is not there any more.
+    t.fs.files.reopen = async () => false;
+    expect(await t.project.open('f1')).toBe(false);
+    expect(t.notes.at(-1)).toContain('“Proj” was not opened');
+  });
+
   it('asks before throwing away unsaved changes', async () => {
     const t = setup({}, false);
     t.store.add({ kind: 'scene', name: 'Mine' }, {});
@@ -245,7 +285,7 @@ describe('the Project', () => {
     const hall = t.project.docAt('Hall.scene.json')!;
     t.store.change(hall, 'Edit', () => ({ n: 2 }));
     const snap = t.project.snapshot();
-    expect(snap).toEqual({ folder: 'f1', docs: { [hall]: { seen: [hashOf(docFileText('scene', { n: 1 }))], path: 'Hall.scene.json', unsaved: true } } });
+    expect(snap).toEqual({ folder: 'f1', recent: ['f1'], docs: { [hall]: { seen: [hashOf(docFileText('scene', { n: 1 }))], path: 'Hall.scene.json', unsaved: true } } });
     // A new app with the same Documents.
     const u = setup({ 'Hall.scene.json': docFileText('scene', { n: 1 }) });
     u.store.add({ id: hall, kind: 'scene', name: 'Hall' }, { n: 2 });

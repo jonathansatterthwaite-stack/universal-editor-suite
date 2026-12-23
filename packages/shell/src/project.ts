@@ -191,6 +191,8 @@ export interface ProjectDeps {
 /** What the session keeps of the Project. */
 export interface SavedProject {
   folder?: string;
+  /** The folders opened as Projects, by id, the last one first. */
+  recent?: string[];
   /**
    * `to`: the new file a save is about to write for it. If the app dies, the file may be there or not.
    * `dir`: the folder a Document with no file yet goes in. `from`: the folder that still holds its attachments, until
@@ -213,6 +215,9 @@ export interface HostProject extends ProjectService {
   snapshot(): SavedProject;
   restore(s: SavedProject): void;
   saveAs(): Promise<boolean>;
+  /** Close this Project and go on with an empty one. False if the user would rather keep it. */
+  start(): Promise<boolean>;
+  forgetRecent(): void;
   /** Open one file of the folder as a Document, which is returned: a text file, or a Document that was not open yet. Says why if it cannot be. */
   openFile(path: string): Promise<string | undefined>;
   /** Read the plain files again that another program changed, but for those with changes here. */
@@ -241,6 +246,13 @@ export interface HostProject extends ProjectService {
 
 export function createProject(d: ProjectDeps): HostProject {
   let folderId: string | undefined;
+  /** The folders opened as Projects, the last one first. Not known from a session before there was a list. */
+  let recent: string[] | undefined;
+  const RECENT = 10;
+  const used = (id: string) => {
+    folderId = id;
+    recent = [id, ...(recent ?? d.files.folders().map(f => f.id)).filter(x => x !== id)].slice(0, RECENT + 1);
+  };
   const paths = new Map<string, string>();
   const saved = new Map<string, { path: string; text: string }>();
   /** What each file held when the app last read or wrote it (`hashOf`), and what a save the app died in may have put there since. */
@@ -389,16 +401,49 @@ export function createProject(d: ProjectDeps): HostProject {
     return id;
   }
 
-  async function open(folder?: string): Promise<boolean> {
+  /** Whether this Project may close: the user is asked if that loses anything. */
+  async function mayClose(to: string): Promise<boolean> {
     d.store.flush();
     const changed = savable().filter(x => unsaved(x.id));
     const lost = [changed.length && `the unsaved changes to ${changed.map(x => `“${x.name}”`).join(', ')}`, changes.length && 'what you moved, renamed, made or deleted in this folder since the last save'].filter(Boolean);
-    if (lost.length && !(await d.confirm(`Open another folder and lose ${lost.join(', and ')}?`))) return false;
+    return !lost.length || d.confirm(`${to} and lose ${lost.join(', and ')}?`);
+  }
+  /** The Documents of this Project close, and with them every Undo step that could bring them back. */
+  function close() {
+    d.store.together(() => savable().forEach(x => d.store.remove(x.id)));
+    d.undo.clear();
+    paths.clear();
+    saved.clear();
+    seen.clear();
+    views.clear();
+    begun.clear();
+    moving.clear();
+    dirs.clear();
+    from.clear();
+    d.attachments?.clear();
+    leftover = [];
+    changes = [];
+    known.clear();
+    step();
+    folderId = undefined;
+  }
+  /** An empty Project, with no folder until it is saved. */
+  async function start(): Promise<boolean> {
+    if (!(await mayClose('Start a new Project'))) return false;
+    close();
+    d.replaced();
+    emit();
+    return true;
+  }
+
+  async function open(folder?: string): Promise<boolean> {
+    if (!(await mayClose('Open another folder'))) return false;
     let f: FolderInfo | undefined;
     try {
       if (folder) {
-        if (!(await d.files.reopen(folder))) return d.notify('Access was not allowed, so the folder stays closed.'), false;
+        const ok = await d.files.reopen(folder);
         f = d.files.folders().find(x => x.id === folder);
+        if (!ok) return d.notify(`${f ? `“${f.name}”` : 'That folder'} was not opened: it is not there any more, or access was not allowed.`, { kind: 'error' }), false;
       } else f = await d.files.pick({ write: true });
     } catch (e) {
       d.notify(message(e), { kind: 'error' });
@@ -424,23 +469,8 @@ export function createProject(d: ProjectDeps): HostProject {
       d.notify(`“${f.name}” could not be read: ${message(e)}`, { kind: 'error' });
       return false;
     }
-    // The old Project's Documents close, and with them every Undo step that could bring them back.
-    d.store.together(() => savable().forEach(x => d.store.remove(x.id)));
-    d.undo.clear();
-    paths.clear();
-    saved.clear();
-    seen.clear();
-    views.clear();
-    begun.clear();
-    moving.clear();
-    dirs.clear();
-    from.clear();
-    d.attachments?.clear();
-    leftover = [];
-    changes = [];
-    known.clear();
-    step();
-    folderId = f.id;
+    close();
+    used(f.id);
     d.store.together(() => {
       loaded.forEach(add);
     });
@@ -723,7 +753,7 @@ export function createProject(d: ProjectDeps): HostProject {
       leftover = [];
       if (old && arranged) d.notify(`“${old.name}” stays as it was: what you moved, renamed or deleted there was not saved.`);
     }
-    folderId = f.id;
+    used(f.id);
     return inTurn(f);
   }
 
@@ -1070,6 +1100,15 @@ export function createProject(d: ProjectDeps): HostProject {
 
   return {
     folder: info,
+    recent() {
+      const all = new Map(d.files.folders().map(f => [f.id, f]));
+      return (recent ?? [...all.keys()]).flatMap(id => (id !== folderId && all.has(id) ? [all.get(id)!] : [])).slice(0, RECENT);
+    },
+    forgetRecent() {
+      recent = folderId ? [folderId] : [];
+      emit();
+    },
+    start,
     pathOf: placeOf,
     docAt: path => docsByPlace().get(path),
     dirOf,
@@ -1115,6 +1154,7 @@ export function createProject(d: ProjectDeps): HostProject {
     beside: (doc, other) => void (dirOf(other) && dirs.set(doc, dirOf(other))),
     snapshot: () => ({
       ...(folderId ? { folder: folderId } : {}),
+      ...(recent ? { recent: [...recent] } : {}),
       ...(removed().length ? { removed: removed() } : {}),
       ...(changes.length ? { changes: [...changes] } : {}),
       docs: Object.fromEntries(savable().map(x => [x.id, { ...(paths.has(x.id) ? { path: paths.get(x.id) } : {}), ...(unsaved(x.id) ? { unsaved: true } : {}), ...(moving.has(x.id) ? { to: moving.get(x.id)!.path } : {}), ...(!paths.has(x.id) && dirs.get(x.id) ? { dir: dirs.get(x.id) } : {}), ...(seen.has(x.id) ? { seen: seen.get(x.id)! } : {}), ...(views.has(x.id) ? { view: views.get(x.id)! } : {}), ...(from.has(x.id) ? { from: from.get(x.id)!.folder, ...(from.get(x.id)!.dir !== diskDir(x.id) ? { fromDir: from.get(x.id)!.dir } : {}) } : {}) }])),
@@ -1122,6 +1162,7 @@ export function createProject(d: ProjectDeps): HostProject {
     /** After a restart: the Documents come from the session, so what was saved is taken to be what they hold now. */
     restore(s) {
       folderId = s.folder;
+      recent = s.recent;
       changes = s.changes ?? [];
       leftover = Array.isArray(s.removed) ? s.removed.filter(p => typeof p === 'string') : [];
       for (const [id, x] of Object.entries(s.docs)) {

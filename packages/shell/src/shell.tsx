@@ -1674,6 +1674,19 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command({ id: 'app.defaults.load', title: 'Load Default Workspaces', run: () => resetTo('Load Default Workspaces', userDefaults ?? factory(), false) });
   command({ id: 'app.factory', title: 'Load Factory Settings', run: () => resetTo('Load Factory Settings', factory(), true) });
   command<{ folder?: string }>({ id: 'project.open', title: 'Open Folder…', run: a => project.open(a?.folder) });
+  command({ id: 'project.new', title: 'New Project', when: 'project.any', run: () => project.start() });
+  command({
+    id: 'project.recent', title: 'Open Recent…', when: 'project.hasRecent',
+    run: () => {
+      const w = activeWin;
+      w.popup(w.barButton('file') ?? { x: w.size().w / 2 - 100, y: 60 }, [
+        { header: 'Recent folders' },
+        ...project.recent().map((f): MenuItem => ({ label: f.name, run: () => void run('project.open', { folder: f.id }) })),
+        'sep',
+        { label: 'Clear This List', run: () => project.forgetRecent() },
+      ]);
+    },
+  });
   command({ id: 'project.save', title: 'Save', run: () => project.save() });
   command({ id: 'project.saveAs', title: 'Save As…', run: () => project.saveAs() });
   command<{ path: string }>({
@@ -1691,7 +1704,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   command<{ paths?: string[]; docs?: string[] }>({ id: 'project.delete', title: 'Delete', run: a => project.deleteEntries(a) });
   keymap.add({ key: 'Mod+S', command: 'project.save' }, { key: 'Mod+Shift+S', command: 'project.saveAs' }, { key: 'Mod+O', command: 'project.open' });
   for (const e of [
+    { menu: 'file', command: 'project.new', order: 9, group: 'open' },
     { menu: 'file', command: 'project.open', order: 10, group: 'open' },
+    { menu: 'file', command: 'project.recent', order: 11, group: 'open' },
     { menu: 'file', command: 'project.save', order: 14, group: 'save' },
     { menu: 'file', command: 'project.saveAs', order: 15, group: 'save' },
     { menu: 'file', command: 'workspace.import', order: 20, group: 'workspace' },
@@ -2399,6 +2414,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             'find.can': !!findArea(), 'find.open': !!findOf(typingArea() ?? activeId)?.isOpen,
             'data.canImport': registry.formats().some(f => f.import),
             'data.canPrint': !!pageFormat(store.info(store.active() ?? '')?.kind),
+            'project.any': !!project.folder() || store.documents().some(d => !registry.kind(d.kind)?.transient), 'project.hasRecent': project.recent().length > 0,
             'window.main': o.main, 'window.closable': !o.first,
           };
         },

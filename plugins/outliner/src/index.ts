@@ -423,8 +423,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
         ...(kinds.some(k => k.formats.some(f => f.import)) ? ['separator' as const, { label: 'Import…', run: () => void ctx.commands.run('data.import') }] : []),
       ];
     };
-    /** The folders opened before, but not this one. */
-    const recent = () => ctx.files.folders().filter(f => f.id !== folder).slice(0, 6);
+    const recent = () => ctx.project.recent().slice(0, 6);
     const folderItems = (): MenuItemSpec[] =>
       ctx.files.available
         ? ['separator', { label: 'Open Folder…', detail: 'Ctrl+O', run: () => void openFolder() }, ...(recent().length ? [{ header: 'Recent folders' }, ...recent().map(f => ({ label: f.name, run: () => void ctx.project.open(f.id).catch(report) }))] : [])]
