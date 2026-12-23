@@ -81,13 +81,32 @@ file beside it, `notes.txt.view.json`. Keep the two together.
 
 ## Undo History
 
-Undo History lists every step, oldest first. Click one to go back or forward to it. The steps after it stay in the list until
-you make a new change.
+Undo History lists every step, oldest first. Click one to go back or forward to it. The steps after it stay in the list, dimmed.
+
+Rest the pointer on a step to see a small picture of the window as it was then. A step that another one followed at once has
+no picture until you go to it.
+
+### Timelines
+
+Undoing and then doing something else does not lose what you undid. The history splits into two **timelines**: the one you are
+on, and the other, indented under the step where they part. Click any step in it to go there. Your newer work then becomes the
+other timeline, so you can go back and forth between the two.
+
+- The arrow in front of an indented timeline folds it to one line.
+- Page Up and Page Down go to the end of the timeline made before or after this one.
+- Redo follows the timeline you were on last.
+- In a low, wide area the steps are in a row. A number after a step says how many other timelines leave from it; click it to
+  pick one.
+- **Edit › Undo History** lists the other timelines too.
+
+Other timelines keep as many steps as your own: 200, unless you change **Undo Steps** in Preferences. The oldest go first.
+
+### Commands
 
 Under each step is the Command behind it, which is mainly useful for people writing Plugins. Click **Calls** to hide these.
 **Run Again** repeats the current step.
 
-![Undo History and the Drawing Editor](images/history.png)
+![Undo History with the undone step Move shape indented as another timeline, and the picture in its tooltip](images/history.png)
 
 ## The Drawing Editor
 

@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { CommandRegistry, Keymap, UndoStack, chordOf, evalWhen, normalizeChord } from '../src';
 
@@ -97,7 +98,7 @@ describe('commands with the same id', () => {
 });
 
 describe('undo stack', () => {
-  it('undoes and redoes, and a new change clears redo', () => {
+  it('undoes and redoes, and after a new change there is nothing to redo', () => {
     let v = 0;
     const u = new UndoStack();
     const set = (to: number, from: number) => u.push({ label: `set ${to}`, undo: () => (v = from), redo: () => (v = to) });
@@ -158,5 +159,92 @@ describe('undo stack', () => {
     const u = new UndoStack(2);
     for (let i = 0; i < 4; i++) u.push({ label: String(i), undo() {}, redo() {} });
     expect(u.labels.done).toEqual(['2', '3']);
+  });
+});
+
+describe('timelines', () => {
+  /** A history of texts, where each step can only be undone and redone between its own two. */
+  const setup = (limit?: number) => {
+    let v = '';
+    const u = new UndoStack(limit);
+    const to = (from: string, next: string) => {
+      if (v !== from) throw new Error(`at “${v}”, not “${from}”`);
+      v = next;
+    };
+    const add = (c: string) => {
+      const from = v, next = v + c;
+      v = next;
+      u.push({ label: c, undo: () => to(next, from), redo: () => to(from, next) });
+      return u.at;
+    };
+    return { u, add, get v() { return v; } };
+  };
+  const line = (u: UndoStack) => u.steps().map(s => s.label).join('');
+
+  it('keeps what was undone when something else is done, and goes between them', () => {
+    const t = setup(), a = t.add('a'), b = t.add('b'), c = t.add('c');
+    t.u.goTo(1);
+    const d = t.add('d');
+    expect([line(t.u), t.u.all().map(s => [s.id, s.after])]).toEqual(['ad', [[a, 0], [b, a], [c, b], [d, a]]]);
+    let heard = 0;
+    t.u.onChange(() => heard++);
+    expect([t.u.goToStep(c), t.v, line(t.u), heard]).toEqual([true, 'abc', 'abc', 1]);
+    // Redo goes the way the app went last.
+    t.u.goToStep(a);
+    t.u.redo();
+    expect([t.v, line(t.u)]).toEqual(['ab', 'abc']);
+    t.u.goToStep(d);
+    t.u.undo();
+    t.u.redo();
+    expect([t.v, line(t.u), t.u.goToStep(99), t.v]).toEqual(['ad', 'ad', false, 'ad']);
+    t.u.goToStep(0);
+    expect([t.v, t.u.at, t.u.position]).toEqual(['', 0, 0]);
+  });
+  it('keeps the limit on this timeline, and as many on the others', () => {
+    const t = setup(3), a = t.add('a');
+    for (const c of 'bcde') {
+      t.add(c);
+      t.u.undo();
+    }
+    expect(t.u.all().map(s => s.label).join('')).toBe('abcde');
+    t.add('f');
+    // Four others are one too many: the oldest goes.
+    expect(t.u.all().map(s => s.label).join('')).toBe('acdef');
+    t.u.setPicture(a, 'A');
+    t.add('g');
+    // “a” is Start now, and what split off after it can still be reached.
+    t.add('h');
+    expect([line(t.u), t.u.all().length, t.u.picture(0)]).toEqual(['fgh', 6, 'A']);
+    t.u.goToStep(t.u.all().find(s => s.label === 'c')!.id);
+    expect(t.v).toBe('ac');
+    t.u.goTo(0);
+    expect([t.v, t.u.canUndo]).toEqual(['a', false]);
+    t.u.redo();
+    t.add('i');
+    t.add('j');
+    // Now “c” is Start: the rest hung on “a”.
+    t.add('k');
+    expect(t.u.all().map(s => s.label).join('')).toBe('ijk');
+  });
+  it('whatever is done, each step is only run from its own state', () => {
+    fc.assert(
+      fc.property(fc.array(fc.oneof(fc.constant('add'), fc.constant('undo'), fc.constant('redo'), fc.nat(30)), { maxLength: 60 }), fc.integer({ min: 1, max: 8 }), (acts, limit) => {
+        const t = setup(limit), was = new Map<number, string>([[0, '']]);
+        let c = 97;
+        for (const a of acts) {
+          const start = t.u.steps()[0]?.after;
+          if (a === 'add') was.set(t.add(String.fromCharCode(c++)), t.v);
+          else if (a === 'undo') t.u.undo();
+          else if (a === 'redo') t.u.redo();
+          else t.u.goToStep(a as number);
+          expect(start ?? 0).toBe(0);
+          if (t.u.at) expect(t.v).toBe(was.get(t.u.at));
+          expect(t.u.position).toBeLessThanOrEqual(limit);
+          const all = t.u.all(), ids = new Set([0, ...all.map(s => s.id)]);
+          expect(all.every(s => ids.has(s.after) && s.after < s.id)).toBe(true);
+          expect(all.length).toBeLessThanOrEqual(limit * 2 + Math.max(0, t.u.steps().length - limit));
+        }
+      }),
+    );
   });
 });

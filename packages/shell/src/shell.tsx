@@ -34,6 +34,7 @@ import { browserFileDialogs, decodeText, type FileDialogs } from './filedialogs'
 import { besideOf, gather, maybeDocuments, type Incoming } from './dropped';
 import { PAPERS, browserPrinter, paperOf, printable, type Paper, type Printer } from './print';
 import { attachmentsIn, browserAttachments, createAttachments } from './attachments';
+import { pictureTaker } from './picture';
 import { DOC_FORMAT, createProject, endingOf, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -160,6 +161,7 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
     options: [{ value: 'system', label: 'Same as system' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   'app.undoSteps': { type: 'number', default: 200, title: 'Undo Steps', description: 'How many steps Undo keeps.', min: 10, max: 1000, step: 10 },
+  'app.undoPictures': { type: 'boolean', default: true, title: 'Undo Pictures', description: 'Keep a small picture of the Workspace with each Undo step, for its tooltip in the Undo History. They are in memory only.' },
   'app.paper': {
     type: 'choice', default: 'region', title: 'Paper Size', description: 'The paper Documents are printed on, and the size of the pages in a PDF.',
     options: [{ value: 'region', label: 'Usual for my region' }, ...Object.entries(PAPERS).map(([value, label]) => ({ value, label }))],
@@ -304,7 +306,7 @@ interface Win {
 }
 
 /** An item as Plugins write it, for the app's menu. */
-const menuItem = (it: MenuItemSpec): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run });
+const menuItem = (it: MenuItemSpec): MenuItem => (it === 'separator' ? 'sep' : 'header' in it ? it : { label: it.label, sub: it.detail, checked: it.checked, disabled: it.disabled, run: it.run, tip: it.tooltip });
 
 const SIDE_WORD: Record<Side, string> = { left: 'left', right: 'right', top: 'top', bottom: 'bottom' };
 const ARROW: Record<Side, string> = { left: '←', right: '→', top: '↑', bottom: '↓' };
@@ -412,7 +414,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     const i = owner.indexOf('/');
     return wins.get(owner.slice(0, i))?.titleOf(owner.slice(i + 1)) ?? 'Editor';
   }, () => pluginPreferences(), (anchor, items) => ([...wins.values()].find(w => w.view.document === anchor.ownerDocument) ?? activeWin).popup(anchor, items.map(menuItem)), file => attachments.add(file, file.name));
-  const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), onChange: f => undo.onChange(f) };
+  const history: HistoryService = { steps: () => undo.steps(), position: () => undo.position, goTo: n => undo.goTo(n), all: () => undo.all(), goToStep: id => void undo.goToStep(id), picture: id => undo.picture(id), onChange: f => undo.onChange(f) };
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
   const dataApi: Omit<DataService, 'show' | 'selector' | 'initial'> = {
@@ -998,10 +1000,20 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: () => {
       const w = activeWin;
       const steps = undo.steps(), at = undo.position;
+      const look = (id: number, title: string) => () => {
+        const image = undo.picture(id);
+        return image ? { title, media: { image, alt: 'The Workspace after this step', width: 320 } } : undefined;
+      };
       const items: MenuItem[] = [{ header: 'Undo History' }];
-      items.push({ label: 'Start', checked: at === 0, run: () => undo.goTo(0) });
-      steps.forEach((st, i) => items.push({ label: st.label, ...(st.call ? { sub: st.call.command } : {}), checked: i + 1 === at, run: () => undo.goTo(i + 1) }));
-      w.popup(w.barButton('edit') ?? { x: w.size().w / 2 - 100, y: 60 }, items.slice(0, 1).concat(items.slice(1).slice(-30)));
+      items.push({ label: 'Start', checked: at === 0, run: () => undo.goTo(0), tip: look(0, 'Start') });
+      steps.forEach((st, i) => items.push({ label: st.label, ...(st.call ? { sub: st.call.command } : {}), checked: i + 1 === at, run: () => undo.goTo(i + 1), tip: look(st.id, st.label) }));
+      // The end of each other timeline, the newest first.
+      const all = undo.all(), mine = new Set(steps.map(s => s.id)), has = new Set(all.map(s => s.after));
+      const ends = all.filter(s => !mine.has(s.id) && !has.has(s.id)).reverse().slice(0, 10);
+      w.popup(w.barButton('edit') ?? { x: w.size().w / 2 - 100, y: 60 }, [
+        ...items.slice(0, 1).concat(items.slice(1).slice(-30)),
+        ...(ends.length ? [{ header: 'Other Timelines' }, ...ends.map((s): MenuItem => ({ label: s.label, ...(s.call ? { sub: s.call.command } : {}), run: () => undo.goToStep(s.id), tip: look(s.id, s.label) }))] : []),
+      ]);
     },
   });
   command({
@@ -1188,6 +1200,19 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const applyUndoSteps = () => undo.setLimit(settings.get<number>('app.undoSteps'));
   applyUndoSteps();
   settings.onChange(k => k === 'app.undoSteps' && applyUndoSteps());
+  const pictures = pictureTaker({
+    at: () => undo.at,
+    wanted: id => settings.get<boolean>('app.undoPictures') && undo.picture(id) === undefined,
+    window: () => activeWin?.view,
+    keep: (id, p) => undo.setPicture(id, p),
+  });
+  undo.onChange(pictures.changed);
+  // In place of the DataStore's own: a step it makes of an edit that was going on is on screen already.
+  undo.beforeMove(() => {
+    const at = undo.at;
+    store.flush();
+    pictures.leaving(undo.at !== at);
+  });
   const registry = new PluginRegistry({
     apiVersion: API_VERSION, commands, keymap, menus, settings,
     context: p => ({ notify: (m, o) => activeWin.notify(m, { kind: o?.kind }), data: dataApi, settings, menus, files: filesFor(p.id), attachments: attachmentsApi, project: projectFor(p.id), history }),
@@ -2923,6 +2948,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   const startWs = workspaces.find(w => w.name === opts.start) ?? wsOf(saved0?.workspace) ?? workspaces[0]!;
   const firstWin = mountWindow(window, root, startWs.layout, { main: true, first: true, workspace: startWs.id, statusBar: saved0?.statusBar });
   activeWin = firstWin;
+  pictures.changed();
   for (const m of problems) {
     console.error(m);
     firstWin.notify(m, { kind: 'error' });
@@ -2968,6 +2994,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     },
     dispose() {
       clearInterval(autosave);
+      pictures.stop();
       window.removeEventListener('pagehide', closeAll);
       window.removeEventListener('pageshow', onShow);
       closeAll();

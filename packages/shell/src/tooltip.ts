@@ -49,6 +49,13 @@ export function placeTip(anchor: Box, tip: { w: number; h: number }, view: { w: 
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+/** Beside a menu or list, level with one of its items, so it hides none of the others. None if neither side has room. */
+export function placeBeside(list: Box, y: number, tip: { w: number; h: number }, view: { w: number; h: number }, gap = 6, margin = 4): { x: number; y: number } | undefined {
+  const right = list.x + list.w + gap, left = list.x - gap - tip.w;
+  const x = right + tip.w <= view.w - margin ? right : left >= margin ? left : undefined;
+  return x === undefined ? undefined : { x: Math.round(x), y: Math.round(Math.max(margin, Math.min(y, view.h - tip.h - margin))) };
+}
+
 /** A plain `title` as a tooltip. */
 const fromTitle = (t: string): Tooltip => ({ text: t });
 
@@ -224,10 +231,12 @@ export function installTooltips(view: Window, root: HTMLElement, o: TipOptions):
   }
   function place() {
     if (!target) return;
-    const r = target.getBoundingClientRect();
+    const r = target.getBoundingClientRect(), size = { w: box.offsetWidth, h: box.offsetHeight }, win = { w: view.innerWidth, h: view.innerHeight };
+    // A few words fit under an item of a list; a picture would hide the items after it.
+    const list = target.closest(box.querySelector('.ck-tip-media') ? '.ck-menu, [role=tree], [role=listbox]' : '.ck-menu')?.getBoundingClientRect();
     const big = r.width > 240 || r.height > 80;
     const anchor = big ? { x: pointer.x - 8, y: pointer.y - 4, w: 16, h: 20 } : { x: r.left, y: r.top, w: r.width, h: r.height };
-    const p = placeTip(anchor, { w: box.offsetWidth, h: box.offsetHeight }, { w: view.innerWidth, h: view.innerHeight });
+    const p = (list && placeBeside({ x: list.left, y: list.top, w: list.width, h: list.height }, r.top, size, win)) || placeTip(anchor, size, win);
     box.style.left = p.x + 'px';
     box.style.top = p.y + 'px';
   }

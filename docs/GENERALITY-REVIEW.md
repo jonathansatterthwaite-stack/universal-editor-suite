@@ -1576,3 +1576,28 @@ picture is selected.
 | Pair | Why they stay |
 |---|---|
 | Custom properties have no File type | Nobody has asked for one, and a plain file would need its attachments written beside it. |
+
+
+
+
+# Fiftieth review: timelines and pictures in the Undo history (2026-12-23)
+
+## 175. One history that splits (applied)
+**Found:** what is undone could have been kept in a list of its own, beside the Undo stack, or as copies of the Documents.
+
+**Applied:** the stack itself is a tree. The steps did not change, so every editor, the layout, the Workspaces and the Project's folder have timelines without code of their own, and plain Undo and Redo are walks along one of them.
+
+## 176. Tooltips on menu items, and beside lists (applied)
+**Found:** the pictures were wanted in the Undo History, in its menu of timelines and in Edit › Undo History. The menu could have had its own preview.
+
+**Applied:** any menu item can have a tooltip, Plugins' too, and the rule about where a tooltip with a picture goes holds for every list.
+
+## 177. Pictures of a window (applied)
+**Found:** nothing in it is about Undo, so it is a part of the shell that takes a window and gives an image. Workspace tabs could use it for a preview. It is not in the Plugin API until something else needs it.
+
+## Checked and kept (fiftieth review)
+
+| Pair | Why they stay |
+|---|---|
+| Timeline vs a duplicate of a Document | A duplicate is saved and can be worked on beside the first. A timeline is gone when the app closes. |
+| Folding a timeline vs folding in the Outliner | One arrow in a flat list. A shared tree would be more code than both. |

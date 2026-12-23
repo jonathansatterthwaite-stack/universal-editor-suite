@@ -10,6 +10,7 @@ Open **Edit › Preferences…**. Changes apply at once, in every window, and Ct
 |---|---|
 | **Reduced Motion** | Turns animations off or on, or follows your computer's setting |
 | **Undo Steps** | How many steps Undo remembers (10 to 1000) |
+| **Undo Pictures** | Keep a small picture of the window with each step, for the [Undo History](editors.md#undo-history) |
 | **Paper Size** and **Page Numbers** | For printing and PDFs |
 | **Tooltips** and **Tooltip Delay** | Whether hints show when the pointer rests on a button, and how soon |
 | **Command Tooltips** | Adds the Command's name to hints, for people writing Plugins |

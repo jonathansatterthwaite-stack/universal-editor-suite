@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DataStore, UndoStack, getAt, joinPointer, parsePointer, setAt } from '../src';
 import type { DataEvent, Json } from '@chimerikal/plugin-api';
@@ -291,5 +292,40 @@ describe('lists and previews', () => {
     t.store.delete(t.id);
     t.undo.undo();
     expect(t.get()).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe('Documents on several timelines', () => {
+  it('are as they were after a step, whichever way the user comes to it', () => {
+    const act = fc.oneof(fc.record({ do: fc.constantFrom('set', 'push', 'delete', 'rename', 'new', 'reload', 'undo', 'redo'), n: fc.nat(9) }), fc.record({ do: fc.constant('go'), n: fc.nat(25) }));
+    fc.assert(
+      fc.property(fc.array(act, { maxLength: 40 }), acts => {
+        const u = new UndoStack(), store = new DataStore(u);
+        store.add({ id: 'a', kind: 'k', name: 'A' }, { v: 0, list: [1, 2, 3] });
+        const now = () => JSON.stringify(store.documents().map(d => [d.id, d.name, store.get(d.id)]).sort());
+        const was = new Map([[0, now()]]);
+        // What comes from outside is not a step: after it, only that every step can still be done is certain.
+        let outside = false;
+        for (const { do: what, n } of acts) {
+          const docs = store.documents(), doc = docs[n % Math.max(1, docs.length)]?.id;
+          if (what === 'undo') u.undo();
+          else if (what === 'redo') u.redo();
+          else if (what === 'go') u.goToStep(n);
+          else if (what === 'new') store.create({ kind: 'k', name: `N${n}` }, { v: n, list: [] });
+          else if (!doc) continue;
+          else if (what === 'set') store.set(doc, '/v', n);
+          else if (what === 'push') store.change(doc, 'push', d => void d.list.push({ n }));
+          else if (what === 'delete') store.delete(doc);
+          else if (what === 'rename') store.rename(doc, `R${n}`);
+          else {
+            store.reload(doc, { v: -n, list: [n] });
+            outside = true;
+          }
+          if (what === 'undo' || what === 'redo' || what === 'go') outside || expect(now()).toBe(was.get(u.at));
+          else was.set(u.at, now());
+        }
+      }),
+      { numRuns: 300 },
+    );
   });
 });

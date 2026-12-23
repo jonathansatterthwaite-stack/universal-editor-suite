@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. I9, I13–I17, I26–I30 and I37–I39 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. I9, I13–I17, I26–I30, I37–I39, I62 and I63 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -382,3 +382,16 @@ Everything each kind of Document stores was checked against what Properties lets
 
 What stays read-only, and why: counts and sizes, which follow from the content; the fields of a typed record and the items of a tuple or in a set, which the language does not
 let change in place; and values that only the program knows.
+
+
+## Eighth review: timelines (2026-12-23)
+
+Tried in the app: typing, drawing, layouts, Workspaces and folder changes, undone and done differently, in the list and in the low row, with the mouse and the keys, and with a change made in a second window.
+
+| | Found | Outcome |
+|---|---|---|
+| I59 | A change after an Undo lost everything that was undone, with no warning | Applied: it stays, on another timeline |
+| I60 | Steps with the same name, such as several of Type Text, could not be told apart | Applied: a picture of the window in each step's tooltip, also in **Edit › Undo History** |
+| I61 | A tooltip with a picture covered the steps below the pointer | Applied: it opens beside the list |
+| I62 | A timeline cannot be named or deleted. The oldest ones go by themselves | Open |
+| I63 | Going through the steps with the arrow keys shows no picture, as tooltips come with the pointer only | Open |

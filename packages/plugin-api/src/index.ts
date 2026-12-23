@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.20';
+export const API_VERSION = '0.10.21';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -596,6 +596,10 @@ export interface AttachmentsService {
 // ---- Undo history ----
 
 export interface HistoryStep {
+  /** Its own number: a later step has a higher one. Since 0.10.21. */
+  id: number;
+  /** The `id` of the step before it, or 0 for Start. Two steps after the same one are on different timelines. Since 0.10.21. */
+  after: number;
   label: string;
   /** The Document it changed; none for a change to the layout or to the Project's folder. */
   doc?: string;
@@ -605,13 +609,23 @@ export interface HistoryStep {
   call?: CommandCall;
 }
 
-/** The app's one Undo history: every Document's changes and the layout's, in the order they happened. */
+/**
+ * The app's one Undo history: every Document's changes and the layout's, in the order they happened. A change made after
+ * an Undo splits it: what was undone stays, on another **timeline**. `steps`, `position` and `goTo` are about the
+ * timeline the app is on.
+ */
 export interface HistoryService {
   /** Oldest first. The first `position()` steps are applied; the rest can be redone. */
   steps(): HistoryStep[];
   position(): number;
   /** Undo or redo until `position` steps are applied. 0 is the oldest state kept. */
   goTo(position: number): void;
+  /** The steps of every timeline, in the order they were made. Since 0.10.21. */
+  all(): HistoryStep[];
+  /** Go to just after a step on any timeline, by its `id`; 0 is Start. Since 0.10.21. */
+  goToStep(id: number): void;
+  /** A small picture of the Workspace as it was after a step, as an image address, if there is one. Since 0.10.21. */
+  picture(id: number): string | undefined;
   /** Returns a function that stops listening. */
   onChange(f: () => void): () => void;
 }
@@ -621,7 +635,8 @@ export interface HistoryService {
 export type MenuItemSpec =
   | 'separator'
   | { header: string }
-  | { label: string; detail?: string; checked?: boolean; disabled?: boolean; run?: () => void };
+  /** `tooltip` shows beside the menu; as a function, it is asked each time it is about to show. Since 0.10.21. */
+  | { label: string; detail?: string; checked?: boolean; disabled?: boolean; run?: () => void; tooltip?: string | Tooltip | (() => string | Tooltip | undefined) };
 
 export interface MenuService {
   /** Open the standard popup menu below `anchor` (or at a viewport point). */

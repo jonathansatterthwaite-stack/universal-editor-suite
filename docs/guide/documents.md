@@ -75,6 +75,7 @@ to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it op
 
 **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes. There is one history for everything: every Document, and
 the window's layout. The [Undo History](editors.md#undo-history) editor lists all the steps and can jump to any of them.
+If you undo and then do something else, what you undid is [still there](editors.md#timelines).
 
 The app keeps the last 200 steps. You can change this in Preferences. The history is cleared when the app closes or you open
 another folder.

@@ -127,8 +127,12 @@ A folder made, or a folder or file moved, renamed or deleted, in the app. It wai
 _Avoid_: staged change, pending operation
 
 **Undo History**:
-The Editor type that lists every Undo step in the app, oldest first, from every Document and the Layout. The current step is highlighted; picking a step undoes or redoes until the app is there. Undone steps stay in the list, dimmed, until a new change replaces them. Under each step is the **Command call** that made it, which can be copied and run again.
+The Editor type that lists every Undo step in the app, oldest first, from every Document and the Layout. The current step is highlighted; picking a step undoes or redoes until the app is there. Undone steps stay in the list, dimmed, and other **Timelines** are indented under the step they leave from. A step's tooltip has a small picture of the Workspace as it was after it. Under each step is the **Command call** that made it, which can be copied and run again.
 _Avoid_: Operation timeline, log, history panel
+
+**Timeline**:
+One way through the Undo steps, from the oldest state kept to a last step. A change made after an Undo starts a new one where the app is, and what was undone stays on the other. Undo, Redo and the app's state always follow one Timeline; picking a step of another moves the app to that one.
+_Avoid_: branch, redo branch, version
 
 **Failed editor**:
 An Editor that has stopped working. Its Area shows the error and offers a reload while the rest of the app keeps running.

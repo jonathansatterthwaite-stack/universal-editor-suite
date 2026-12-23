@@ -1,4 +1,5 @@
 import { For, Show, onSettled } from 'solid-js';
+import { setTooltip, type TipSource } from './tooltip';
 
 export type MenuItem =
   | 'sep'
@@ -15,6 +16,8 @@ export type MenuItem =
        * it removes. Returns the function that takes the preview away.
        */
       preview?: () => () => void;
+      /** Its tooltip, beside the menu. */
+      tip?: TipSource;
     };
 
 type Action = Exclude<MenuItem, 'sep' | { header: string }>;
@@ -83,6 +86,7 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
               role="menuitem"
               class={['mi', { dim: !!it.disabled }]}
               disabled={!!it.disabled}
+              ref={b => it.tip && setTooltip(b, it.tip)}
               onPointerEnter={() => preview(it)}
               onPointerLeave={() => unpreview(it)}
               // Focus from the keyboard previews too; the focus a menu gives its first item on opening does not.

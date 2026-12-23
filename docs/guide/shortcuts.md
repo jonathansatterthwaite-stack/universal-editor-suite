@@ -81,4 +81,5 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Keys | What they do |
 |---|---|
 | Up, Down, Home, End | Go to another step |
+| Page Up, Page Down | Go to another timeline |
 | Ctrl+C | Copy the step's Command |
