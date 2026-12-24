@@ -1,6 +1,7 @@
 /** Types for the parts of dataviz.js (ported from the DV1 prototype) that the plugin entry point uses. */
 import type { Json, MenuItemSpec } from '@chimerikal/plugin-api';
 import type { Coll, Lang, Stuck } from './code';
+import type { PlotLook } from './plot';
 
 export interface VizHost {
   notify(html: string, kind?: string): void;
@@ -36,13 +37,17 @@ export interface VizOptions {
   lang?: Lang;
   speed?: number;
   rep?: string;
+  /** The collection a Table or a Plot shows. */
+  target?: string;
+  /** What the Plot of each collection shows. */
+  plot?: Record<string, PlotLook>;
   state?: Json;
   host?: VizHost;
 }
 
 export interface Viz {
   readonly state: Json;
-  readonly options: { lang: Lang; speed: number; rep: string };
+  readonly options: { lang: Lang; speed: number; rep: string; target?: string; plot: Record<string, PlotLook> };
   fromHost(state: Json, cause: 'change' | 'undo' | 'redo' | 'reload', label: string): void;
   fromHostSel(id: string | null): void;
   op(target: string, op: string, args?: Record<string, unknown>): boolean;

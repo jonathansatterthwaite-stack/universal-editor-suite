@@ -58,7 +58,7 @@ Built:
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Drop files or a whole folder on the app to import them, with the pictures beside them. Plugins can add formats.
 - **Print and PDF** (Ctrl+P): Text and Rich Text, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
 - The **Data Visualizer**, which shows and edits data structures as Cards,
-  Table, Graph, Matrix or Tree, with Step-through algorithms. The data is an ordinary
+  Table, Plot, Graph, Matrix or Tree, with Step-through algorithms. The data is an ordinary
   Python, JSON or JavaScript file, read but never run. A change rewrites only the value it
   changed, and the Text Editor can show the same file beside it.
 - The **3D Viewer**: models (glTF, FBX, OBJ, STL, PLY) and simple shapes, with a stack of

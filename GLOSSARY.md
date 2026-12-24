@@ -454,11 +454,11 @@ The box in the Data Visualizer that shows one Binding and its Value.
 _Avoid_: Panel, widget, node
 
 **Representation**:
-How data is drawn: cells, chips, key rows, nodes, a summary, or a Graph, Matrix, Table, Tree or Code. Each Collection kind has a default inside Cards; the Area as a whole switches Representation from one Representation menu. Each Representation has a fit test, settings and a renderer, and edits only through Operations.
+How data is drawn: cells, chips, key rows, nodes, a summary, or a Graph, Matrix, Table, Plot, Tree or Code. Each Collection kind has a default inside Cards; the Area as a whole switches Representation from one Representation menu. Each Representation has a fit test, settings and a renderer, and edits only through Operations.
 _Avoid_: View, layout, style
 
 **Representation menu**:
-The one switcher in the Data Visualizer header: Cards, Table, Graph, Matrix, Tree, Code. It lists only the Representations that fit the current data.
+The one switcher in the Data Visualizer header: Cards, Table, Plot, Graph, Matrix, Tree, Code. It lists only the Representations that fit the current data.
 _Avoid_: Mode switch, view tabs
 
 **Suggestion**:
@@ -587,7 +587,7 @@ _Avoid_: Descendants, closure, subtree
 - A **Nested value** is drawn inside its parent, as a **Summary chip**, or as its own **Card** after a **Drill-in**. In every case it is one **Value**, reached by one **Path**.
 - A **Graph** works in any domain: its **Graph schema** supplies the vocabulary, and the engine supplies the drawing.
 - A **Graph** draws one Mapping (or keyed Sequence) of **Records** plus their **References**. Each **Reference** may join any two **Tiers**. Its **Relation** and **Span** are derived; its **Qualities** and **Requirements** are stored.
-- The same data can have several **Representations** (Cards, Table, Graph, Matrix, Tree, Code), all picked from one **Representation menu**. Switching between them never changes the data, and every edit in any of them is an **Operation**.
+- The same data can have several **Representations** (Cards, Table, Plot, Graph, Matrix, Tree, Code), all picked from one **Representation menu**. Switching between them never changes the data, and every edit in any of them is an **Operation**.
 
 ## Flagged ambiguities
 

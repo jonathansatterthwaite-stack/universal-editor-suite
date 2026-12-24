@@ -79,11 +79,34 @@ The buttons in the header switch how the Document is drawn. You see only the one
 |---|---|
 | **Cards** | Seeing and editing each collection |
 | **Table** | Several records with the same fields, one per row |
+| **Plot** | Comparing records by two of their numbers |
 | **Graph** | How things connect |
 | **Matrix** | Every possible connection, as a grid |
 | **Tree** | All the paths from one node |
 
 To see the data as code, open the file in a [Text Editor](#your-data-is-a-code-file).
+
+### Compare records in a Plot
+
+A Plot has one dot for each record, placed by two of its numbers. It is there when a collection has at least two records with two
+numbers in common, such as a price and a weight.
+
+![A Plot of creatures by cost and hp, coloured by kind, with a trend line](images/plot.png)
+
+| To | Do this |
+|---|---|
+| **Pick the numbers** | Use the list beside **Up** and the one beside **Across**. |
+| **Tell groups apart** | Pick a field under **Colour by**. Each group gets a colour and a shape. Click a group's name to hide it, and again to show it. |
+| **See what stands out** | Turn on **Trend**. The line follows the middle of the dots, so a few odd ones hardly move it. |
+| **Read a dot** | Rest the pointer on it. |
+| **Change a record** | Drag its dot. Both numbers change, as one step for Undo. Drag straight up or straight across to change only one. Esc cancels. |
+| **Change the rest of it** | Click its dot. Its fields are in [Properties](editors.md#properties). |
+| **Get at a dot under another** | Click again. |
+| **Add a record** | Pick the **Insert** tool and click where it should be. |
+| **Remove one** | Click its dot and press Delete, or use the **Delete** tool. |
+
+With the keyboard, Tab goes to the dots, and the arrow keys go from one to the next. Records without one of the two numbers are not
+shown; the line below the Plot says how many.
 
 ## Your data is a code file
 

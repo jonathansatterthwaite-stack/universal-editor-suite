@@ -1777,3 +1777,27 @@ Items 101, 151 and 192 were still open, and are applied. The new parts:
 | Close Document vs New Project | One Document, or all of them and the folder. |
 | Dropping a data file vs opening it from the folder | One makes a copy, the other edits the file itself, as with `.txt`. |
 | 121, 128, 108 and 112 | New features, or waiting for one. 186 and 190 wait for another editor to need them. |
+
+
+# Fifty-eighth review: the Plot (2026-12-24)
+
+The Data Visualizer has one more Representation: Records as dots, by two of their numbers.
+
+## 197. Several fields in one Operation (applied)
+**Found:** dragging a dot changes two numbers. That could have been an Operation of the Plot's own, or two Undo steps.
+
+**Applied:** the Operation `update` sets any fields of any Record or Mapping, in each language. It knows nothing of plots, so any editor, Plugin or script can use it.
+
+## 198. The Plot is the Table, drawn differently (applied)
+**Found:** a Plot could have had a fit test, a collection picker, tools and a right-click menu of its own.
+
+**Applied:** it takes the Table's candidates with two number fields or more, and uses the Table's picker, Insert, Delete, menu and Selection. Only its drawing is new. Nothing in it is about one kind of data: any Records with numbers fit.
+
+## Checked and kept (fifty-eighth review)
+
+| Pair | Why they stay |
+|---|---|
+| Plot vs Table | Both show the same Records. One is for reading and typing values, the other for comparing them. |
+| Plot vs a charting editor | A dot is a Record, which can be changed there. A chart of totals shows numbers that nobody can drag. [DATA-VISUALIZER.md](DATA-VISUALIZER.md) had put every chart outside; it now puts only those outside. |
+| Colour by vs the Graph's colours | Both take the same palette and the colours chosen for a group. The Graph's grouping is stored beside the file, as it is part of a graph's set-up; the Plot's belongs to the Area, as it is a way of looking. |
+| `update` vs `set` | `set` changes one value anywhere, also in a list. `update` changes named fields. |

@@ -22,7 +22,7 @@ The Data Visualizer is an **Editor type**, shipped as the built-in plugin `core.
 
 ### Non-goals (v1)
 - A debugger. Breakpoints and stepping through a program belong to a Live-session plugin; the visualizer only shows and changes Values.
-- Charts of numeric data. Those belong in a separate charting editor.
+- Charts of worked-out numbers, such as bars of totals or lines over time. Those belong in a separate charting editor. (Changed 2026-12-24: the **Plot** is in, because each of its dots *is* a Record, which can be selected and edited there as in the Table.)
 
 ## 2. How it fits the framework
 
@@ -119,20 +119,22 @@ Built 2026-12-20, in place of a Code Representation that only printed the data. 
 | Linked list | Nodes with next-pointer arrows, from `head` to `None`/`null` | Doubly linked list, tree layout |
 | Record (nested) | Field = value rows with a teal border; nested Collections drawn inside | — |
 | Records that reference each other (any domain) | **Graph**, driven by a **Graph schema**: Records as boxes in **Tiers**, References as arrows. Suggested automatically. | Matrix, Tree outline. See [GRAPH-REPRESENTATION.md §5](GRAPH-REPRESENTATION.md#5-using-it-with-real-data-suggestion-and-editing) |
-| Several Records with the same fields (any Collection) | Cards | **Table**: one row per Record, one column per field |
+| Several Records with the same fields (any Collection) | Cards | **Table**: one row per Record, one column per field. **Plot**: one dot per Record, placed by two number fields |
 
 ### Representations
-One **Representation menu** in the header switches how the whole Area draws the data: **Cards · Table · Graph · Matrix · Tree**. It lists only the Representations that fit the current data. Each Representation registers three things:
+One **Representation menu** in the header switches how the whole Area draws the data: **Cards · Table · Plot · Graph · Matrix · Tree**. It lists only the Representations that fit the current data. Each Representation registers three things:
 
 | Part | Purpose |
 |---|---|
 | **Fit test** | Looks at the Bindings and returns candidates with a confidence score (Graph 0.9; Table on a Sequence 0.6, on a Mapping 0.55). Cards always fit. |
-| **Settings** | What the Representation needs to know, inferred and then confirmed. For the Graph that is the **Graph schema** and its setup panel; for the Table it is which Binding to show (the target picker beside the menu). |
+| **Settings** | What the Representation needs to know, inferred and then confirmed. For the Graph that is the **Graph schema** and its setup panel; for the Table and the Plot it is which Binding to show (the target picker beside the menu). The Plot also has the fields of its two axes and of its colours, kept per Binding in the Area's state. |
 | **Renderer** | Draws into the Area's main region, says what each Tool means in it, and may add Editor panels around the shared ones (shown in Properties). It edits only through Operations. |
 
 The best-scoring candidate that isn't already shown is offered in a **suggestion banner** above the Cards ("party holds 2 records with the same fields…: a Table shows one row each"). The banner can be dismissed for that Binding. Selection, the Undo history, the Code echo and Notation are shared by every Representation, so switching never loses state.
 
 The **Table** works on any Sequence or Mapping of at least two Records sharing at least two fields. Double-click edits a cell (a field `set`); a missing cell adds the field to a dict, and is a Rejected operation on a typed Record; **+ Add row** appends a blank Record shaped like the others; the Insert tool adds one after the clicked row, and the Delete tool (or the Delete key) removes it.
+
+The **Plot** draws the same Records as dots, by two of their number fields. It fits when at least two number fields are shared by two Records or more. It starts with the number fields that most Records have, and with the Graph's groups and their colours if the Graph schema has them. Colour goes with a shape, so neither is needed alone. **Trend** is a Theil–Sen line (the median of all slopes), so that an outlier shows as one and doesn't pull the line to itself. Dragging a dot is the Operation `update` (`{ values: { field: value } }`), which sets several fields in one Undo step; values snap to round numbers fine enough to reach every pixel. The code is `plot.ts`; what it works out (scales, trend, places of names) is separate from what it draws, and tested alone.
 
 The data as code is not a Representation: it is the Document's file, which the Text Editor shows (§4.1). Selecting an Item marks its place there.
 
@@ -175,7 +177,7 @@ The data as code is not a Representation: it is the Document's file, which the T
 | Drag a Card by its header | Moves the Collection in the file, with the same marker; near an edge the Cards scroll. The order of the Cards *is* the order in the file (`reordered` in `code.ts`). Comments right above it go along; a comment at the top of the file stays, unless the other Collections have their own. A move that would put a Collection before what it is made from, or past other code that uses it, is refused, and the Notification says what is in the way. |
 | Alt+arrow keys | Moves the selected Item or Card one place |
 | Delete key | Remove the selected Item. |
-| Insert / Delete tools | What a Tool does depends on the Representation, and every result is an ordinary Operation:<br>**Cards:** add an Item next to the clicked one, or remove it.<br>**Table:** add a row after the clicked one, or remove it.<br>**Graph:** Insert on empty space adds a node in that Tier, on a node adds a node one Tier on, connected from it; Delete removes the clicked node or connection. With Select or Insert, dragging a node moves it to another Tier, and dragging from its output or input connector onto another node connects them.<br>**Matrix:** Insert on an empty cell connects its row to its column; Delete on a filled cell removes that connection.<br>**Tree, Code:** read-only, so only Select. |
+| Insert / Delete tools | What a Tool does depends on the Representation, and every result is an ordinary Operation:<br>**Cards:** add an Item next to the clicked one, or remove it.<br>**Table:** add a row after the clicked one, or remove it.<br>**Plot:** add a Record with the two numbers of the place clicked, or remove the clicked one.<br>**Graph:** Insert on empty space adds a node in that Tier, on a node adds a node one Tier on, connected from it; Delete removes the clicked node or connection. With Select or Insert, dragging a node moves it to another Tier, and dragging from its output or input connector onto another node connects them.<br>**Matrix:** Insert on an empty cell connects its row to its column; Delete on a filled cell removes that connection.<br>**Tree, Code:** read-only, so only Select. |
 | Card `+` | Quick add (append, add, a new key, a new node, or a new tuple). |
 | Card `×` | Delete the Binding. |
 | Ctrl+Z / Ctrl+Y | Undo / redo, with animation. |

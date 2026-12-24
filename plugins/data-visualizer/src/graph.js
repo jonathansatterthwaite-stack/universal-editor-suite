@@ -1171,4 +1171,4 @@ import { keepFolds, morph, panel } from './panel';
     };
   }
 
-  export const GraphView = { create };
+  export const GraphView = { create, PALETTE };

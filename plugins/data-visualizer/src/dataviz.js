@@ -14,6 +14,7 @@ import { track } from './drag.js';
 import { isCode, nameFor, readValue } from './code';
 import { applyLook, lookChanges } from './look';
 import { keepFolds, morph, panel } from './panel';
+import { numberFields, plotView } from './plot';
 
 
   let UID = 0, INST = 0;
@@ -170,7 +171,7 @@ import { keepFolds, morph, panel } from './panel';
   const OP_ARGS = {
     append: ['value'], insert: ['index', 'value'], removeAt: ['index'], pop: [], setAt: ['index', 'value'], reverse: [], sort: ['algorithm'], move: ['from', 'to'],
     sortSteps: ['algorithm'], toSet: [], tupleSet: ['index', 'value'], tupleNew: ['value'], add: ['value'], discard: ['value'], replace: ['value', 'with'], has: ['value'],
-    put: ['key', 'value'], del: ['key'], get: ['key'], setField: ['key', 'value'], addField: ['key', 'value'],
+    put: ['key', 'value'], del: ['key'], get: ['key'], setField: ['key', 'value'], addField: ['key', 'value'], update: ['values'],
     insertAfter: ['value', 'after'], llRemove: ['value'], llSet: ['index', 'value'], find: ['value'], drop: [], rename: ['to'], place: ['to'], rekey: ['key', 'to'], pin: [], unpin: [],
   };
   const callArgs = (op, a) => Object.fromEntries((OP_ARGS[op] || Object.keys(a)).filter(k => a[k] !== undefined && a[k] !== '').map(k => [k, toArg(a[k])]));
@@ -297,7 +298,7 @@ import { keepFolds, morph, panel } from './panel';
     const canvas = main.querySelector('.dv-canvas'), problemEl = main.firstElementChild, altView = main.querySelector('.dv-altview'), altEl = altView.querySelector('.dv-altbody');
     const grid = canvas.querySelector('.dv-grid'), overlay = canvas.querySelector('.dv-overlay');
     // Notify's standard place: the bottom of whichever Representation is showing. Hosted views (the Graph) use it too.
-    const toastBox = () => GRAPHISH.has(o.rep) && gvHost ? gvHost.querySelector('.ui-toasts') : (o.rep === 'table' ? altView : canvas).querySelector(':scope > .ui-toasts');
+    const toastBox = () => GRAPHISH.has(o.rep) && gvHost ? gvHost.querySelector('.ui-toasts') : (o.rep === 'cards' ? canvas : altView).querySelector(':scope > .ui-toasts');
     const elOf = itemId => grid.querySelector(`[data-item="${itemId}"]`);
     const cardOf = vid => grid.querySelector(`[data-var="${vid}"]`);
 
@@ -359,6 +360,7 @@ import { keepFolds, morph, panel } from './panel';
         grid.innerHTML = S.vars.map(v => card(v, false)).join('') + S.pins.map(p => card(IDX.get(p).c, true)).join('');
         syncArrows(animateNewArrows);
       } else if (o.rep === 'table') renderTable();
+      else if (o.rep === 'plot') renderPlot();
       else if (gv && !fromGraph) {
         const s = curSchema();
         if (s && graphOk(s)) gv.setData(graphData(s));
@@ -533,7 +535,7 @@ import { keepFolds, morph, panel } from './panel';
     // Can the Representation on screen draw this state? A Graph needs its schema and Bindings, a Table its Binding.
     function repFits(st) {
       const has = n => st.vars.some(v => v.name === n);
-      if (o.rep === 'table') return has(target.table);
+      if (o.rep === 'table' || o.rep === 'plot') return has(target.table);
       if (!GRAPHISH.has(o.rep)) return true;
       const sc = target.graph && st.schemas[target.graph];
       return !!sc && has(sc.bind.nodes) && has(sc.bind.connections);
@@ -687,6 +689,17 @@ import { keepFolds, morph, panel } from './panel';
             if (ex) { const row = elOf(ex.id); ring(row.querySelector('.dv-k'), '#f0b43c'); flashEl(row.querySelector('.dv-v')); toast(`<b>${esc(fmt(a.key))}</b> → <b>${esc(fmt(ex.v))}</b>: one lookup, straight to the key`); }
             else { shake(cardOf(v.id)); toast(`No key <b>${esc(fmt(a.key))}</b>`, 'err'); }
           });
+        }
+
+        // Several fields of a dict or a record at once, as one step.
+        case 'update': {
+          const now = (isColl(a.values) ? a.values.items.map(x => [x.k, x.v]) : Object.entries(a.values || {})).filter(([k]) => v.kind === 'dict' || items.some(x => x.k === k));
+          if (!['dict', 'record'].includes(v.kind) || !now.length) return false;
+          const each = (l, f) => now.map(([k, x]) => f(l === 'py' ? P : J, k, q(x, l))).join('\n');
+          return run(`${P}: ${now.map(([k, x]) => `${k} = ${fmt(x)}`).join(', ')}`, v.kind === 'dict'
+            ? C(`${P}.update({${now.map(([k, x]) => `${q(k, 'py')}: ${q(x, 'py')}`).join(', ')}})`, each('js', (p, k, x) => `${p}.set(${q(k, 'js')}, ${x});`))
+            : C(each('py', (p, k, x) => `${p}.${k} = ${x}`), each('js', (p, k, x) => `${p}.${k} = ${x};`)),
+          () => now.forEach(([k, x]) => { const it = items.find(y => y.k === k); if (it) it.v = x; else items.push({ id: uid(), k, v: x }); }));
         }
 
         // ----- Record -----
@@ -918,6 +931,7 @@ import { keepFolds, morph, panel } from './panel';
       sel = s;
       grid.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
       if (s) { const el = s.itemId ? elOf(s.itemId) : cardOf(s.varId); if (el) el.classList.add('sel'); }
+      if (o.rep === 'plot' && plot) plot.mark();
       prefill(); refresh();
     }
     // Typed input: numbers, strings, [lists], (tuples), {dicts} — single or double quotes.
@@ -1265,9 +1279,9 @@ import { keepFolds, morph, panel } from './panel';
     // One menu for every way of drawing the data. Each Representation has a fit test (so the editor can
     // suggest it), a renderer, and turns its own gestures into ordinary Operations: one Undo, one timeline,
     // one Code echo, one Selection, whichever Representation is on screen.
-    const REPS = [['cards', 'Cards'], ['table', 'Table'], ['graph', 'Graph'], ['matrix', 'Matrix'], ['tree', 'Tree']];
+    const REPS = [['cards', 'Cards'], ['table', 'Table'], ['plot', 'Plot'], ['graph', 'Graph'], ['matrix', 'Matrix'], ['tree', 'Tree']];
     const GRAPHISH = new Set(['graph', 'matrix', 'tree']);
-    const target = { table: null, graph: null };   // which Binding (Table) or pair of Bindings (graph family) is shown
+    const target = { table: null, graph: null };   // which Binding (Table, Plot) or pair of Bindings (graph family) is shown
     const dismissed = new Set();
     let gv = null, gvHost = null, gvSide = null, gvPk = null, fromGraph = false, setup = null, lastAvail = '';
     const ghdr = document.createElement('span'); ghdr.className = 'dv-ghdr';   // the Graph's own header controls
@@ -1283,6 +1297,8 @@ import { keepFolds, morph, panel } from './panel';
         return { v, shared };
       }).filter(c => c.shared.length >= 2);
     }
+    // Two numbers to put a record between.
+    const plotCands = () => tableCands().filter(c => numberFields(plotRows(c.v)).length >= 2);
     // Nodes are a Mapping of Records, or a Sequence of Records keyed by a unique text field.
     const KEY_FIELDS = ['id', 'key', 'slug', 'code', 'name'];
     function nodeSets() {
@@ -1323,7 +1339,7 @@ import { keepFolds, morph, panel } from './panel';
         why: `<b>${esc(c.v.name)}</b> holds ${c.v.items.length} records with the same fields (${c.shared.slice(0, 3).map(f => `<code>${esc(f)}</code>`).join(', ')}${c.shared.length > 3 ? '…' : ''}): a Table shows one row each.` }));
       return out.sort((a, b) => b.score - a.score);
     }
-    const available = () => new Set(['cards', ...(tableCands().length ? ['table'] : []), ...(detectGraphs().length ? ['graph', 'matrix', 'tree'] : [])]);
+    const available = () => new Set(['cards', ...(tableCands().length ? ['table'] : []), ...(plotCands().length ? ['plot'] : []), ...(detectGraphs().length ? ['graph', 'matrix', 'tree'] : [])]);
     function updateDetect() {
       const el = canvas.querySelector('.dv-detect'); if (!el) return;
       const f = o.rep === 'cards' && !o.compact ? fits().find(x => !dismissed.has(x.rep + '|' + x.target)) : null;
@@ -1484,8 +1500,8 @@ import { keepFolds, morph, panel } from './panel';
         if (!S.schemas[pk]) { openSetup(pk, undefined, rep); return; }
         if (gv && gvPk !== pk) unmountGraph();
         target.graph = pk;
-      } else if (rep === 'table') {
-        const names = tableCands().map(c => c.v.name), selName = sel && IDX.get(sel.varId) && !IDX.get(sel.varId).parent ? IDX.get(sel.varId).c.name : null;
+      } else if (rep === 'table' || rep === 'plot') {
+        const names = (rep === 'plot' ? plotCands() : tableCands()).map(c => c.v.name), selName = sel && IDX.get(sel.varId) && !IDX.get(sel.varId).parent ? IDX.get(sel.varId).c.name : null;
         target.table = names.includes(tgt) ? tgt : names.includes(target.table) ? target.table : names.includes(selName) ? selName : names[0];
         if (!target.table) return;
       }
@@ -1497,7 +1513,8 @@ import { keepFolds, morph, panel } from './panel';
     function showRep(was) {
       const g = GRAPHISH.has(o.rep);
       canvas.style.display = o.rep === 'cards' ? '' : 'none';
-      altView.style.display = o.rep === 'table' ? '' : 'none';
+      altView.style.display = o.rep === 'table' || o.rep === 'plot' ? '' : 'none';
+      altView.classList.toggle('plot', o.rep === 'plot');
       if (!TOOL_TIPS[o.rep][tool]) setTool('select');   // a Tool this Representation has no meaning for
       toolbar();
       if (g) mountGraph(); else unmountGraph();
@@ -1693,9 +1710,9 @@ import { keepFolds, morph, panel } from './panel';
       if (isColl(x)) return x.kind === 'record' || x.kind === 'dict' ? Object.assign(x.kind === 'record' ? { $record: x.type } : {}, Object.fromEntries(x.items.map(it => [String(it.k), blankLike(it.v)]))) : x.kind === 'set' ? { $set: [] } : x.kind === 'tuple' ? { $tuple: [] } : [];
       return typeof x === 'number' ? 0 : typeof x === 'boolean' ? false : '';
     }
-    // A new row (after `after`, or at the end) takes the shape the others share, with empty values.
-    function addRow(v, after) {
-      const tpl = blankLike((after || v.items[v.items.length - 1]).v);
+    // A new row (after `after`, or at the end) takes the shape the others share, with empty values but for these.
+    function addRow(v, after, values) {
+      const tpl = Object.assign(blankLike((after || v.items[v.items.length - 1]).v), values);
       if (v.kind === 'dict') { let k = 'new', n = 2; while (v.items.some(it => it.k === k)) k = 'new' + n++; return doOp(v, 'put', { key: k, value: tpl }); }
       if (v.kind === 'tuple') return toolAct(v, after || v.items[v.items.length - 1], 'insert');   // refused, as in code
       return after ? doOp(v, 'insert', { index: v.items.indexOf(after) + 1, value: tpl }) : doOp(v, 'append', { value: tpl });
@@ -1724,6 +1741,39 @@ import { keepFolds, morph, panel } from './panel';
       const f = td.dataset.f;
       startEdit(td, rec, { id: null, k: f, v: '' }, nv => doOp(rec, rec.kind === 'record' ? 'addField' : 'put', { key: f, value: nv }));
     });
+
+    // --- Plot ---
+    // The same collections as the Table. What it shows of each (axes, colour, trend) is this editor's, not the data's.
+    let plot = null;
+    const plots = clone(opts.plot || {});
+    const plotRows = v => v.items.map((r, i) => ({ id: r.id, key: v.kind === 'dict' ? (isColl(r.k) ? fmt(r.k) : String(r.k)) : String(i), values: toJS(r.v) }));
+    function renderPlot() {
+      if (!plot) {
+        const v = () => varNamed(target.table), row = id => v().items.find(x => x.id === id);
+        // A graph of these records has colours for them already.
+        const drawn = () => Object.values(S.schemas).find(s => s.bind.nodes === target.table);
+        plot = plotView({
+          rows: () => (recordsOf(v()) ? plotRows(v()) : []),
+          look: () => (Object.hasOwn(plots, target.table) ? plots[target.table] : {}),
+          choose: change => Object.defineProperty(plots, target.table, { value: { ...plots[target.table], ...change }, enumerable: true, configurable: true, writable: true }),
+          usual: () => drawn()?.node.group || '',
+          palette: GraphView.PALETTE,
+          ownColor: (by, g) => { const n = drawn()?.node; return n && n.group === by && n.colors && Object.hasOwn(n.colors, g) ? n.colors[g] : undefined; },
+          tool: () => (busy ? 'none' : tool),
+          // A field of a record is selected too when one was picked in the Table or in Properties.
+          selected: () => sel && target.table && v() ? (sel.varId === v().id ? sel.itemId : v().items.find(x => x.v.id === sel.varId)?.id) : undefined,
+          select: id => select({ varId: v().id, itemId: id }),
+          change: (id, values) => { const r = row(id); return !!r && doOp(r.v, 'update', { values }) !== false; },
+          add: values => addRow(v(), null, values),
+          remove: id => toolAct(v(), row(id), 'delete'),
+          menu: host && ((at, id) => host.menu(at, [...host.editMenu(), 'separator', { label: 'Delete', detail: 'Delete', run: () => toolAct(v(), row(id), 'delete') }])),
+          move: (el, dx, dy) => M.move(el, dx, dy),
+          enter: el => M.enter(el),
+        });
+      }
+      if (plot.el.parentElement !== altEl) altEl.replaceChildren(plot.el);
+      plot.draw();
+    }
 
     // --- Code ---
 
@@ -1816,7 +1866,7 @@ import { keepFolds, morph, panel } from './panel';
       lastAvail = [...avail].join();
       const sw = `<div class="dv-seg dv-repsw" title="Representation">${REPS.filter(([k]) => avail.has(k) || k === o.rep).map(([k, l]) => `<button data-rep="${k}" class="${o.rep === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       let tgt = '';
-      if (o.rep === 'table') { const cs = tableCands(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="table" title="Which collection">${cs.map(c => `<option${c.v.name === target.table ? ' selected' : ''}>${esc(c.v.name)}</option>`).join('')}</select>`; }
+      if (o.rep === 'table' || o.rep === 'plot') { const cs = o.rep === 'plot' ? plotCands() : tableCands(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="table" title="Which collection">${cs.map(c => `<option${c.v.name === target.table ? ' selected' : ''}>${esc(c.v.name)}</option>`).join('')}</select>`; }
       if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which collections">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
       R.header.innerHTML = `<div class="dv-hdr">
         ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Which fields are the nodes, the connections, the name, the tier and the colour. Colours and words are in Properties.">Set Up…</button><span class="dv-ghdr-slot"></span>' : ''}
@@ -1848,6 +1898,7 @@ import { keepFolds, morph, panel } from './panel';
     const TOOL_TIPS = {
       cards: { select: 'Select: click to select, double-click to edit, drag to reorder', insert: 'Insert: click an item to add one next to it', delete: 'Delete: click an item to remove it' },
       table: { select: 'Select: click a row or a cell, double-click a cell to edit it', insert: 'Insert: click a row to add one after it', delete: 'Delete: click a row to remove it' },
+      plot: { select: 'Select: click a dot, drag it to change its numbers', insert: 'Insert: click where a new record should be', delete: 'Delete: click a dot to remove its record' },
       graph: { select: 'Select: click a node or a connection; drag a node to another tier; drag from a connector onto a node to connect', insert: 'Insert: click empty space to add a node, click a node to add one after it; drag a node to another tier; drag from a connector onto a node to connect', delete: 'Delete: click a node or a connection to remove it' },
       matrix: { select: 'Select: click a filled cell to select its connection', insert: 'Insert: click an empty cell to connect its row to its column', delete: 'Delete: click a filled cell to remove its connection' },
       tree: { select: 'Select: the Tree is a read-only outline' },
@@ -1991,8 +2042,8 @@ import { keepFolds, morph, panel } from './panel';
       opOnSelection(op, a = {}) { const v = sel && getVar(sel.varId); return v ? doOp(v, op, Object.assign(args(), a)) : (toast('Select a collection first.', 'err'), false); },
       deleteSelected() { const v = sel && sel.itemId && getVar(sel.varId); if (!v) return false; return toolAct(v, v.items.find(x => x.id === sel.itemId), 'delete'); },
       get selectedKind() { const v = sel && getVar(sel.varId); return v ? v.kind : null; },
-      get options() { return { lang: o.lang, speed: o.speed, rep: o.rep, compact: o.compact }; },
-      dispose() { document.removeEventListener('keydown', onKeyDown); offReduced(); if (ro) ro.disconnect(); unmountGraph(); stepper.stop && stepper.stop(); },
+      get options() { return { lang: o.lang, speed: o.speed, rep: o.rep, compact: o.compact, plot: plots, target: o.rep === 'table' || o.rep === 'plot' ? target.table : undefined }; },
+      dispose() { document.removeEventListener('keydown', onKeyDown); offReduced(); if (ro) ro.disconnect(); unmountGraph(); if (plot) plot.dispose(); stepper.stop && stepper.stop(); },
     };
   }
 

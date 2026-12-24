@@ -18,11 +18,13 @@ import type { OutlineItem, DocumentFormat, DocumentKind, EditorType, Field, Json
 import { LANGS, besideOf, copied, fromText, itemAt, pasted, removed, type Copied, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
+import type { PlotLook } from './plot';
 import './base.css';
 import './motion.css';
 import './steps.css';
 import './dataviz.css';
 import './graph.css';
+import './plot.css';
 
 export const DATA_KIND = 'dataviz.data';
 
@@ -55,6 +57,10 @@ export interface DataVizState {
   doc?: string | null;
   speed?: number;
   rep?: string;
+  /** The collection a Table or a Plot shows. */
+  target?: string;
+  /** What the Plot of each collection shows, by its name. */
+  plot?: Record<string, PlotLook>;
 }
 
 /** Notifications are plain text plus <b> (PLAN §7.5); the prototype wrote small HTML. */
@@ -89,7 +95,8 @@ export const dataVisualizer: EditorType<DataVizState> = {
   create(ctx, initial) {
     let doc = ctx.data.initial(DATA_KIND, initial?.doc);
     let viz: Viz | undefined;
-    let options: Pick<DataVizState, 'speed' | 'rep'> = { speed: initial?.speed, rep: initial?.rep };
+    let options: Omit<DataVizState, 'doc'> = { speed: initial?.speed, rep: initial?.rep, target: initial?.target, plot: initial?.plot };
+    const optionsOf = ({ options: { speed, rep, target, plot } }: Viz): Omit<DataVizState, 'doc'> => ({ speed, rep, ...(target === undefined ? {} : { target }), ...(Object.keys(plot).length ? { plot } : {}) });
     let focused = false;
     let regions: Record<string, HTMLElement | undefined> = {};
     let stopDoc = () => {};
@@ -197,7 +204,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
       if (focused) live.unshift(mine);
       else live.push(mine);
       stopDoc = () => {
-        options = { speed: v.options.speed, rep: v.options.rep };
+        options = optionsOf(v);
         live.splice(live.indexOf(mine), 1);
         offData();
         offPanels();
@@ -225,7 +232,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
       deactivate() {
         focused = false;
       },
-      getState: () => ({ doc: doc ?? null, ...(viz ? { speed: viz.options.speed, rep: viz.options.rep } : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
+      getState: () => ({ doc: doc ?? null, ...(viz ? optionsOf(viz) : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
       dispose() {
         stopDoc();
         stopSelector();

@@ -1,0 +1,51 @@
+/* ---------- Representations: Plot ---------- */
+/* It fills the Area, so there is nothing to scroll to, also while it slides in. */
+.dv-main:has(> .dv-altview.plot) { overflow: hidden; }
+.dv-altview.plot { height: 100%; min-height: 0; padding: 10px 14px 8px; }
+.dv-main:has(> .dv-problem:not([hidden])) > .dv-altview.plot { flex: 1 1 0; height: auto; }
+.dv-altview.plot > .dv-altbody { height: 100%; }
+.dv-plot { display: flex; flex-direction: column; height: 100%; gap: 6px; font-size: 12px; user-select: none; }
+.dv-plot-bar, .dv-plot-foot { display: flex; align-items: center; gap: 10px; flex: none; }
+.dv-plot-axis { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+.dv-plot-axis .dv-preset { font-family: var(--mono); }
+.dv-plot .dv-sp { flex: 1; }
+.dv-plot .dv-motion.on { background: var(--accent); color: var(--on-accent); }
+.dv-plot-note { color: var(--text-faint); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-plot-key { display: flex; flex-wrap: wrap; gap: 4px; flex: none; max-height: 48px; overflow: auto; }
+.dv-plot-key[hidden] { display: none; }
+.dv-plot-group { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 5px; border: 0; border-radius: 10px; background: var(--button-bg); color: var(--text); font: 11px var(--font); cursor: pointer; }
+.dv-plot-group:hover { background: var(--button-hover); }
+.dv-plot-group:focus-visible { outline: 2px solid var(--accent); }
+.dv-plot-group.off { color: var(--text-faint); text-decoration: line-through; }
+.dv-plot-group.off svg { opacity: .35; }
+.dv-plot-group svg, .dv-dot svg { width: 14px; height: 14px; fill: light-dark(color-mix(in srgb, var(--dot) 76%, #000), var(--dot)); flex: none; }
+.dv-plot-box { position: relative; flex: 1; min-height: 100px; }
+.dv-plot-box > svg { position: absolute; left: 0; top: 0; }
+.dv-plot-box line { stroke: var(--border); stroke-width: 1; opacity: .55; }
+.dv-plot-box line.zero { stroke: var(--text-faint); opacity: .8; }
+.dv-plot-box line.trend { stroke: var(--text-dim); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 1; }
+.dv-plot-box text { fill: var(--text-faint); font: 11px var(--font); font-variant-numeric: tabular-nums; }
+.dv-plot-dots { position: absolute; }
+/* The button is larger than the dot, so that it can be hit. */
+.dv-dot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var(--text); font: 11px var(--font); cursor: pointer; touch-action: none; }
+/* A line in the colour behind keeps dots that touch apart. */
+.dv-dot svg { display: block; overflow: visible; stroke: var(--area-bg); stroke-width: 1.5; paint-order: stroke; }
+.dv-dot:hover, .dv-dot:focus-visible { z-index: 2; outline: none; background: color-mix(in srgb, var(--dot) 28%, transparent); }
+.dv-dot.sel { z-index: 3; outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.dv-dot.sel:focus-visible { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); }
+.dv-dot.drag { z-index: 4; cursor: grabbing; }
+.dv-dot-name { position: absolute; white-space: nowrap; line-height: 14px; text-shadow: 0 0 2px var(--area-bg), 0 0 3px var(--area-bg), 0 0 4px var(--area-bg); }
+.dv-dot-name[data-side='right'] { left: 18px; top: 3px; }
+.dv-dot-name[data-side='left'] { right: 18px; top: 3px; }
+.dv-dot-name[data-side='top'] { left: 50%; bottom: 17px; translate: -50% 0; }
+.dv-dot-name[data-side='bottom'] { left: 50%; top: 17px; translate: -50% 0; }
+.dv-dot-name[data-side='none'] { display: none; }
+.dv-dot.sel .dv-dot-name { font-weight: 600; }
+.dv-plot-tip { position: absolute; z-index: 5; display: grid; grid-template-columns: auto auto; gap: 1px 10px; max-width: 260px; padding: 6px 9px; border-radius: 6px; background: var(--panel-bg); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); color: var(--text-dim); font-size: 11px; pointer-events: none; }
+.dv-plot-tip[hidden] { display: none; }
+.dv-plot-tip b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dv-plot-tip-h { grid-column: 1 / -1; color: var(--text); font-weight: 600; }
+.dv-plot-tip b + .dv-plot-tip-h { color: var(--text-dim); font-weight: 400; margin-top: 3px; }
+.dv-altbody[data-tool="insert"] .dv-plot-dots { cursor: copy; }
+.dv-altbody[data-tool="insert"] .dv-dot { cursor: copy; }
+.dv-altbody[data-tool="delete"] .dv-dot:hover { box-shadow: 0 0 0 2px #ff6b6b; }
