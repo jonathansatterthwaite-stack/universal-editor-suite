@@ -5,7 +5,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { differs, dragged, type Place, type Tool } from './drag';
-import { boxOf, load, type Loaded } from './files';
+import { boxOf } from './files';
+import { borrow, each, giveBack, materials, roomLight } from './models';
 import { Rig } from './rig';
 import { variables, type Scene, type SceneObject, type ShapeName, type Vec } from './scene';
 
@@ -33,44 +34,6 @@ const GEOMETRY: Record<ShapeName, () => THREE.BufferGeometry> = {
   torus: () => new THREE.TorusGeometry(0.4, 0.14, 24, 64),
   plane: () => new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2),
 };
-const each = (o: THREE.Object3D, f: (m: THREE.Mesh) => void) => o.traverse(x => (x as THREE.Mesh).geometry && f(x as THREE.Mesh));
-const materials = (m: THREE.Mesh) => (Array.isArray(m.material) ? m.material : [m.material]) as THREE.Material[];
-
-/** A model file is read once for every object and viewer that shows it, and let go with the last. */
-const models = new Map<string, { loaded: Promise<Loaded>; users: number; later: Set<() => void> }>();
-function borrow(ref: string, file: (ref: string) => Promise<Blob | undefined>, later: () => void): Promise<Loaded> {
-  let m = models.get(ref);
-  if (!m) {
-    const waiting = new Set<() => void>();
-    const loaded = (async () => {
-      const f = await file(ref);
-      if (!f) throw new Error(`The file ${ref.replace(/^attachment:/, '')} is missing.`);
-      return load(f, ref, () => waiting.forEach(g => g()));
-    })();
-    models.set(ref, (m = { loaded, users: 0, later: waiting }));
-  }
-  m.users++;
-  m.later.add(later);
-  return m.loaded;
-}
-function giveBack(ref: string, later: () => void) {
-  const m = models.get(ref);
-  if (!m) return;
-  m.later.delete(later);
-  if (--m.users > 0) return;
-  models.delete(ref);
-  void m.loaded.then(
-    l =>
-      each(l.root, x => {
-        x.geometry.dispose();
-        for (const mat of materials(x)) {
-          for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
-          mat.dispose();
-        }
-      }),
-    () => {},
-  );
-}
 
 /** One object of the scene as it is drawn. */
 class Actor {
@@ -207,10 +170,7 @@ export class Stage {
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
-    const pmrem = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
+    this.scene.environment = roomLight(this.renderer, new RoomEnvironment());
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.normalBias = 0.02;

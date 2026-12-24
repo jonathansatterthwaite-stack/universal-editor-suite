@@ -140,6 +140,7 @@ mountShell(document.getElementById('app')!, {
       list: () => tauri.core.invoke<string[]>('window_labels'),
       destroy: (label: string) => tauri.core.invoke('window_destroy', { label }).catch(() => {}),
     } } : {}),
+  view3d: async () => (await import('@chimerikal/viewer3d/view')).view3d,
   // `?fresh` starts from the factory Workspaces without reading the last session (it is still saved over).
   restore: !params.has('fresh'),
   title: 'Chimerikal',

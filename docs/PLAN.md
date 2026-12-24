@@ -234,7 +234,7 @@ export interface EditorContext {
   project: ProjectService;  // the open Project: where each Document is saved, what is unsaved, open and save (§8.1)
 }
 ```
-Built so far (packages/plugin-api, API 0.10.26): `commands`, `notify`, `tooltips` (§7.8), `area`, `data`, `attachments` (§8.1), `project`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
+Built so far (packages/plugin-api, API 0.10.27): `commands`, `notify`, `tooltips` (§7.8), `area`, `data`, `attachments` (§8.1), `view3d` (§7.14), `project`, `properties`, `history`, `menu`, `menus`, `files` and `settings`. `data.add` creates a Document; a `data` event says whether it came from a change, Undo or Redo, with the step's label, or from `reload`. `motion` comes when a second editor needs the Motion kit, which is the Data Visualizer's own module until then (§7.6).
 
 - `data` (a `DataStore` in packages/core) holds Documents and one **Selection** per Document. `change`/`set` replace the data and push one Undo step; `select` is not an Undo step. `set` runs the Command `data.set`, as a Field in Properties does; call `change` from inside a Command, so its step has a call (§7.1). An editor calls `data.show(doc)`; focusing its Area makes that Document the **active Document**.
 - An edit that is **still going on**, such as typing, uses `data.defer(doc, commit)` at every key press. The host calls `commit` once, when the edit pauses (700 ms), or as soon as anything needs the Document as it is: another change, Undo, a save, a switch of Project. So a pause is one Undo step, and no editor keeps a timer. `data.flush(doc?)` finishes it now, as an editor does when its text loses the focus.
@@ -442,6 +442,16 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 - A model that is looked at has one row in the Outliner, that of its file, and can be closed there or opened as text (API 0.10.26).
 - **A drag is a preview:** `ctx.data.preview` (API 0.10.24) shows a value in every editor without an Undo step, so Properties and other viewers follow. Letting go ends it and
   runs one Command. The Drawing Editor drags in the same way.
+- **Other Plugins can draw with it** (`ctx.view3d`, API 0.10.27). `open(canvas)` gives a picture with the viewer's light, shadows, grid and camera, for an editor of the
+  Plugin's own. It holds **crowds**, many things that look alike, and lines. The Plugin says what is where and when to draw; three.js itself is not part of the API,
+  so it can be updated or replaced. A Plugin that carried three.js along would add about half a megabyte and a second set of rules for models.
+  - A crowd looks like a simple shape, a mesh of triangles, or **an object of a 3D Scene**, with its layers. Each one in it has its own time and its own values of the
+    scene's properties, so a crowd can walk, shoot and fall at once.
+  - A crowd is drawn in one go (instancing). The poses of a model are worked out by the same code as in the viewer (`rig.ts`), written into a texture, and
+    applied on the graphics card (`crowd.ts`). With 500 moving models a picture takes about 13 ms on a card of 2017, against 57 ms for as many objects of their own.
+  - Poses get 6 ms of a picture. What is left over keeps its last pose and goes first in the next one, so a large crowd moves less smoothly instead of the app
+    slowing down. What is outside the picture is not posed.
+  - The viewer itself does not use crowds: it has few objects, each with handles and shape keys, which a crowd does not have.
 - Not yet: export of a picture, and compressed glTF.
 
 ## 8. Workspaces (v1 feature)

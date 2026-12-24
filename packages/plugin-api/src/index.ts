@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.26';
+export const API_VERSION = '0.10.27';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -651,6 +651,103 @@ export interface AttachmentsService {
   onChange(f: () => void): () => void;
 }
 
+// ---- 3D pictures ----
+
+/**
+ * A 3D picture in an editor of the Plugin's own, drawn by the app with the code of the 3D Viewer: light, shadows, a grid,
+ * a camera the user turns, and **crowds**, which are many things that look alike. It is for showing what a Plugin has in
+ * its data (a simulation, a map, a graph), and draws nothing by itself: the Plugin says what is where, then `draw`s.
+ * Y is up, and a thing that is not turned looks along Z, as in a 3D Scene. Since 0.10.27.
+ */
+export interface View3DService {
+  /** Rejected, with the reason, if the app or the computer cannot show 3D. The canvas must not have been drawn on. */
+  open(canvas: HTMLCanvasElement, options?: View3DOptions): Promise<View3D>;
+}
+export interface View3DLook {
+  /** `#rrggbb` */
+  background?: string;
+  /** In percent. */
+  light?: number;
+  /** Lines on the ground, as far apart as suits what can be seen. */
+  grid?: boolean;
+  shadows?: boolean;
+}
+export interface View3DOptions extends View3DLook {
+  camera?: Camera3D;
+  /** Something changed that the Plugin did not do, so `draw` soon: the user turned the view, or a model was read. */
+  need(): void;
+  /** The file behind a reference in a crowd's `object`. Without it no model can be shown. */
+  file?(ref: string): Promise<Blob | undefined>;
+}
+export interface Camera3D { at: [number, number, number]; to: [number, number, number] }
+export interface Box3D { min: [number, number, number]; max: [number, number, number] }
+
+/** What everything in a crowd looks like: one of `shape`, `mesh` and `object`. */
+export interface CrowdLook {
+  /** One unit in size. */
+  shape?: 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane';
+  /** Triangles: three numbers a corner. Without `indices` every three corners are one, and without `normals` it has flat sides. */
+  mesh?: { positions: Float32Array; indices?: Uint32Array; normals?: Float32Array; uvs?: Float32Array };
+  /**
+   * An object of a 3D Scene, as its Document holds it: a shape or a model file, with its animation Layers. Its own place
+   * does not count. Every one in the crowd has its own time and its own values of the scene's Custom Properties (`pose`),
+   * so each can do something else. Shape keys stay at rest.
+   */
+  object?: Json;
+  /** On a `mesh` with `uvs`. Call `Crowd.repaint` after drawing on it. */
+  picture?: HTMLCanvasElement;
+  /** The material of a model that takes the colour of each one, by name. Without it a model keeps its own colours. */
+  tint?: string;
+  /** Not lit: for signs, beams and flashes. */
+  glow?: boolean;
+  /** From 0 to 1 (the default, not see-through). */
+  opacity?: number;
+}
+/** Where each one is, in lists by index. Lists may be longer than `count` needs, and are copied. */
+export interface CrowdItems {
+  count: number;
+  /** x, y, z of each. */
+  at: Float32Array;
+  /** x, y, z, w of a quaternion for each. */
+  turn?: Float32Array;
+  /** x, y, z of each: how many times its own size. */
+  size?: Float32Array;
+  /** r, g, b of each, from 0 to 1, as in `#rrggbb`. */
+  color?: Float32Array;
+  /** For an `object` with Layers: the time of each, in seconds, and values for its formulas by name. */
+  pose?: { time: Float32Array; values: Record<string, Float32Array> };
+}
+export interface Crowd {
+  set(items: CrowdItems): void;
+  repaint(): void;
+  /** Its size at rest, once it is there. */
+  box(): Box3D | undefined;
+  /** Why it cannot be shown. */
+  problem(): string | undefined;
+  remove(): void;
+}
+export interface Lines3D {
+  /** Six numbers a line, from and to, and for the colours r, g, b of both ends. */
+  set(count: number, at: Float32Array, colors: Float32Array): void;
+  remove(): void;
+}
+export interface View3D {
+  look(look: View3DLook): void;
+  crowd(look: CrowdLook): Crowd;
+  /** `glow`: their light is added to what is behind them, so black ones cannot be seen. */
+  lines(o?: { opacity?: number; glow?: boolean }): Lines3D;
+  draw(): void;
+  resize(width: number, height: number, ratio: number): void;
+  camera(): Camera3D;
+  /** Look at all of a box, from `from` (a direction, from the middle outwards) or from where the view is now. */
+  frame(box: Box3D, from?: [number, number, number]): void;
+  /** How many pixels something of one unit takes at a place. 0 behind the camera. */
+  pixels(x: number, y: number, z: number): number;
+  /** The first one of these crowds under a place in the canvas, in pixels from its top left corner. */
+  pick(x: number, y: number, crowds: readonly Crowd[]): { crowd: Crowd; index: number } | undefined;
+  dispose(): void;
+}
+
 // ---- Undo history ----
 
 export interface HistoryStep {
@@ -799,6 +896,8 @@ export interface EditorContext {
   settings: SettingsService;
   /** Since 0.10.3. */
   tooltips: TooltipService;
+  /** Since 0.10.27. */
+  view3d: View3DService;
   area: {
     readonly id: string;
     /** Text shown next to the editor-type button. */

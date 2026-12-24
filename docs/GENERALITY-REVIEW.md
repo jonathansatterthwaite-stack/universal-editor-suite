@@ -1801,3 +1801,31 @@ The Data Visualizer has one more Representation: Records as dots, by two of thei
 | Plot vs a charting editor | A dot is a Record, which can be changed there. A chart of totals shows numbers that nobody can drag. [DATA-VISUALIZER.md](DATA-VISUALIZER.md) had put every chart outside; it now puts only those outside. |
 | Colour by vs the Graph's colours | Both take the same palette and the colours chosen for a group. The Graph's grouping is stored beside the file, as it is part of a graph's set-up; the Plot's belongs to the Area, as it is a way of looking. |
 | `update` vs `set` | `set` changes one value anywhere, also in a list. `update` changes named fields. |
+
+
+# Fifty-ninth review: 3D for other Plugins (2026-12-24)
+
+A Plugin can show its own data in 3D (`ctx.view3d`), drawn by the code of the 3D Viewer.
+
+## 199. The app draws, the Plugin says what is where (applied)
+**Found:** a Plugin for watching simulations needed hundreds of moving models. It could have carried a 3D engine of its own, or the 3D Viewer could have learned to play simulations.
+
+**Applied:** the API has a picture with crowds and lines in it, and knows nothing of simulations, units or time. A map, a graph in space or a plot of three numbers can use the same. The 3D Viewer stays a viewer.
+
+## 200. A model is described once (applied)
+**Found:** what a crowd looks like could have had its own way to name a file, its clips and how they blend.
+
+**Applied:** it takes an object of a 3D Scene as the Document holds it. So a model is set up in the 3D Viewer and Properties, with the same layers and formulas, and a Plugin only gives the values.
+
+## 201. Materials and light in one place (applied)
+**Found:** the new picture needed the viewer's code for reading materials, for sharing them and for the light of the room.
+
+**Applied:** it moved out of the viewer's stage into `models.ts`, which both use. A Plugin says which material takes the colour of each one, by name, so any model file will do.
+
+## Checked and kept (fifty-ninth review)
+
+| Pair | Why they stay |
+|---|---|
+| `view.ts` vs the viewer's `stage.ts` | One draws many things that look alike, for a Plugin. The other has a few objects of a Document, with handles, names and shape keys. They share the rig, the materials and the light. |
+| `shape` vs `mesh` vs `object` | A quick shape, a shape that is made by code, and a model that someone set up. |
+| `lines` vs thin boxes in a crowd | Lines are as thin from near as from far. |

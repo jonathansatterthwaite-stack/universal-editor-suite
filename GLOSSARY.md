@@ -231,6 +231,10 @@ _Avoid_: Scene, Shapes
 A Document of 3D **objects**, shown by the 3D Viewer. An object is a simple shape or a model file. Its id in the code is `scene3d`.
 _Avoid_: World, viewport (that is what a viewer shows), stage (a class in the code)
 
+**Crowd**:
+Many things that look alike in a 3D picture that a Plugin draws, such as all the trees of one kind. Each has its own place, size, colour and pose. The word is for Plugin authors: it is not in the interface.
+_Avoid_: Instances, particles
+
 **Animation layer**:
 One thing that moves an object of a 3D Scene: a **Clip** or a **Motion**. An object's layers are a list, applied from the top down. Each has a **weight** from 0 to 1, and goes over the layers above it or is added to them. In the interface, inside the Animation list, "layer" is enough.
 _Avoid_: Track, channel, action, strip, modifier

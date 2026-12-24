@@ -41,6 +41,7 @@ export function phaseOf(l: ClipLayer, seconds: number, t: number, below: number 
 
 export class Rig {
   private readonly rest: Rest[] = [];
+  private readonly restOf = new Map<THREE.Object3D, Rest>();
   private readonly byName = new Map<string, Rest>();
   private readonly tracks = new Map<string, { seconds: number; tracks: Track[] }>();
   /** `holder` has the object's own place; the parts are in `body`, inside it. */
@@ -48,6 +49,7 @@ export class Rig {
     body.traverse(node => {
       const r: Rest = { node, position: node.position.clone(), quaternion: node.quaternion.clone(), scale: node.scale.clone(), ...((node as THREE.Mesh).morphTargetInfluences ? { morph: [...(node as THREE.Mesh).morphTargetInfluences!] } : {}) };
       this.rest.push(r);
+      this.restOf.set(node, r);
       if (!this.byName.has(node.name)) this.byName.set(node.name, r);
     });
   }
@@ -134,9 +136,8 @@ export class Rig {
     if (!l.part) return put(this.holder, 0, { position: o.position, quaternion: new THREE.Quaternion().setFromEuler(turn(o.rotation)), scale: o.scale });
     const from = this.byName.get(l.part);
     if (!from) return;
-    const at = new Map(this.rest.map(r => [r.node, r]));
     const down = (node: THREE.Object3D, i: number) => {
-      const r = at.get(node);
+      const r = this.restOf.get(node);
       if (r) put(node, i, r);
       if (l.chain) for (const c of node.children) down(c, i + 1);
     };

@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, chordOf, isMacPlatform, normalizeChord, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu, type View3DService } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -99,6 +99,8 @@ export interface ShellOptions {
   printer?: Printer;
   /** Open a web, mail or phone address outside the app. Defaults to a new browser tab. */
   openUrl?: (view: Window, url: string) => unknown;
+  /** What draws 3D pictures for Plugins (`ctx.view3d`). Loaded when one is first asked for; without it there are none. */
+  view3d?: () => Promise<View3DService>;
 }
 
 export interface ShellApi {
@@ -560,6 +562,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     used: () => new Set(store.documents().flatMap(x => [...attachmentsIn(store.get(x.id))])),
     notify: (m, o) => (activeWin ? activeWin.notify(m, o) : problems.push(m)),
   });
+  const view3d: View3DService = {
+    open: async (canvas, o) => {
+      if (!opts.view3d) throw new Error('This app shows no 3D.');
+      return (await opts.view3d()).open(canvas, o);
+    },
+  };
   const attachmentsApi: AttachmentsService = { add: attachments.add, get: attachments.get, onChange: attachments.onChange };
   /** A template's data, with its files where Documents find theirs. */
   const fromTemplate = (t: DocumentTemplate) => {
@@ -2081,6 +2089,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         attachments: attachmentsApi,
         settings,
         tooltips: { set: setTooltip, show: showTooltip },
+        view3d,
         menu: { open: openMenu },
         menus,
         area: {
