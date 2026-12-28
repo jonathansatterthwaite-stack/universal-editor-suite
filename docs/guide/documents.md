@@ -68,7 +68,7 @@ Good to know:
 
 Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt` or `.csv` file or source code,
 to open it in the Text Editor. An `.md` file opens there as a [Rich Text](writing.md#a-rich-text-is-a-markdown-file). A `.py`, `.json` or `.js` file with data in it opens in the
-[Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and **Open in Text Editor** in its right-click menu shows it as text. Save writes back exactly what you see, and changes nothing else in the file.
+[Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and **Open in Text Editor** in its right-click menu shows it as text. That goes for the `.json` files of a [Plugin](data-visualizer.md#the-files-of-a-plugin) too, if it has no editor of its own for them. Save writes back exactly what you see, and changes nothing else in the file.
 
 - Files like these open when you ask, not with the folder. That includes a Text, Rich Text or Data you saved here before.
 - Which editor opens which files is [yours to choose](customizing.md#file-types).

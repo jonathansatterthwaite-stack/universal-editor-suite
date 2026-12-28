@@ -106,6 +106,16 @@ Built 2026-12-20, in place of a Code Representation that only printed the data. 
 - **Ids survive typing.** Values read again take the ids of the equal or nearest ones before, so a change typed as text animates as a gesture does, and the Selection stays.
 - **The ending is the language.** The header's choice (`dataviz.language`) writes the values anew under the new name, and says what was not carried over. Renaming the file by hand does that only if there is nothing but values in it; a program keeps its text.
 - **The graph's settings** are in the file beside it.
+- **Comments in JSON** (`//` and `/* */`) are read past and kept, as in the other languages. Many programs write such files.
+
+### 4.2 The files of other Plugins
+
+Built 2026-12-28; the code is `plugins/data-visualizer/src/held.ts`. A Plugin's own kind may have a `.json`, `.py` or `.js` file as well. The Document stays of that kind, so its checks, Properties, Save and Undo are its own.
+
+- **Only `text` is known of it.** The values are read from it as in §4.1 and kept in memory, one copy for all Areas. A change goes back into the text, and nothing else of the data is touched. If the kind refuses it, nothing changes.
+- **Two Selections, one place.** The kind says where its Items stand in the text (`place`, `itemAt`). A click on a value selects the Item it is in; an Item picked elsewhere marks its value here.
+- **Beside it** goes how a graph is set up, for any plain kind. Which cards are open is not kept.
+- **The language stays**, since the ending belongs to the Plugin.
 
 ## 5. Representations and animations
 
@@ -132,7 +142,7 @@ One **Representation menu** in the header switches how the whole Area draws the 
 
 The best-scoring candidate that isn't already shown is offered in a **suggestion banner** above the Cards ("party holds 2 records with the same fields…: a Table shows one row each"). The banner can be dismissed for that Binding. Selection, the Undo history, the Code echo and Notation are shared by every Representation, so switching never loses state.
 
-The **Table** works on any Sequence or Mapping of at least two Records sharing at least two fields. Double-click edits a cell (a field `set`); a missing cell adds the field to a dict, and is a Rejected operation on a typed Record; **+ Add row** appends a blank Record shaped like the others; the Insert tool adds one after the clicked row, and the Delete tool (or the Delete key) removes it.
+The **Table** works on any Sequence or Mapping of at least two Records with a field in common. It is suggested when they share two. Double-click edits a cell (a field `set`); a missing cell adds the field to a dict, and is a Rejected operation on a typed Record; **+ Add row** appends a blank Record shaped like the others; the Insert tool adds one after the clicked row, and the Delete tool (or the Delete key) removes it.
 
 The **Plot** draws the same Records as dots, by two of their number fields. It fits when at least two number fields are shared by two Records or more. It starts with the number fields that most Records have, and with the Graph's groups and their colours if the Graph schema has them. Colour goes with a shape, so neither is needed alone. **Trend** is a Theil–Sen line (the median of all slopes), so that an outlier shows as one and doesn't pull the line to itself. Dragging a dot is the Operation `update` (`{ values: { field: value } }`), which sets several fields in one Undo step; values snap to round numbers fine enough to reach every pixel. The code is `plot.ts`; what it works out (scales, trend, places of names) is separate from what it draws, and tested alone.
 

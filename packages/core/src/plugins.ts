@@ -21,7 +21,7 @@ export interface EditorInfo {
   title: string;
   regions?: RegionSpec[];
   minSize?: { w: number; h: number };
-  /** The kinds of Document it can show, and `*` for every plain one. */
+  /** The kinds of Document it can show, `*.json` for every plain one whose files end so, and `*` for every plain one. */
   shows?: string[];
   /** The Plugin it comes from. */
   plugin: string;

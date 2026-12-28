@@ -8,7 +8,7 @@
  * remembered here: when the text that is pasted is the text that was copied, they are what is meant.
  */
 import type { DataStore } from '@chimerikal/core';
-import type { DocumentKind, ItemClipboard, Json, MenuItemSpec } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorClipboard, ItemClipboard, Json, MenuItemSpec } from '@chimerikal/plugin-api';
 
 export interface ClipboardHost {
   store: DataStore;
@@ -21,6 +21,8 @@ export interface ClipboardHost {
   notify(m: string, o?: { kind?: 'error' | 'info' }): void;
   /** The text the user is writing in, in the window used last. */
   writing(): HTMLElement | undefined;
+  /** What the editor worked in does itself, for something in it that is no Item (`EditorInstance.clipboard`). */
+  own?(): EditorClipboard | undefined;
   /** The system's clipboard; it may refuse. */
   system: { read(): Promise<string>; write(text: string): Promise<void> };
 }
@@ -113,17 +115,23 @@ export function createClipboard(h: ClipboardHost) {
   // ---- what the keys and menus do: work out what is meant, and run one of those ----
   /** Remember the selected Items, and give the text to put on the clipboard. */
   function take(): string | undefined {
+    const own = h.own?.();
+    if (own) return own.copy();
     const a = here(), got = a && copyOf(a.doc, a.clip, a.items);
     if (!got) return undefined;
     last = { kind: a.kind, data: got.data, text: got.text };
     return got.text;
   }
   const cutAway = () => {
+    const own = h.own?.();
+    if (own) return own.remove(true);
     const a = here();
     if (a && there(a.doc, a.items)) h.run('items.delete', { doc: a.doc, items: a.items, label: `Cut ${nameOf(a.doc, a.items)}` });
   };
   /** Paste text into the Document worked on, as the Items it came from if they were copied here. */
   function put(text: string): boolean {
+    const own = text ? h.own?.() : undefined;
+    if (own && own.paste(text) !== false) return true;
     const a = here();
     if (!a || !text) return false;
     const to = { doc: a.doc, ...(a.active !== undefined && there(a.doc, [a.active]) ? { at: a.active } : {}) };
@@ -168,12 +176,15 @@ export function createClipboard(h: ClipboardHost) {
       if (el.dispatchEvent(new view.ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))) el.ownerDocument.execCommand('insertText', false, text);
     },
     duplicate() {
+      const own = h.own?.();
+      if (own) return own.duplicate();
       const a = here();
       if (a && there(a.doc, a.items)) h.run('items.duplicate', { doc: a.doc, items: a.items });
     },
     remove() {
       const el = h.writing(), a = here();
       if (el) native(el, 'delete');
+      else if (h.own?.()) h.own()!.remove();
       else if (a && there(a.doc, a.items)) h.run('items.delete', { doc: a.doc, items: a.items });
     },
     selectAll() {
@@ -186,6 +197,8 @@ export function createClipboard(h: ClipboardHost) {
   /** What can be done now, for `when`. */
   const when = () => {
     const text = !!h.writing(), a = here();
+    const own = text ? undefined : h.own?.();
+    if (own) return { 'edit.can': !own.empty, 'edit.canPaste': true, 'edit.canDuplicate': !own.empty, 'edit.canSelectAll': !!a?.clip.many };
     return { 'edit.can': text || !!a?.items.length, 'edit.canPaste': text || !!a, 'edit.canDuplicate': !text && !!a?.items.length, 'edit.canSelectAll': text || !!a?.clip.many };
   };
 
@@ -216,7 +229,7 @@ export function createClipboard(h: ClipboardHost) {
 
   /** The same for an editor's right-click menu; nothing for a Document whose Items cannot be copied. */
   const menu = (o: { delete?: boolean } = {}): MenuItemSpec[] =>
-    !here() ? [] : ([['edit.cut', 'Cut'], ['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate'], ...(o.delete === false ? [] : [['edit.delete', 'Delete']])] as [string, string][]).map(([id, label]) => {
+    !here() && !h.own?.() ? [] : ([['edit.cut', 'Cut'], ['edit.copy', 'Copy'], ['edit.paste', 'Paste'], ['edit.duplicate', 'Duplicate'], ...(o.delete === false ? [] : [['edit.delete', 'Delete']])] as [string, string][]).map(([id, label]) => {
       const detail = h.keys(id) ?? (id === 'edit.delete' ? DELETE_KEY : undefined);
       return { label, ...(detail ? { detail } : {}), disabled: !h.can(id), run: () => h.run(id) };
     });

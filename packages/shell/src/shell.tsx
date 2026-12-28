@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, chordOf, isMacPlatform, normalizeChord, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu, type View3DService } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorClipboard, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu, type View3DService } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -37,7 +37,7 @@ import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
-import { canShow, divide, editorsFor, roomFor } from './opening';
+import { canShow, divide, editorsFor, reads, roomFor } from './opening';
 import { ANY, endingsIn, fileTypes, giveEnding, openers, readChanges, setEndings, typeOf, writeChanges } from './filetypes';
 import { DOC_FORMAT, VIEW, createProject, endingOf, readView, safeFileName } from './project';
 import { mountSelector } from './docselector';
@@ -294,6 +294,8 @@ interface Win {
   openTypes(): string[];
   /** The text the user is writing in, also while a menu they opened from there has the focus. */
   writing(): HTMLElement | undefined;
+  /** What the editor worked in does with Cut, Copy and Paste itself. */
+  clipboard(): EditorClipboard | undefined;
   /** The Workspace a main window shows. */
   workspaceId(): string | undefined;
   /** Show another Workspace (main windows). */
@@ -549,6 +551,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     keys: id => keyLabel(keymap.chordsFor(id)[0]),
     notify: (m, o) => activeWin.notify(m, o),
     writing: () => activeWin?.writing(),
+    own: () => activeWin?.clipboard(),
     system: { read: () => activeWin.view.navigator.clipboard.readText(), write: t => activeWin.view.navigator.clipboard.writeText(t) },
   }));
 
@@ -758,8 +761,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     awaited = undefined;
     const kind = registry.kind(store.info(doc)?.kind ?? ''), text = onlyText(doc);
     const others = [...wins.values()].filter(x => x !== w);
-    // An editor made for it, if there is one, is worth opening. One that shows its text does where there is none.
-    const made = !!kind && !text && !!showers(kind)[0]?.shows?.includes(kind.id);
+    // An editor that reads it, if there is one, is worth opening. One that shows its text does where there is none.
+    const made = !!kind && !text && !!showers(kind)[0] && reads(showers(kind)[0]!, kind);
     const inOne = (made: boolean) => {
       if ((!area && w.displays(doc)) || w.show(doc, area, made)) return true;
       const other = others.find(x => x.displays(doc)) ?? others.find(x => x.show(doc, undefined, made));
@@ -772,6 +775,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   }
   /** What the editors of Plugins that do not say so in their manifest turned out to show, once they were on screen. */
   const learned = new Map<string, string[]>();
+  /** What an editor tells `data.selector`, as a manifest says it. */
+  const showsBy = (o: { kind: string | readonly string[]; plain?: boolean | readonly string[] } | undefined): string[] =>
+    !o ? [] : [...[o.kind].flat(), ...(o.plain === true ? ['*'] : (o.plain || []).map(e => `*${e}`))];
   const showsOf = (type: string) => registry.editor(type)?.shows ?? learned.get(type);
   const showers = (kind: KindInfo, text = false) => editorsFor(registry.editors().map(e => ({ id: e.id, title: e.title, plugin: e.plugin, shows: showsOf(e.id) })), kind, text);
   /** Text is all there is to see in it: nothing in it was understood by the editor made for its kind. */
@@ -1854,11 +1860,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => project.closeDocs(a?.docs ?? [store.active() ?? ''].filter(Boolean)),
   });
   command<{ path: string }>({ id: 'project.keep', title: 'Don’t Delete', run: a => project.keepEntry(a.path) });
-  command<{ path: string; as?: string; editor?: string }>({
+  // `show: false`: only open it, as a Plugin does that reads or changes a file. What is on screen stays.
+  command<{ path: string; as?: string; editor?: string; show?: boolean }>({
     id: 'project.openFile', title: 'Open File',
     run: async a => {
       const id = await project.openFile(a.path, a.as);
-      if (id && !(a.editor && activeWin.showIn(id, a.editor))) bringUp(activeWin, store.info(id)!);
+      if (id && a.show !== false && !(a.editor && activeWin.showIn(id, a.editor))) bringUp(activeWin, store.info(id)!);
       return id ?? false;
     },
   });
@@ -2136,12 +2143,12 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map(menuItem));
       /** The editors with a Document selector, by key: how the host shows one of them a Document. */
-      const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void }>();
-      /** Whether an editor is made for this kind of Document, and whether it can show one at all. */
-      const madeFor = (key: string, kind: string | undefined) => kind !== undefined && [pickers.get(key)?.kind ?? []].flat().includes(kind);
+      const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean | readonly string[]; pick(doc: string | undefined): void }>();
+      /** Whether an editor reads this kind of Document, and whether it can show one at all. */
+      const madeFor = (key: string, kind: string | undefined) => (k => !!k && reads({ shows: showsBy(pickers.get(key)) }, k))(registry.kind(kind ?? ''));
       /** An Area that shows no Documents, such as the Outliner: people open them from it. */
       const isTool = (a: Area) => !pickers.has(a.editor.key) && !showsOf(a.editor.type)?.length;
-      const picks = (key: string, kind: string | undefined) => madeFor(key, kind) || (kind !== undefined && !!pickers.get(key)?.plain && !!registry.kind(kind)?.plain);
+      const picks = (key: string, kind: string | undefined) => (k => !!k && canShow({ shows: showsBy(pickers.get(key)) }, k))(registry.kind(kind ?? ''));
       const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
           // The title defaults to the one the manifest declares, which the Command's stand-in carries.
@@ -2155,7 +2162,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           initial: (kind, saved, o) => {
             const kinds = [kind].flat();
             const all = store.documents().filter(x => kinds.includes(x.kind));
-            const shows = (id: string) => (k => kinds.includes(k) || (!!o?.plain && !!registry.kind(k)?.plain))(store.info(id)?.kind ?? '');
+            const shows = (id: string) => (k => !!k && canShow({ shows: showsBy({ kind, ...o }) }, k))(registry.kind(store.info(id)?.kind ?? ''));
             const area = areaOfKey(key) || '', before = handed.get(area);
             handed.delete(area);
             if (!restarted.delete(key)) {
@@ -2171,7 +2178,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             shownSubs.get(key)?.forEach(f => f());
           },
           selector: (el, o) => {
-            learned.set(type, [...[o.kind].flat(), ...(o.plain ? ['*'] : [])]);
+            learned.set(type, showsBy(o));
             const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
             pickers.set(key, o);
             // One asked for before there was an editor for it. Not at once: this editor is still being set up.
@@ -2186,7 +2193,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               templates: k => registry.templates().filter(t => t.kind === k).map(t => ({ id: t.id, title: t.title })),
               formats: formatsOf,
               current: () => shownDoc.get(key),
-              plain: () => [...registry.kinds().values()].filter(k => k.plain).map(k => k.id),
+              plain: of => [...registry.kinds().values()].filter(k => k.plain && canShow({ shows: showsBy({ kind: [], plain: of }) }, k)).map(k => k.id),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               canClose: project.canClose,
               retired: k => !!registry.kind(k)?.retired,
@@ -2673,6 +2680,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           if (isTextInput(el)) return el as HTMLElement;
           return hadFocus?.isConnected && isTextInput(hadFocus) && (!el || el === view.document.body || inMenu(el)) ? hadFocus : undefined;
         },
+        clipboard: () => (activeId ? instances.get(current.areas[activeId]?.editor.key)?.impl?.clipboard : undefined),
         workspaceId: () => wsId,
         showWorkspace,
         remount: () => {

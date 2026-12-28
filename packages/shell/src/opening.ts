@@ -4,21 +4,42 @@
  */
 import { isError, rectOf, splitArea, toPixels, toggleMaximize, type Area, type Layout } from '@chimerikal/layout-core';
 
-/** What an Editor type can show, as its manifest says: ids of Document kinds, and `*` for every plain one. */
+/**
+ * What an Editor type can show, as its manifest says: ids of Document kinds, `*.json` for every plain one whose files
+ * end so, and `*` for every plain one.
+ */
 export interface Shower {
   id: string;
   plugin: string;
   shows?: readonly string[];
 }
 
-export const canShow = (e: Pick<Shower, 'shows'>, kind: { id: string; plain?: boolean }) => !!e.shows && (e.shows.includes(kind.id) || (!!kind.plain && e.shows.includes('*')));
+/** As much of a Document kind as says who can show it. */
+export interface Shown {
+  id: string;
+  plain?: boolean;
+  extension?: string;
+  opens?: readonly string[];
+}
+/** 3: made for the kind. 2: reads what is in such files, by their ending. 1: shows their text. 0: cannot show one. */
+function fit(shows: readonly string[] | undefined, kind: Shown): 0 | 1 | 2 | 3 {
+  if (!shows) return 0;
+  if (shows.includes(kind.id)) return 3;
+  if (!kind.plain) return 0;
+  const endings = [kind.extension, ...(kind.opens ?? [])];
+  return shows.some(s => s.startsWith('*.') && endings.some(e => e?.endsWith(s.slice(1)))) ? 2 : shows.includes('*') ? 1 : 0;
+}
+export const canShow = (e: Pick<Shower, 'shows'>, kind: Shown) => fit(e.shows, kind) > 0;
+/** It shows what is in it, and not only its text. */
+export const reads = (e: Pick<Shower, 'shows'>, kind: Shown) => fit(e.shows, kind) > 1;
 
 /**
- * The editors that can show a Document, the best one first: one made for its kind before one that shows the text of any,
- * unless text is all there is to see in it (`onlyText`). Of several, the one that comes with the kind.
+ * The editors that can show a Document, the best one first: one made for its kind, then one that reads such files, then
+ * one that shows the text of any. If text is all there is to see in it (`onlyText`), that one goes first. Of several,
+ * the one that comes with the kind.
  */
-export function editorsFor<E extends Shower>(editors: readonly E[], kind: { id: string; plugin: string; plain?: boolean }, onlyText = false): E[] {
-  const rank = (e: E) => (e.shows!.includes(kind.id) !== onlyText ? 2 : 0) + (e.plugin === kind.plugin ? 1 : 0);
+export function editorsFor<E extends Shower>(editors: readonly E[], kind: Shown & { plugin: string }, onlyText = false): E[] {
+  const rank = (e: E) => (f => (onlyText && f === 1 ? 4 : f))(fit(e.shows, kind)) * 2 + (e.plugin === kind.plugin ? 1 : 0);
   return editors.filter(e => canShow(e, kind)).sort((a, b) => rank(b) - rank(a));
 }
 

@@ -78,7 +78,7 @@ The buttons in the header switch how the Document is drawn. You see only the one
 | View | Good for |
 |---|---|
 | **Cards** | Seeing and editing each collection |
-| **Table** | Several records with the same fields, one per row |
+| **Table** | Several records with a field in common, one per row |
 | **Plot** | Comparing records by two of their numbers |
 | **Graph** | How things connect |
 | **Matrix** | Every possible connection, as a grid |
@@ -129,6 +129,17 @@ text. The rest of the file, such as functions, is not shown.
 
 **If the text has a mistake**, a line above the cards says where it is. **Show Line** beside it goes there in a Text Editor, and opens one if you have none. Cards that can't be read come back when it is put right.
 
+### The files of a Plugin
+
+Many Plugins keep their own things in a `.json` file, such as the units of a game. The Data Visualizer shows those too, as cards, a
+Table, a Plot or a graph. Double-click the file in the Outliner.
+
+- **It stays the Plugin's file.** Its checks, its own editors and its Properties go on working, and Ctrl+S saves it as before.
+- **Click a value** to see the thing it belongs to in Properties, with the fields that the Plugin made for it. What you pick in Properties
+  or the Outliner is marked in the Data Visualizer.
+- **Cut, Copy, Paste, Duplicate and Delete** are about the value you clicked. Click the number of a row in a Table for all of it.
+- To have such files open as text instead, see [File Types](customizing.md#file-types).
+
 ### Python, JSON or JavaScript
 
 New data is Python. To change that, pick a language in the header.
@@ -136,7 +147,7 @@ New data is Python. To change that, pick a language in the header.
 | Language | File | What it can hold |
 |---|---|---|
 | **Python** | `.py` | Everything |
-| **JSON** | `.json` | Lists and dictionaries. Others become one of the two. |
+| **JSON** | `.json` | Lists and dictionaries. Others become one of the two. Comments with `//` and `/* */` are kept. |
 | **JavaScript** | `.js` | Everything but the names of record types |
 
 Changing the language writes the values again, so comments and other code in the file do not come along. The app says what was left out, and

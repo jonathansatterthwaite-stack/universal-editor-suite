@@ -307,10 +307,17 @@ import { numberFields, plotView } from './plot';
     // Open by default unless deep, large, or one of many siblings (a dict of 16 records shows 16 summary chips).
     const crowded = c => { const e = IDX.get(c.id); return !!(e && e.parent && e.parent.c.items.length > 8); };
     const isOpen = (c, depth) => !S.pins.includes(c.id) && (open.has(c.id) || (!shut.has(c.id) && depth < 3 && c.items.length <= 6 && !crowded(c)));
+    // What a record calls itself, so that one can be told from the next while they are folded.
+    const NAMES = ['name', 'title', 'label', 'id', 'key', 'slug', 'code'];
+    const calls = c => {
+      if (c.kind !== 'dict' && c.kind !== 'record') return '';
+      const v = NAMES.map(k => c.items.find(it => it.k === k)?.v).find(x => typeof x === 'string' && x);
+      return v ? (v.length > 24 ? v.slice(0, 23) + '…' : v) : '';
+    };
     function summary(c) {
-      const n = c.items.length;
-      if (S.pins.includes(c.id)) return `<span class="dv-sum k-${c.kind} pinned" data-act="focus" data-target="${c.id}" title="Opened as its own card">${ICON.pin}${esc(typeName(c, o.lang))}</span>`;
-      return `<span class="dv-sum k-${c.kind}" data-toggle="${c.id}" title="Expand">${ICON.right}${esc(typeName(c, o.lang))}<span class="dv-sum-n">${c.kind === 'record' ? '' : n}</span></span>`;
+      const n = c.items.length, own = calls(c);
+      if (S.pins.includes(c.id)) return `<span class="dv-sum k-${c.kind} pinned" data-act="focus" data-target="${c.id}" title="Opened as its own card">${ICON.pin}${esc(own || typeName(c, o.lang))}</span>`;
+      return `<span class="dv-sum k-${c.kind}" data-toggle="${c.id}" title="Expand">${ICON.right}${own ? `<span class="dv-sum-name">${esc(own)}</span>` : esc(typeName(c, o.lang))}<span class="dv-sum-n">${c.kind === 'record' ? '' : n}</span></span>`;
     }
     // A Value in a slot: a scalar, a collapsed summary, or the nested Collection drawn in place.
     function value(v, depth) {
@@ -932,6 +939,7 @@ import { numberFields, plotView } from './plot';
       grid.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
       if (s) { const el = s.itemId ? elOf(s.itemId) : cardOf(s.varId); if (el) el.classList.add('sel'); }
       if (o.rep === 'plot' && plot) plot.mark();
+      if (o.rep === 'table') markTable();
       prefill(); refresh();
     }
     // Typed input: numbers, strings, [lists], (tuples), {dicts} — single or double quotes.
@@ -1294,8 +1302,9 @@ import { numberFields, plotView } from './plot';
     function tableCands() {
       return S.vars.filter(recordsOf).map(v => {
         const recs = v.items.map(it => toJS(it.v)), shared = Object.keys(recs[0]).filter(k => recs.every(r => k in r));
-        return { v, shared };
-      }).filter(c => c.shared.length >= 2);
+        return { v, shared, fields: new Set(recs.flatMap(Object.keys)).size };
+        // Records that leave out what is usual share little more than an id: still one row each.
+      }).filter(c => c.shared.length >= 1 && c.fields >= 2);
     }
     // Two numbers to put a record between.
     const plotCands = () => tableCands().filter(c => numberFields(plotRows(c.v)).length >= 2);
@@ -1335,7 +1344,7 @@ import { numberFields, plotView } from './plot';
       detectGraphs().forEach(c => out.push({ rep: 'graph', target: c.pk, score: .9, btn: 'Show as Graph',
         why: S.schemas[c.pk] ? `<b>${esc(c.nodes)}</b> and <b>${esc(c.connections)}</b> are set up to be drawn as a graph.`
           : `<b>${esc(c.nodes)}</b> and <b>${esc(c.connections)}</b> look like a graph: each record in <b>${esc(c.connections)}</b> links two ${c.nodeKey ? `<code>${esc(c.nodeKey)}</code>s` : 'keys'} of <b>${esc(c.nodes)}</b> through <code>${esc(c.from)}</code> → <code>${esc(c.to)}</code>.` }));
-      tableCands().forEach(c => out.push({ rep: 'table', target: c.v.name, score: c.v.kind === 'dict' ? .55 : .6, btn: 'Show as Table',
+      tableCands().filter(c => c.shared.length >= 2).forEach(c => out.push({ rep: 'table', target: c.v.name, score: c.v.kind === 'dict' ? .55 : .6, btn: 'Show as Table',
         why: `<b>${esc(c.v.name)}</b> holds ${c.v.items.length} records with the same fields (${c.shared.slice(0, 3).map(f => `<code>${esc(f)}</code>`).join(', ')}${c.shared.length > 3 ? '…' : ''}): a Table shows one row each.` }));
       return out.sort((a, b) => b.score - a.score);
     }
@@ -1693,17 +1702,26 @@ import { numberFields, plotView } from './plot';
         const fi = row.v.items.find(x => String(x.k) === f), k = row.id + '|' + f;
         if (!fi) return `<td class="dv-tc missing" data-cell="${k}" data-rec="${row.v.id}" data-f="${esc(f)}"><span class="dv-dim">—</span></td>`;
         const nest = isColl(fi.v);
-        return `<td class="dv-tc${nest ? ' nest' : ''}${sel && sel.itemId === fi.id ? ' sel' : ''}" data-cell="${k}" data-rec="${row.v.id}" data-fi="${fi.id}" title="${esc(lit(fi.v, o.lang, 0, 4))}">${nest ? `<span class="dv-tsum k-${fi.v.kind}">${esc(lit(fi.v, o.lang, 0, 1))}</span>` : esc(fmt(fi.v))}</td>`;
+        return `<td class="dv-tc${nest ? ' nest' : ''}" data-cell="${k}" data-rec="${row.v.id}" data-fi="${fi.id}" title="${esc(lit(fi.v, o.lang, 0, 4))}">${nest ? `<span class="dv-tsum k-${fi.v.kind}">${esc(lit(fi.v, o.lang, 0, 1))}</span>` : esc(fmt(fi.v))}</td>`;
       };
       altEl.innerHTML = `<div class="dv-alt-intro"><b>${esc(v.name)}</b> as a Table: one row per ${isMap ? 'key' : 'item'}, one column per field. Double-click a cell to edit it. Every edit is an ordinary Operation, so it shows in the Cards and the timeline too.</div>
         <table class="dv-tbl"><thead><tr><th class="dv-ri">${isMap ? 'key' : '#'}</th>${cols.map(f => `<th>${esc(f)}</th>`).join('')}</tr></thead>
-        <tbody>${v.items.map((row, i) => `<tr data-row="${row.id}" class="${sel && sel.varId === v.id && sel.itemId === row.id ? 'sel' : ''}"><th class="dv-ri" data-rowsel="${row.id}">${isMap ? esc(fmt(row.k)) : i}</th>${cols.map(f => cell(row, f)).join('')}</tr>`).join('')}</tbody></table>
+        <tbody>${v.items.map((row, i) => `<tr data-row="${row.id}"><th class="dv-ri" data-rowsel="${row.id}">${isMap ? esc(fmt(row.k)) : i}</th>${cols.map(f => cell(row, f)).join('')}</tr>`).join('')}</tbody></table>
         <button class="dv-op dv-addrow" data-addrow>+ Add ${isMap ? 'key' : 'row'}</button>`;
+      markTable();
       if (D()) {
         altEl.querySelectorAll('[data-cell]').forEach(td => { const b0 = before.get(td.dataset.cell); if (b0 !== undefined && b0 !== td.textContent) flashEl(td); });
         if (tableRows.size) altEl.querySelectorAll('tr[data-row]').forEach(tr => { if (!tableRows.has(tr.dataset.row)) M.enter(tr, { style: 'rise' }); });
       }
       tableRows = new Set(v.items.map(r => r.id));
+    }
+    // The cell of the field that is selected, or the row of the record.
+    function markTable() {
+      altEl.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+      if (!sel) return;
+      const at = (a, id) => altEl.querySelector(`[data-${a}="${CSS.escape(id)}"]`);
+      const el = sel.itemId ? at('fi', sel.itemId) || at('row', sel.itemId) : at('rec', sel.varId)?.parentElement;
+      if (el) el.classList.add('sel');
     }
     // A new row takes the shape the others share, with empty values of the same types.
     function blankLike(x) {
@@ -1728,9 +1746,6 @@ import { numberFields, plotView } from './plot';
       const rs = e.target.closest('[data-rowsel]'), td = e.target.closest('td[data-rec]');
       if (rs) select({ varId: v.id, itemId: rs.dataset.rowsel });
       else if (td) select(td.dataset.fi ? { varId: td.dataset.rec, itemId: td.dataset.fi } : { varId: td.dataset.rec });
-      else return;
-      altEl.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
-      (rs ? rs.parentElement : td).classList.add('sel');
     });
     altEl.addEventListener('dblclick', e => {
       if (busy || o.rep !== 'table') return;
@@ -1870,7 +1885,7 @@ import { numberFields, plotView } from './plot';
       if (g) { const cs = detectGraphs(); if (cs.length > 1) tgt = `<select class="dv-preset dv-tgt" data-tgt="graph" title="Which collections">${cs.map(c => `<option value="${esc(c.pk)}"${c.pk === target.graph ? ' selected' : ''}>${esc(c.nodes)} + ${esc(c.connections)}</option>`).join('')}</select>`; }
       R.header.innerHTML = `<div class="dv-hdr">
         ${sw}${tgt}${g ? '<button class="dv-motion" data-gs-edit title="Which fields are the nodes, the connections, the name, the tier and the colour. Colours and words are in Properties.">Set Up…</button><span class="dv-ghdr-slot"></span>' : ''}
-        ${host ? `<select class="dv-speed" data-file title="What the file is written in: the same values in another language, and another ending">${Object.entries(host.languages).map(([l, t]) => `<option value="${l}"${l === host.language() ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+        ${host ? Object.keys(host.languages).length < 2 ? '' : `<select class="dv-speed" data-file title="What the file is written in: the same values in another language, and another ending">${Object.entries(host.languages).map(([l, t]) => `<option value="${l}"${l === host.language() ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
           : `<div class="dv-seg" title="Notation">${['py', 'js'].map(l => `<button data-lang="${l}" class="${o.lang === l ? 'on' : ''}">${LANG[l].label}</button>`).join('')}</div>`}
         <select class="dv-speed" title="Speed: animations and Step-through in this Area">${Motion.SPEEDS.map(s => `<option value="${s}"${s === o.speed ? ' selected' : ''}>${Motion.speedLabel(s)}</option>`).join('')}</select>
         <button class="dv-motion${reduced() ? ' off' : ''}" data-motion title="Reduced motion: a Preference, so every Area follows">${reduced() ? 'Motion off' : 'Motion on'}</button></div>`;

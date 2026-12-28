@@ -112,6 +112,8 @@ const JSON_NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 
 class Reader {
   at = 0;
+  /** A comment was gone past. */
+  commented = false;
   private named?: Set<string>;
   constructor(
     readonly t: string,
@@ -144,17 +146,17 @@ class Reader {
       else return;
     }
   }
-  /** Go past a comment, if one starts here. */
+  /** Go past a comment, if one starts here. JSON has none by its rules, but many programs allow those of JavaScript. */
   comment(): boolean {
     const { t, lang } = this;
-    if (lang === 'py' ? t[this.at] === '#' : lang === 'js' && t.startsWith('//', this.at)) {
+    if (lang === 'py' ? t[this.at] === '#' : t.startsWith('//', this.at)) {
       while (this.at < t.length && t[this.at] !== '\n' && t[this.at] !== '\r') this.at++;
-      return true;
+      return (this.commented = true);
     }
-    if (lang === 'js' && t.startsWith('/*', this.at)) {
+    if (lang !== 'py' && t.startsWith('/*', this.at)) {
       const end = t.indexOf('*/', this.at + 2);
       this.at = end < 0 ? t.length : end + 2;
-      return true;
+      return (this.commented = true);
     }
     return false;
   }
@@ -626,6 +628,7 @@ function parse(text: string, lang: Lang): Parsed {
       const node = r.value();
       r.space();
       if (r.at < text.length) throw new No('there is something after the end', r.at);
+      out.more = r.commented;
       if (!node.kind) return { ...out, problem: { line: 1, message: 'it holds one value, not a list or an object' } };
       // Its Bindings are its keys, if each of them holds a collection. Else it is all one.
       if (node.kind === 'dict' && node.items!.length && node.items!.every(e => e.v.kind)) {

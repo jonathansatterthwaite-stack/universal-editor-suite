@@ -6,6 +6,7 @@
  * - The data is a **Document** of kind `dataviz.data`, outside the editor: two Areas can show the same one, and
  *   closing an Area loses nothing. Every Operation is one change to it, so one Undo step in the app's history.
  *   Its file is code (code.ts): Python, JSON or JavaScript, which the Text Editor shows and edits as text.
+ *   The JSON file of another Plugin's Document can be shown too: held.ts reads its values from its text.
  * - Undo and Redo are the app's (Ctrl+Z anywhere, or the Undo History editor). Replay plays this Document's
  *   Operations again without changing it.
  * - The **Selection** is the Document's, shared with Properties and any other editor.
@@ -16,6 +17,7 @@
  */
 import type { OutlineItem, DocumentFormat, DocumentKind, EditorType, Field, Json, PluginContext, PropertyList, PropertyPanel, PropertyRow } from '@chimerikal/plugin-api';
 import { LANGS, besideOf, copied, fromText, itemAt, pasted, removed, type Copied, isCode, isColl, langOf, ofType, placeOf, read, reordered, settle, translated, usedElsewhere, type Coll, type Data, type Lang, type ValueType } from './code';
+import { ENDINGS, clipboardOf, forget, hold, type Held } from './held';
 import { DataViz, type Viz } from './dataviz.js';
 import { Motion } from './motion.js';
 import type { PlotLook } from './plot';
@@ -93,7 +95,8 @@ export function problemOf(d: Data): { line: number; text: string } | undefined {
 export const dataVisualizer: EditorType<DataVizState> = {
   id: 'data-visualizer',
   create(ctx, initial) {
-    let doc = ctx.data.initial(DATA_KIND, initial?.doc);
+    let doc = ctx.data.initial(DATA_KIND, initial?.doc, { plain: ENDINGS });
+    let held: Held | undefined;
     let viz: Viz | undefined;
     let options: Omit<DataVizState, 'doc'> = { speed: initial?.speed, rep: initial?.rep, target: initial?.target, plot: initial?.plot };
     const optionsOf = ({ options: { speed, rep, target, plot } }: Viz): Omit<DataVizState, 'doc'> => ({ speed, rep, ...(target === undefined ? {} : { target }), ...(Object.keys(plot).length ? { plot } : {}) });
@@ -118,6 +121,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
         return el;
       };
       // Nothing to show: the selector says so in the main Region, with New and the templates.
+      held = undefined;
       if (!doc) return void (stopDoc = () => {});
       const main = part(regions.main, 'dv-part-main')!;
       const header = part(regions.header, 'dv-part');
@@ -126,7 +130,8 @@ export const dataVisualizer: EditorType<DataVizState> = {
       const own = document.createElement('div');
       own.className = 'dv-scope dv-panels';
       const d: string = doc;
-      const now = () => dataOf(ctx.data.get(d));
+      const h = (held = hold(ctx.data, d, DATA_KIND)), { now } = h;
+      const languages = h.foreign ? { [now().lang]: LANGS[now().lang].title } : Object.fromEntries(Object.entries(LANGS).map(([l, x]) => [l, x.title]));
       const v = DataViz.create(
         { main, ...(header ? { header } : {}), ...(toolbar ? { toolbar } : {}), sidebar: own },
         {
@@ -139,7 +144,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
             commit(label, state) {
               const { vars, pins, schemas } = state as unknown as Data & { schemas: Record<string, Json> };
               try {
-                ctx.data.change(d, label, (data: Data) => {
+                h.change(label, data => {
                   const { beside, ...rest } = data;
                   return { ...rest, vars, pins, ...besideOf(beside, schemas) };
                 });
@@ -149,8 +154,8 @@ export const dataVisualizer: EditorType<DataVizState> = {
               const got = stateOf(now());
               return { state: got, same: equal(got, state) };
             },
-            language: () => langOf(ctx.data.info(d)?.name ?? ''),
-            languages: Object.fromEntries(Object.entries(LANGS).map(([l, x]) => [l, x.title])) as Record<Lang, string>,
+            language: () => langOf(h.name()),
+            languages,
             setLanguage: language => void ctx.commands.run('dataviz.language', { doc: d, language }),
             problem: () => (ctx.data.info(d) ? problemOf(now()) : undefined),
             showLine: line => void ctx.commands.run('text.goToLine', { doc: d, line }),
@@ -159,7 +164,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
               const { text, lang } = now(), r = lang === 'json' ? undefined : reordered(text, lang, names);
               return r && 'stuck' in r ? r.stuck : undefined;
             },
-            select: id => ctx.data.select(d, id ? [id] : []),
+            select: id => h.select(id ?? undefined),
             undo: () => ctx.commands.run('screen.undo'),
             redo: () => ctx.commands.run('screen.redo'),
             focused: () => focused,
@@ -194,10 +199,10 @@ export const dataVisualizer: EditorType<DataVizState> = {
         if (e.type === 'data' && e.doc === d) {
           v.fromHost(stateOf(now()), e.cause, e.label);
           if (now().lang !== lang) v.setLang((lang = now().lang));
-        } else if (e.type === 'selection' && e.doc === d) v.fromHostSel(ctx.data.selection(d).active ?? null);
+        } else if (e.type === 'selection' && e.doc === d) v.fromHostSel(h.selected() ?? null);
         else if (e.type === 'documents' && ctx.data.info(d) && !regions.header) ctx.area.setTitle(ctx.data.info(d)!.name);
       });
-      v.fromHostSel(ctx.data.selection(d).active ?? null);
+      v.fromHostSel(h.selected() ?? null);
       entry = { viz: v, doc: d };
       const mine = entry;
       // A new viz in the Area the user is in goes first, as the old one was.
@@ -223,7 +228,7 @@ export const dataVisualizer: EditorType<DataVizState> = {
         sel.className = 'dv-docsel';
         r.header?.append(sel);
         showDoc(doc);
-        stopSelector = r.header ? ctx.data.selector(sel, { kind: DATA_KIND, pick: showDoc, empty: r.main }) : () => {};
+        stopSelector = r.header ? ctx.data.selector(sel, { kind: DATA_KIND, plain: ENDINGS, pick: showDoc, empty: r.main }) : () => {};
       },
       activate() {
         focused = true;
@@ -231,6 +236,17 @@ export const dataVisualizer: EditorType<DataVizState> = {
       },
       deactivate() {
         focused = false;
+      },
+      get clipboard() {
+        const h = held;
+        // Several of the kind's Items, such as all of them: that is for the kind.
+        return h?.foreign && doc && ctx.data.selection(doc).items.length < 2
+          ? clipboardOf(h, h.selected(), (id, e) => {
+              if (e !== undefined) return ctx.notify(`That was not done: ${e instanceof Error ? e.message : String(e)}.`, { kind: 'error', area: true });
+              h.select(id);
+              viz?.fromHostSel(id ?? null);
+            })
+          : undefined;
       },
       getState: () => ({ doc: doc ?? null, ...(viz ? optionsOf(viz) : Object.fromEntries(Object.entries(options).filter(([, x]) => x !== undefined))) }),
       dispose() {
@@ -501,6 +517,7 @@ export function activate(ctx: PluginContext) {
   const apply = () => Motion.setReduced(reducedOf(ctx.settings.get('app.reducedMotion')));
   apply();
   offs.push(
+    ctx.data.onChange(e => e.type === 'documents' && forget(id => !!ctx.data.info(id))),
     ctx.settings.onChange(k => k === 'app.reducedMotion' && apply()),
     Motion.onReduced(on => {
       const want = reducedOf(ctx.settings.get('app.reducedMotion'));

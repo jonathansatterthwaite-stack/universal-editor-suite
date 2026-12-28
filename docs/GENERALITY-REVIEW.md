@@ -1895,3 +1895,40 @@ A Rich Text is saved as Markdown, and Preferences says which editor opens files 
 | File Types vs **Open Documents In** | One says which editor, the other where on the screen. |
 | Text vs Rich Text | A `.txt` or a script is not Markdown: a `#` in it is only a sign. |
 | **Make It a Markdown File** vs Export as Markdown | The first changes the Document's own file. The second writes a copy with the pictures inside. |
+
+# Sixty-second review: the Data Visualizer on the files of other Plugins (2026-12-28)
+
+It was asked for by a Plugin that makes strategy games, whose rules are JSON files with comments.
+
+## 210. No editor for one Plugin's files (applied)
+**Found:** a Plugin with a file of data had to bring an editor for it, or be content with text.
+
+**Applied:** an editor can say that it reads an ending, of any Plugin's kind. Nothing in the Data Visualizer knows which Plugin it is, and the Plugin does nothing for it. The two that say where Items stand in the text (`place`, `itemAt`) were there for the Text Editor.
+
+## 211. Between "made for it" and "shows any text" (applied)
+**Found:** which editor goes first had two levels, and an exception where only text is to be seen.
+
+**Applied:** three: made for the kind, reads such files, shows the text. The same order counts for a double-click, the right-click menu, File Types and the editor that takes an Area over.
+
+## 212. Comments are not a feature of a language (applied)
+**Found:** comments were kept in Python and JavaScript and were a mistake in JSON.
+
+**Applied:** one rule for the three.
+
+## 213. A clipboard for what the kind does not know (applied)
+**Found:** Ctrl+X on one number would have cut the whole unit it is in, because the clipboard asks the kind.
+
+**Applied:** the editor worked in may have a `clipboard` of its own, as it may have a `find`. The keys, menus and Undo steps stay the host's.
+
+## 214. Open and show (applied)
+**Found:** `project.openFile` always showed the file, also when a Plugin only wanted to read or change it. `data.new` had a way not to.
+
+**Applied:** `show: false` for both.
+
+## Checked and kept (sixty-second review)
+
+| Pair | Why they stay |
+|---|---|
+| A Plugin's kind vs Data | The kind has the checks and the fields with names and units. Data has only values. |
+| The Data Visualizer's fields vs the Plugin's in Properties | For such a file only the Plugin's show: they know more. |
+| Table in the Data Visualizer vs the Grid editor to come | One is for records in a file of data, the other for sheets. |

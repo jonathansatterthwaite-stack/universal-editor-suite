@@ -56,6 +56,25 @@ export interface EditorInstance<S = unknown> {
   dispose(): void;
   /** For an editor of text: Find and Replace (Ctrl+F, Ctrl+H) work in it. Read once, after `mount`. Since 0.10.8. */
   find?: FindTarget;
+  /**
+   * For an editor in which something can be selected that is no Item of its Document, such as one value in a file that
+   * another Plugin's kind describes only as a whole. While it is there, the keys, the Edit menu and `editMenu` go here
+   * and not to the kind's `clipboard`. It may come and go (a getter). Since 0.10.28.
+   */
+  clipboard?: EditorClipboard;
+}
+
+/** Cut, Copy, Paste, Duplicate and Delete for what is selected in an editor. Each change is one Undo step. */
+export interface EditorClipboard {
+  /** Nothing is selected: only a Paste may be for this. */
+  empty?: boolean;
+  /** The text of what is selected; undefined for nothing. */
+  copy(): string | undefined;
+  /** False: that is for the kind's own `clipboard`. */
+  paste(text: string): boolean | void;
+  duplicate(): void;
+  /** `cut`: it was copied first. */
+  remove(cut?: boolean): void;
 }
 
 /** Where a match is: from where to where in one of the editor's texts (`FindTarget.texts`), in UTF-16 units. */
@@ -207,7 +226,7 @@ export interface DataService {
    * The Document this editor starts with (editors only): `saved`, the one in its state, if it is still there; none if
    * that was deleted or it showed none (`null`); else the first one of `kind`. Since 0.10.14. `plain` as in `selector`.
    */
-  initial(kind: string | readonly string[], saved: string | null | undefined, o?: { plain?: boolean }): string | undefined;
+  initial(kind: string | readonly string[], saved: string | null | undefined, o?: { plain?: boolean | readonly string[] }): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
   /**
@@ -268,9 +287,10 @@ export interface DataService {
    * opens that way too (`initial`). Returns a function that takes it out. Since 0.10.1.
    *
    * `kind` may be a list, for an editor that shows several kinds; the first is the one to offer first. Since 0.10.13.
-   * `plain`: it also shows every other Document whose file is its text, as `data.text`. Since 0.10.17.
+   * `plain`: it also shows every other Document whose file is its text, as `data.text`. Since 0.10.17. A list of
+   * endings, such as `['.json']`: only those of a kind whose files have one of them. Since 0.10.28.
    */
-  selector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
+  selector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
 }
 
 /** What a template's Document holds. `data` is called for each Document made from it. */
@@ -962,8 +982,9 @@ export interface PluginContributions {
    * `was`: ids this Editor type has taken the place of. An Area saved with one opens this, with the state it had then.
    * For Plugins the app starts with. Since 0.10.13.
    *
-   * `shows`: the kinds of Document it can show, as it tells `data.selector`; `*` is every plain one, as text. The app
-   * then opens this editor for such a Document when none on screen can show it. Since 0.10.28.
+   * `shows`: the kinds of Document it can show, as it tells `data.selector`. `*` is every plain one, as text, and
+   * `*.json` every plain one whose files end so, for an editor that reads what is in them. The app then opens this
+   * editor for such a Document when none on screen can show it. Since 0.10.28.
    */
   editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number }; was?: string[]; shows?: string[] }[];
   /**

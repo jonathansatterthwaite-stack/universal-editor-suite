@@ -66,8 +66,8 @@
 
 /* Mapping */
 .dv-dict { display: flex; flex-direction: column; gap: 4px; }
-.dv-row { display: grid; grid-template-columns: minmax(62px, max-content) 16px max-content; align-items: center; gap: 4px; border-radius: 6px; }
-.dv-k { padding: 5px 9px; border-radius: 5px; background: rgba(240, 180, 60, .13); border: 1px solid rgba(240, 180, 60, .32); color: light-dark(color-mix(in srgb, #f7d896 52%, #000), #f7d896); font: 12.5px var(--mono); }
+.dv-row { display: grid; grid-template-columns: max-content 16px minmax(0, max-content); align-items: center; gap: 4px; border-radius: 6px; }
+.dv-k { min-width: 62px; box-sizing: border-box; padding: 5px 9px; border-radius: 5px; background: rgba(240, 180, 60, .13); border: 1px solid rgba(240, 180, 60, .32); color: light-dark(color-mix(in srgb, #f7d896 52%, #000), #f7d896); font: 12.5px var(--mono); }
 .dv-colon { color: var(--text-dim); text-align: center; }
 .dv-v { padding: 5px 9px; border-radius: 5px; background: var(--button-bg); border: 1px solid var(--text-faint); color: var(--text); font: 12.5px var(--mono); min-width: 22px; text-align: center; }
 
@@ -146,6 +146,7 @@
   background: color-mix(in srgb, var(--kc) 15%, var(--panel-bg)); border: 1px solid color-mix(in srgb, var(--kc) 45%, transparent); color: var(--text); font: 11.5px var(--font);
 }
 .dv-sum:hover { background: color-mix(in srgb, var(--kc) 28%, var(--panel-bg)); }
+.dv-sum-name { color: var(--text); }
 .dv-sum-n { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .dv-sum.pinned { border-style: dashed; color: var(--text-dim); }
 .dv-cell.has-nest, .dv-chip.has-nest { height: auto; min-height: 34px; padding: 4px; display: flex; align-items: center; justify-content: center; cursor: grab; }
@@ -156,7 +157,7 @@
 .dv-seq.rows > .dv-br { line-height: 20px; }
 .dv-seq.rows > .dv-slot { flex-direction: row-reverse; gap: 8px; align-items: center; }
 .dv-marker.h { box-shadow: 0 0 8px var(--accent); }
-.dv-dict.rec .dv-row { grid-template-columns: minmax(54px, max-content) 12px max-content; }
+.dv-dict.rec .dv-row { grid-template-columns: minmax(max-content, 54px) 12px minmax(0, max-content); }
 .dv-f { font: 12px var(--mono); color: light-dark(color-mix(in srgb, #8be3da 52%, #000), #8be3da); text-align: right; padding: 5px 2px; }
 .dv-crumb { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-preset { background: var(--field-bg); border: 1px solid var(--field-border); color: var(--text); border-radius: 4px; font: 11.5px var(--font); height: 22px; max-width: 170px; }
@@ -217,3 +218,9 @@
 .dv-canvas[data-tool="insert"] [data-item], .dv-altbody[data-tool="insert"] tr[data-row] { cursor: copy; }
 .dv-canvas[data-tool="delete"] [data-item], .dv-altbody[data-tool="delete"] tr[data-row] { cursor: pointer; }
 .dv-canvas[data-tool="delete"] [data-item]:hover, .dv-altbody[data-tool="delete"] tr[data-row]:hover > * { box-shadow: inset 0 0 0 2px #ff6b6b; }
+
+/* What is nested wraps inside its card, however much is unfolded. */
+.dv-slot, .dv-nest, .dv-cell.has-nest, .dv-v.has-nest { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.dv-v:not(.has-nest) { overflow-wrap: anywhere; }
+.dv-cell:not(.has-nest) { display: block; line-height: 32px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dv-nest .dv-cell:not(.has-nest) { line-height: 28px; }

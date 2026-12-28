@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import { canon, itemAt, langOf, placeOf, read, readValue, reordered, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Lang, type Value } from '../src/code';
+import { canon, itemAt, langOf, placeOf, read, readValue, reordered, rewrite, settle, translated, usedElsewhere, write, type Binding, type Coll, type Data, type Item, type Lang, type Value } from '../src/code';
 
 const doc = (text: string, name = 'a.py') => settle({ text }, { name }) as unknown as Data;
 /** What is shown of a file, one line for each Binding. */
@@ -175,6 +175,33 @@ def total():
     expect(e.vars.map(v => v.kind)).toEqual(['list', 'dict', 'list']);
     expect(() => after(doc('[1]', 'a.json'), x => void x.vars.push({ id: 'n', name: 'b', kind: 'list', items: [] }))).toThrow(/no place/);
   });
+  it('reads JSON with comments, and keeps them', () => {
+    const text = `\ufeff// Units. Not "names": [1].
+{
+  "units": [
+    // The first one.
+    { "id": "scout", "hp": 40 }, // cheap
+    /* { "id": "old" }, */
+    { "id": "tank", /* heavy */ "hp": 170, "note": "// no comment" }
+  ],
+
+  // Made of the others.
+  "sides": [["scout", "tank"]] // two
+} // the end
+`;
+    const d = doc(text, 'a.json');
+    expect(shows(text, 'a.json')).toEqual(['units=list(dict("id":"scout","hp":40),dict("id":"tank","hp":170,"note":"// no comment"))', 'sides=list(list("scout","tank"))']);
+    const units = (x: Data) => x.vars[0]!.items, field = (it: Item, k: string) => (it.v as Coll).items.find(f => f.k === k)!;
+    expect(after(d, x => void (field(units(x)[1]!, 'hp').v = 200)).text).toBe(text.replace('170', '200'));
+    expect(after(d, x => void units(x).push(item({ id: 's', kind: 'dict', items: [item('jeep', 'id')] }))).text).toBe(text.replace('comment" }\n', 'comment" },\n    { "id": "jeep" }\n'));
+    // What goes takes the comment on its own line along, and no other.
+    expect(after(d, x => void units(x).shift()).text).toBe(text.replace('{ "id": "scout", "hp": 40 }, // cheap\n    ', ''));
+    expect(after(d, x => void x.vars.reverse()).text).toMatch(/Units\. Not[^]*Made of the others[^]*"sides"[^]*The first one[^]*the end/);
+    // Another language has no place for them, and that is said.
+    expect(translated(d, 'py').lost).toEqual(['comments and other code']);
+    expect(read('{ "a": [1] /* open', 'json').problem?.message).toMatch(/missing at the end/);
+    expect(shows('# a\n{"a": [1]}', 'a.json')).toEqual([]);
+  });
   it('writes names the language takes', () => {
     const e = after(doc(''), x => void x.vars.push({ id: 'n', name: 'my list', kind: 'list', items: [] }, { id: 'm', name: 'class', kind: 'list', items: [] }));
     expect(e.vars.map(v => v.name)).toEqual(['my_list', 'class_']);
@@ -205,7 +232,7 @@ def total():
     const change = fc.array(fc.tuple(fc.nat(), fc.constantFrom('cut', 'put', 'set', 'swap', 'drop', 'in', 'name', 'key', 'order'), fc.nat(), value), { minLength: 1, maxLength: 4 });
     fc.assert(fc.property(bindings, noise, fc.constantFrom('a.py', 'a.js', 'a.json'), change, fc.boolean(), (vars, more, name, edits, crlf) => {
       const made = settle({ vars } as unknown as Json, { name }) as unknown as Data;
-      let text = name === 'a.py' ? more + made.text + more : made.text;
+      let text = name === 'a.py' ? more + made.text + more : name === 'a.json' && more ? `// a comment\n${made.text.replace(/\n/g, ' // of this line\n')}` : made.text;
       if (crlf) text = text.replace(/\n/g, '\r\n');
       const d = doc(text, name);
       const keyed = (c: Coll) => c.kind === 'dict' || c.kind === 'record';

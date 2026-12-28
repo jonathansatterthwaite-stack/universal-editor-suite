@@ -35,6 +35,14 @@ describe('which editor a file opens in', () => {
     expect(box(none, 'viewer')).toBe('.glb, .fbx');
     expect(openers(KNOWN).map(e => e.id)).toEqual(['text', 'data', 'viewer']);
   });
+  it('is one that reads such files, before one that shows their text', () => {
+    const known = { ...KNOWN, editors: KNOWN.editors.map(e => (e.id === 'data' ? { ...e, shows: ['data', '*.json'] } : e)) };
+    expect(typeOf(fileTypes(known, none), 'Units.rules.json')).toEqual({ ending: '.rules.json', kind: 'rules', editor: 'data' });
+    // Moved to another editor and back, it stays the Plugin's own kind of file.
+    const text = giveEnding(known, none, '.rules.json', 'text');
+    expect(typeOf(fileTypes(known, text), 'Units.rules.json')).toEqual({ ending: '.rules.json', kind: 'rules', editor: 'text' });
+    expect(giveEnding(known, text, '.rules.json', 'data').size).toBe(0);
+  });
   it('goes by the longest ending, and otherwise by the one for any file', () => {
     expect(of(none, 'Units.rules.json')).toMatchObject({ kind: 'rules', editor: 'text' });
     expect(of(none, 'UNITS.JSON')).toMatchObject({ kind: 'data', editor: 'data' });

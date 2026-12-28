@@ -4,7 +4,7 @@
  * lists them, and keeps only what the user changed, so the endings of a Plugin that is added later come along.
  * Plain functions; the files of the app's own Documents, such as `.scene.json`, are not asked about here.
  */
-import { canShow, editorsFor, type Shower } from './opening';
+import { canShow, editorsFor, reads, type Shower } from './opening';
 
 /** Every text file that no other ending names. */
 export const ANY = '*';
@@ -57,6 +57,9 @@ function kindIn(k: Known, editor: Shower, ending: string): string | undefined {
   const made = (id: string) => editor.shows!.includes(id);
   const known = kindsFor(k, ending);
   return known.find(made)
+    ?? known.find(id => reads(editor, of(id)!))
+    // A kind that no editor is made for says what the file means to its Plugin: it stays that in every editor.
+    ?? known.find(id => canShow(editor, of(id)!) && !k.editors.some(e => e.shows?.includes(id)))
     ?? k.kinds.find(x => x.plain && made(x.id) && x.opens?.includes(ANY))?.id
     ?? k.kinds.find(x => x.plain && made(x.id))?.id
     ?? k.formats.find(f => f.import && f.opens && made(f.kind))?.kind

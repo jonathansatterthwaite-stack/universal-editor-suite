@@ -10,7 +10,7 @@
       {
         "id": "data-visualizer",
         "title": "Data Visualizer",
-        "shows": ["dataviz.data"],
+        "shows": ["dataviz.data", "*.py", "*.json", "*.js"],
         "regions": [
           {
             "id": "header"

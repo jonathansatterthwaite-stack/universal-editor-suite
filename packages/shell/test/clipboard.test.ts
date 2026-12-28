@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
 import { DataStore, UndoStack } from '@chimerikal/core';
-import type { DocumentKind, Json } from '@chimerikal/plugin-api';
+import type { DocumentKind, EditorClipboard, Json } from '@chimerikal/plugin-api';
 import { createClipboard } from '../src/clipboard';
 
 // A kind whose Items are words, and one whose Items cannot be copied.
@@ -27,7 +27,7 @@ const words: DocumentKind = {
 };
 const kinds: Record<string, DocumentKind> = { words, plain: { id: 'plain' } };
 
-function setup() {
+function setup(own?: EditorClipboard) {
   const undo = new UndoStack(), store = new DataStore(undo), said: string[] = [];
   let system = '', refuse = false;
   const doc = store.create({ kind: 'words', name: 'W' }, [{ id: 'a', w: 'one' }, { id: 'b', w: 'two' }, { id: 'c', w: 'three' }] as Json);
@@ -42,6 +42,7 @@ function setup() {
     put: (t: string) => (system = t),
     clip: createClipboard({
       store,
+      own: () => own,
       kind: id => kinds[id],
       items: d => (store.get(d) as Words).map(x => ({ id: x.id, name: x.w })),
       run: (id, a) => (id.startsWith('items.') ? (({ 'items.delete': at.clip.items.remove, 'items.paste': at.clip.items.paste, 'items.duplicate': at.clip.items.duplicate }) as Record<string, (a: never) => unknown>)[id]!(a as never) : undefined),
@@ -83,6 +84,26 @@ it('copies and pastes with the keys, as one Undo step, and selects what came in'
   expect(t.list()).toBe('one two four three');
   stop();
   expect(fire('copy').took).toBe(false);
+});
+it('leaves it to an editor that has something of its own selected', async () => {
+  const did: unknown[] = [];
+  const t = setup({ copy: () => 'hp', paste: x => void did.push(x), duplicate: () => did.push('again'), remove: cut => did.push(cut ? 'cut' : 'gone') });
+  const stop = t.clip.listen(document, el => el instanceof HTMLInputElement);
+  t.store.select(t.doc, ['a']);
+  expect(fire('cut')).toEqual({ text: 'hp', took: true });
+  fire('paste', '7');
+  t.clip.edit.duplicate();
+  t.clip.edit.remove();
+  await t.clip.edit.copy(true);
+  expect([did, t.system(), t.list()]).toEqual([['cut', '7', 'again', 'gone', 'cut'], 'hp', 'one two three']);
+  // While the user writes, it is about the text.
+  document.body.append(Object.assign(document.createElement('input')));
+  document.querySelector('input')!.focus();
+  expect(fire('paste', '8').took).toBe(false);
+  // Also for a Document whose own Items cannot be copied.
+  t.store.setActive(t.plain);
+  expect([t.clip.menu().map(m => (typeof m === 'object' && 'label' in m ? m.label : m)).join(), did.length]).toEqual(['Cut,Copy,Paste,Duplicate,Delete', 5]);
+  stop();
 });
 it('cuts as one step', async () => {
   const t = setup(), stop = t.clip.listen(document, () => false);

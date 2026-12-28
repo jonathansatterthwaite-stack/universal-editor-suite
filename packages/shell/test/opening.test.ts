@@ -1,6 +1,6 @@
 import { createLayout, isError, splitArea, toPixels, switchEditor, toggleMaximize, type Layout, type LayoutError } from '@chimerikal/layout-core';
 import { describe, expect, it } from 'vitest';
-import { canShow, divide, editorsFor, roomFor } from '../src/opening';
+import { canShow, divide, editorsFor, reads, roomFor } from '../src/opening';
 
 const EDITORS = [
   { id: 'text', plugin: 'core.text', shows: ['text', 'richtext', '*'] },
@@ -25,6 +25,18 @@ describe('the editor for a Document', () => {
   it('shows the text where that is all there is', () => {
     expect(editorFor(EDITORS, { id: 'data', plugin: 'data', plain: true }, true)?.id).toBe('text');
     expect(editorFor(EDITORS, { id: 'scene', plugin: 'drawing' }, true)?.id).toBe('drawing');
+  });
+  it('reads the files of other Plugins that end as its own do', () => {
+    const cards = { id: 'cards', plugin: 'data', shows: ['data', '*.json'] }, list = [EDITORS[0]!, cards];
+    const rules = { id: 'rules', plugin: 'game', plain: true, extension: '.rules.json' };
+    expect(editorsFor(list, rules).map(e => e.id)).toEqual(['cards', 'text']);
+    expect(editorsFor(list, rules, true).map(e => e.id)).toEqual(['text', 'cards']);
+    // One made for the kind is better still, and the file of a kind that is not plain belongs to that.
+    expect(editorsFor([...list, { id: 'board', plugin: 'other', shows: ['rules'] }], rules).map(e => e.id)).toEqual(['board', 'cards', 'text']);
+    expect(canShow(cards, { id: 'scene', extension: '.scene.json' })).toBe(false);
+    expect(canShow(cards, { id: 'notes', plain: true, extension: '.txt', opens: ['*'] })).toBe(false);
+    expect(canShow(cards, { id: 'log', plain: true, extension: '.log', opens: ['.log.json'] })).toBe(true);
+    expect([reads(cards, rules), reads(EDITORS[0]!, rules)]).toEqual([true, false]);
   });
   it('has the others after it', () => {
     expect(editorsFor(EDITORS, { id: 'data', plugin: 'data', plain: true }).map(e => e.id)).toEqual(['cards', 'other', 'text']);

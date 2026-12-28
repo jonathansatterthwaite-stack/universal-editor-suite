@@ -544,3 +544,17 @@ Tried in the app with a mouse and by keyboard, in a folder with real guides, a f
 | I119 | A pasted picture was written with its width, which makes it HTML in the file | Applied: a width only when it is given one |
 | I120 | `txt` typed without its dot, or an ending already in another box | Applied: both mean what they say, and the ending leaves the other box |
 | I121 | A list of tasks shows `[ ]` and `[x]`, also in Preview | Open: boxes to tick |
+
+## Nineteenth review: data in the files of Plugins (2026-12-28)
+
+Tried in the app with a mouse and by keyboard, with the 29 files of a strategy game, some with 96 long rows: opening, all of the Cards, Table and Plot, changing a number there and in Properties, cut, paste, duplicate, delete and Undo, a file with a mistake in it, and a sheet that the Plugin writes. After each change the file was compared line by line. Cut and Paste were tried with made-up events, since this browser has no clipboard. Not tried: touch, a screen reader, the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I122 | Fifteen folded records all read "object 11" | Applied: a record goes by its name, title or id |
+| I123 | Units that leave out what is usual share only their id, so there was no Table or Plot | Applied: one field in common is enough to choose a Table; the suggestion still asks for two |
+| I124 | A record with a list in it stuck out of its card, and a long text out of its cell | Applied: it wraps, and a long value ends in … |
+| I125 | A long key ran into its value | Applied |
+| I126 | After Duplicate and Undo the Table still marked the old row | Applied: it follows the Selection |
+| I127 | After Cut nothing is selected, so Paste had nowhere to go | Applied: it goes back to where it was |
+| I128 | A change that a Plugin makes in a file that is not open put that file on screen, in place of what was being edited | Applied: a Plugin can open a file without showing it |

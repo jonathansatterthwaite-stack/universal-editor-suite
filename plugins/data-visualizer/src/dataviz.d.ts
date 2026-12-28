@@ -12,7 +12,7 @@ export interface VizHost {
   commit(label: string, state: Json): { no: string } | { no?: undefined; state: Json; same: boolean };
   /** What the file is written in, and what it could be. */
   language(): Lang;
-  languages: Record<Lang, string>;
+  languages: Partial<Record<Lang, string>>;
   setLanguage(lang: Lang): void;
   /** What of the file is not shown, and why, if anything. */
   problem(): { line: number; text: string } | undefined;

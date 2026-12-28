@@ -187,7 +187,7 @@ The full set of Shortcuts, together with the Context in which each one applies. 
 _Avoid_: Bindings, key config
 
 **Clipboard**:
-The host's one Cut, Copy, Paste, Duplicate and Delete, for the Items of the active Document's Selection. The Document kind says what a copy holds and where a paste goes. Text keeps the browser's own.
+The host's one Cut, Copy, Paste, Duplicate and Delete, for the Items of the active Document's Selection. The Document kind says what a copy holds and where a paste goes. An Editor can have a clipboard of its own for what is no Item, such as one value in another Plugin’s file. Text keeps the browser's own.
 
 **Find**:
 The bar at the top of an Area that looks for text in what its Editor shows, marks every match and can replace them. Opened with Ctrl+F, or Ctrl+H with Replace.
