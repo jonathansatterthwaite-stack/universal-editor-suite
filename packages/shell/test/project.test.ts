@@ -103,7 +103,10 @@ function memoryFiles(start: Record<string, string>) {
       if (t === undefined) throw new Error('missing');
       return new Blob([bytes.get(p) ?? t]);
     },
-    write: async (_f, p, t) => void disk.set(p, t as string),
+    async write(_f, p, t) {
+      if (typeof t !== 'string') bytes.set(p, new Uint8Array(await t.arrayBuffer())), (t = await t.text());
+      disk.set(p, t);
+    },
     async remove(_f, p) {
       for (const k of [...disk.keys()]) if (k === p || k.startsWith(`${p}/`)) disk.delete(k);
     },
@@ -133,11 +136,23 @@ function setup(start: Record<string, string>, confirm: boolean | ((m: string) =>
     ['scene', { id: 'scene', title: 'Scene', plugin: 'p', extension: '.scene.json' }],
     ['text', { id: 'text', title: 'Text', plugin: 'p', extension: '.txt', plain: true, opens: ['*'], was: [{ id: 'text', extension: '.text.json' }] }],
     ['data', { id: 'data', title: 'Data', plugin: 'p', extension: '.py', plain: true, opens: ['.js'], was: [{ id: 'data', extension: '.data.json' }], settle: d => (d && typeof d === 'object' && !Array.isArray(d) && typeof d.text !== 'string' ? { text: `x = ${String(d.x)}\n`, beside: { was: 'old' } } : d) }],
+    // Its files hold every letter as a number one higher, after a byte that no text has.
+    ['pic', { id: 'pic', title: 'Picture', plugin: 'p', extension: '.pic', plain: true, binary: true }],
     ['files.folder', { id: 'files.folder', title: 'Folder', plugin: 'o', transient: true }],
     ['plain', { id: 'plain', title: 'Plain', plugin: 'p' }],
     ['full', { id: 'full', title: 'Full', plugin: 'p', extension: '.full.json', settle: d => ({ size: 1, ...(d as object) }) }],
   ]);
-  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => void ready.add(k),
+  const project = createProject({ files: fs.files, store, undo, kinds: () => kinds, notify: m => notes.push(m), confirm: async m => (typeof confirm === 'function' ? confirm(m) : confirm), replaced: () => replaced++, prepare: async k => {
+      ready.add(k);
+      if (k === 'pic')
+        kinds.get(k)!.file = {
+          async read(b) {
+            if (b[0] !== 0) throw new Error('it is not a picture');
+            return String.fromCharCode(...b.subarray(1).map(x => x - 1));
+          },
+          write: async t => Uint8Array.from([0, ...[...t].map(c => c.charCodeAt(0) + 1)]),
+        };
+    },
     // A model is a scene to look at.
     look: n => (n.endsWith('.obj') ? {
       kind: 'scene',
@@ -695,6 +710,31 @@ describe('plain files', () => {
     type(t, readme, 'hello');
     expect(await t.project.save()).toBe(true);
     expect([t.fs.disk.get('data.csv'), t.fs.disk.get('art/README'), t.fs.disk.size]).toEqual([`${mixed}5`, 'hello', 3]);
+  });
+  it('opens a file that is no text as what its kind reads in it, and writes it back that way', async () => {
+    const t = await opened({ 'a.pic': '\0bc', 'b.pic': 'xy', 'notes.txt': '\0' });
+    const a = await t.project.openFile('a.pic');
+    expect(t.store.get(a!)).toEqual({ text: 'ab' });
+    expect([t.project.pending(), t.project.canClose(a!)]).toEqual([false, true]);
+    expect(await t.project.openFile('b.pic')).toBeUndefined();
+    expect(t.notes.at(-1)).toContain('it is not a picture');
+    expect(await t.project.openFile('notes.txt')).toBeUndefined();
+    type(t, a, 'abc');
+    const b = t.store.create({ kind: 'pic', name: 'New' }, { text: 'z' });
+    expect(await t.project.save()).toBe(true);
+    expect([[...t.fs.bytes.get('a.pic')!], [...t.fs.bytes.get('New.pic')!]]).toEqual([[0, 98, 99, 100], [0, 123]]);
+    expect([t.project.pending(), t.project.pathOf(b)]).toEqual([false, 'New.pic']);
+    // Another program changed it: it is read again, or asked about.
+    t.fs.disk.set('a.pic', '\0c');
+    t.fs.bytes.delete('a.pic');
+    await t.project.readAgain();
+    expect(t.store.get(a!)).toEqual({ text: 'b' });
+    t.fs.disk.set('a.pic', '\0cc');
+    type(t, a, 'mine');
+    const asked: string[] = [];
+    const before = t.notes.length;
+    expect(await t.project.save()).toBe(true);
+    expect([asked, t.notes.length > before, [...t.fs.bytes.get('a.pic')!]]).toEqual([[], true, [0, ...[...'mine'].map(c => c.charCodeAt(0) + 1)]]);
   });
   it('saves a new Text as .txt, or as the ending in its name, and never takes another file’s name', async () => {
     const t = await opened({ 'Notes.txt': 'mine' });

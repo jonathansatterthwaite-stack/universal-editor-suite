@@ -22,6 +22,8 @@ export interface SelectorDeps {
   onShown(f: () => void): () => void;
   /** The kinds whose file is its text; with `of`, those it names (`DataService.selector`). */
   plain(of: true | readonly string[]): string[];
+  /** The kinds whose Documents have pictures to paint. */
+  pictures(): string[];
   /** Its files open, but a new Document is of another kind. */
   retired(kind: string): boolean;
   /** Whether it can be opened again from its file. */
@@ -33,7 +35,7 @@ export interface SelectorDeps {
 const ICON =
   '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.2h3.4"/></svg>';
 
-export function mountSelector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
+export function mountSelector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pictures?: boolean; pick(doc: string | undefined): void; empty?: HTMLElement }, d: SelectorDeps): () => void {
   const doc = el.ownerDocument;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, title = '') => {
     const e = doc.createElement(tag);
@@ -69,7 +71,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   const of = (k: string) => d.store.documents().filter(x => x.kind === k);
   const ofKind = () => kinds.flatMap(of);
   /** Its own kinds, and the others it can show. */
-  const shows = () => [...kinds, ...(o.plain ? d.plain(o.plain).filter(k => !kinds.includes(k)) : [])];
+  const shows = () => [...new Set([...kinds, ...(o.plain ? d.plain(o.plain) : []), ...(o.pictures ? d.pictures() : [])])];
   const every = () => shows().flatMap(of);
   // `data.new` answers later when the kind's code has to load first.
   const picked = (id: unknown) => void Promise.resolve(id).then(x => typeof x === 'string' && o.pick(x));

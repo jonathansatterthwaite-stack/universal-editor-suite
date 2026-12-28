@@ -21,7 +21,7 @@ export interface EditorInfo {
   title: string;
   regions?: RegionSpec[];
   minSize?: { w: number; h: number };
-  /** The kinds of Document it can show, `*.json` for every plain one whose files end so, and `*` for every plain one. */
+  /** The kinds of Document it can show, `*.json` for every plain one whose files end so, `*` for every plain one, and `:pictures` for every one with pictures. */
   shows?: string[];
   /** The Plugin it comes from. */
   plugin: string;
@@ -38,6 +38,10 @@ export interface KindInfo extends DocumentKind {
   extension?: string;
   /** Its files are its text (`{ text }`) as it is, not JSON, and can have any ending. */
   plain?: boolean;
+  /** For a plain kind: its files are not text, and its `file` makes them so. */
+  binary?: boolean;
+  /** Whether `pictures` can say something: known before its code is loaded, which then has it. */
+  paintable?: boolean;
   /** Its files open, but New does not offer it (see the manifest's `documentKinds`). */
   retired?: boolean;
   /** For a plain kind: other endings whose files open as this kind, and `*` for any text file no kind names. */
@@ -165,6 +169,10 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
               ? 'has a plain that is not true or false, or no extension for its files'
               : x.retired !== undefined && typeof x.retired !== 'boolean'
               ? 'has a retired that is not true or false'
+              : x.pictures !== undefined && typeof x.pictures !== 'boolean'
+              ? 'has a pictures that is not true or false'
+              : x.binary !== undefined && (typeof x.binary !== 'boolean' || (x.binary && x.plain !== true))
+              ? 'has a binary that is not true or false, or is not plain'
               : x.opens !== undefined && !(x.plain === true && Array.isArray(x.opens) && x.opens.every(e => typeof e === 'string' && /^(?:\*|\.[a-z0-9-]+)$/.test(e)))
                 ? 'has an opens that is not a list of endings such as ".js", or is not plain'
                 : undefined),
@@ -206,7 +214,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
 export class PluginRegistry {
   private entries = new Map<string, Entry>();
   private editorOwner = new Map<string, { plugin: string; info: Omit<EditorInfo, 'type' | 'plugin'> }>();
-  private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string; plain?: boolean; retired?: boolean; opens?: string[]; was?: { id: string; extension?: string }[] }>();
+  private kindOwner = new Map<string, { plugin: string; title: string; transient?: boolean; extension?: string; plain?: boolean; binary?: boolean; paintable?: boolean; retired?: boolean; opens?: string[]; was?: { id: string; extension?: string }[] }>();
   private commandOwner = new Map<string, { plugin: string; title: string; when?: string }>();
   private templateOwner = new Map<string, TemplateInfo>();
   private formatOwner = new Map<string, FormatInfo>();
@@ -234,7 +242,7 @@ export class PluginRegistry {
     this.entries.set(m.id, entry);
     for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize, ...(e.shows ? { shows: [...e.shows] } : {}) } });
     for (const k of c.documentKinds ?? [])
-      this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.plain ? { plain: true } : {}), ...(k.retired ? { retired: true } : {}), ...(k.opens ? { opens: k.opens } : {}), ...(k.was ? { was: k.was } : {}) });
+      this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.plain ? { plain: true } : {}), ...(k.binary ? { binary: true } : {}), ...(k.pictures ? { paintable: true } : {}), ...(k.retired ? { retired: true } : {}), ...(k.opens ? { opens: k.opens } : {}), ...(k.was ? { was: k.was } : {}) });
     for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });
     for (const f of c.formats ?? [])
       this.formatOwner.set(f.id, { id: f.id, kind: f.kind, title: f.title, extensions: [...f.extensions], ...(f.import ? { import: true } : {}), ...(f.export ? { export: true } : {}), ...(f.print ? { print: true } : {}), ...(f.opens ? { opens: true } : {}), plugin: m.id });

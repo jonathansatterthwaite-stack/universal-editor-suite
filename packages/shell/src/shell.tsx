@@ -18,7 +18,7 @@ import {
   sharedSide, splitArea, swapAreas, switchEditor, toPx, toPixels, toggleMaximize,
 } from '@chimerikal/layout-core';
 import { CommandRegistry, DataStore, KEYMAP_VERSION, Keymap, PluginRegistry, Settings, UndoStack, chordLabel, chordOf, isMacPlatform, normalizeChord, eachOf, readKeyChanges, type Command, type FormatInfo, type KindInfo, type KeyBinding, type KeyChange, type WhenContext } from '@chimerikal/core';
-import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorClipboard, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu, type View3DService } from '@chimerikal/plugin-api';
+import { API_VERSION, type AttachmentsService, type DataService, type DocumentInfo, type DocumentTemplate, type EditorClipboard, type EditorContext, type FormatHost, type OutlineItem, type FilesService, type HistoryService, type Json, type MenuEntry, type MenuItemSpec, type MenusService, type Picture, type Plugin, type ProjectService, type SettingSpec, type TopBarMenu, type View3DService } from '@chimerikal/plugin-api';
 import { Instances, type EditorSource } from './instances';
 import { Menu, type MenuItem } from './menu';
 import { createProperties, type HostField, type HostPanel } from './properties';
@@ -37,7 +37,7 @@ import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
-import { canShow, divide, editorsFor, reads, roomFor } from './opening';
+import { canShow, divide, editorsFor, PICTURES, reads, roomFor } from './opening';
 import { ANY, endingsIn, fileTypes, giveEnding, openers, readChanges, setEndings, typeOf, writeChanges } from './filetypes';
 import { DOC_FORMAT, VIEW, createProject, endingOf, readView, safeFileName } from './project';
 import { mountSelector } from './docselector';
@@ -463,6 +463,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   let clipboard: ReturnType<typeof createClipboard> | undefined;
   /** Documents for editors and Plugins (an editor adds `show`). */
   const itemLists = new WeakMap<object, { by: unknown; list: OutlineItem[] }>();
+  const paintings = new WeakMap<object, { by: unknown; version: unknown; of: Map<string, Picture | undefined> }>();
   const dataApi: Omit<DataService, 'show' | 'selector' | 'initial'> = {
     documents: () => store.documents(),
     info: d => store.info(d),
@@ -493,6 +494,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ...(k.extension ? { extension: k.extension } : {}),
         ...(k.transient ? { transient: true } : {}),
         ...(k.plain ? { plain: true } : {}),
+        ...(k.paintable ? { pictures: true } : {}),
         ...(k.retired ? { retired: true } : {}),
         templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
         formats: formatsOf(k.id),
@@ -539,6 +541,35 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (k.describe || k.itemName || registry.status(k.plugin) !== 'active') return [];
       return deriveItems(data);
     },
+    pictures(d) {
+      const info = store.info(d), k = info && registry.kind(info.kind);
+      try {
+        return k?.pictures?.list(store.get(d) ?? null) ?? [];
+      } catch (e) {
+        console.error(`The ${k!.title} Document kind could not list its pictures`, e);
+        return [];
+      }
+    },
+    picture(d, item) {
+      const info = store.info(d), k = info && registry.kind(info.kind), data = store.get(d) ?? null;
+      if (!k?.pictures) return undefined;
+      const key = typeof data === 'object' && data ? data : undefined, version = k.pictures.version?.(), was = key && paintings.get(key);
+      const had = was?.by === k.pictures && was.version === version ? was : undefined;
+      if (had?.of.has(item)) return had.of.get(item);
+      let made: Picture | undefined;
+      try {
+        made = k.pictures.get(data, item);
+      } catch (e) {
+        console.error(`The ${k.title} Document kind could not give a picture`, e);
+      }
+      if (key) (had ?? paintings.set(key, { by: k.pictures, version, of: new Map() }).get(key)!).of.set(item, made);
+      return made;
+    },
+    paint(d, item, layer, cells, label) {
+      const k = registry.kind(store.info(d)?.kind ?? '');
+      if (!k?.pictures) throw new Error('There is no picture in this Document.');
+      store.change(d, label, (draft: Json) => k.pictures!.paint(draft, item, layer, cells));
+    },
     editMenu: o => clip.menu(o),
   };
 
@@ -567,7 +598,9 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     fileKind: name => typeOf(typesNow(), name)?.kind ?? null,
     look: name => {
       const looks = registry.formats().filter(f => f.opens && f.import), given = typeOf(typesNow(), name)?.kind;
-      const format = looks.find(f => endingIn(f, name)) ?? looks.find(f => f.kind === given);
+      // The kind's own files are opened as what they are, though it also has a format for looking at others.
+      const k = registry.kind(given ?? ''), own = !!k?.plain && [k.extension, ...(k.opens ?? [])].some(e => e && name.toLowerCase().endsWith(e));
+      const format = looks.find(f => endingIn(f, name)) ?? (own ? undefined : looks.find(f => f.kind === given));
       return format && { kind: format.kind, read: async (folder, path) => {
         const code = await formatCode(format), notes: string[] = [];
         if (!code?.read) throw new Error('the plugin for it could not start.');
@@ -776,8 +809,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   /** What the editors of Plugins that do not say so in their manifest turned out to show, once they were on screen. */
   const learned = new Map<string, string[]>();
   /** What an editor tells `data.selector`, as a manifest says it. */
-  const showsBy = (o: { kind: string | readonly string[]; plain?: boolean | readonly string[] } | undefined): string[] =>
-    !o ? [] : [...[o.kind].flat(), ...(o.plain === true ? ['*'] : (o.plain || []).map(e => `*${e}`))];
+  const showsBy = (o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pictures?: boolean } | undefined): string[] =>
+    !o ? [] : [...[o.kind].flat(), ...(o.plain === true ? ['*'] : (o.plain || []).map(e => `*${e}`)), ...(o.pictures ? [PICTURES] : [])];
   const showsOf = (type: string) => registry.editor(type)?.shows ?? learned.get(type);
   const showers = (kind: KindInfo, text = false) => editorsFor(registry.editors().map(e => ({ id: e.id, title: e.title, plugin: e.plugin, shows: showsOf(e.id) })), kind, text);
   /** Text is all there is to see in it: nothing in it was understood by the editor made for its kind. */
@@ -965,7 +998,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       }
     };
     const all = await eachOf(readable, read);
-    const done = all.filter(r => r.doc), made = done.map(r => r.doc!), failed = all.flatMap(r => r.failed ?? []);
+    // One that is in another is a part of that, such as a picture of a page.
+    const done = all.filter(r => r.doc && !lent.has(r.name)), made = done.map(r => r.doc!), failed = all.flatMap(r => r.failed ?? []);
     const notes = done.flatMap(r => r.own), lacking = done.filter(r => r.own.length).map(r => r.name);
     // What was dropped on its own and nothing became of. In a folder, other files are to be expected.
     const left = list.filter(f => !f.fits.length && loose(f) && !lent.has(f.name)).map(f => f.name);
@@ -2143,7 +2177,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const openMenu = (anchor: HTMLElement | { x: number; y: number }, items: MenuItemSpec[]) =>
         popup(anchor, items.map(menuItem));
       /** The editors with a Document selector, by key: how the host shows one of them a Document. */
-      const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean | readonly string[]; pick(doc: string | undefined): void }>();
+      const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean | readonly string[]; pictures?: boolean; pick(doc: string | undefined): void }>();
       /** Whether an editor reads this kind of Document, and whether it can show one at all. */
       const madeFor = (key: string, kind: string | undefined) => (k => !!k && reads({ shows: showsBy(pickers.get(key)) }, k))(registry.kind(kind ?? ''));
       /** An Area that shows no Documents, such as the Outliner: people open them from it. */
@@ -2194,6 +2228,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               formats: formatsOf,
               current: () => shownDoc.get(key),
               plain: of => [...registry.kinds().values()].filter(k => k.plain && canShow({ shows: showsBy({ kind: [], plain: of }) }, k)).map(k => k.id),
+              pictures: () => [...registry.kinds().values()].filter(k => k.paintable).map(k => k.id),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               canClose: project.canClose,
               retired: k => !!registry.kind(k)?.retired,

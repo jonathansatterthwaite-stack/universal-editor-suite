@@ -11,7 +11,7 @@ export const ANY = '*';
 /** Of an ending the user took out of its editor: it goes by what holds for any other file. */
 const NONE = '-';
 
-interface Kind { id: string; plugin: string; plain?: boolean; extension?: string; opens?: string[] }
+interface Kind { id: string; plugin: string; plain?: boolean; binary?: boolean; paintable?: boolean; extension?: string; opens?: string[] }
 interface Format { kind: string; extensions: string[]; import?: boolean; opens?: boolean }
 export interface Known<E extends Shower = Shower & { title: string }> {
   editors: readonly E[];

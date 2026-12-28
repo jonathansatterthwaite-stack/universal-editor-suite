@@ -558,3 +558,19 @@ Tried in the app with a mouse and by keyboard, with the 29 files of a strategy g
 | I126 | After Duplicate and Undo the Table still marked the old row | Applied: it follows the Selection |
 | I127 | After Cut nothing is selected, so Paste had nowhere to go | Applied: it goes back to where it was |
 | I128 | A change that a Plugin makes in a file that is not open put that file on screen, in place of what was being edited | Applied: a Plugin can open a file without showing it |
+
+## Twentieth review: painting (2026-12-28)
+
+Tried in the app with a mouse and by keyboard: an icon from nothing, a PNG with see-through edges, one of 1280 × 800, and the map of a strategy game with three layers. Every tool, Mirror, moving, pasting, a picture from outside, a stroke that is refused, Undo, and saving with a piece still floating. Paste was tried with made-up events. Not tried: touch, a pen, a screen reader, the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I129 | A PNG opened as "moon", only to look at, because a format for other pictures was asked first | Applied: a kind's own files are opened as what they are |
+| I130 | The colours below were two dozen shades of the same see-through edge | Applied: only solid ones, and none that looks like another |
+| I131 | The picture jumped when a tool had more options than the last | Applied: the options have a row of their own |
+| I132 | The first picture opened in an empty Area stayed blank until the window was resized | Applied |
+| I133 | A quick drag ended where the last move was, not where the button was let go | Applied |
+| I134 | A pasted hill was on one side of a mirrored map only | Applied: Mirror counts for paste, move and delete |
+| I135 | The kinds of ground in other files were missing from the choices until something changed | Applied |
+| I136 | The grid can hardly be seen on empty squares | Open: it is clear as soon as something is painted |
+| I137 | The right button opens a menu here and moves the view in the 3D Viewer | Open: here the middle button or Space moves it |

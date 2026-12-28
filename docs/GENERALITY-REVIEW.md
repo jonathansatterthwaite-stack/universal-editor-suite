@@ -1932,3 +1932,56 @@ It was asked for by a Plugin that makes strategy games, whose rules are JSON fil
 | A Plugin's kind vs Data | The kind has the checks and the fields with names and units. Data has only values. |
 | The Data Visualizer's fields vs the Plugin's in Properties | For such a file only the Plugin's show: they know more. |
 | Table in the Data Visualizer vs the Grid editor to come | One is for records in a file of data, the other for sheets. |
+
+# Sixty-third review: the Image Editor (2026-12-28)
+
+What a small editor for pictures added, and whether each part is for one thing or for all.
+
+## 215. A map editor and a picture editor (applied)
+**Found:** a game's Plugin had its own brush, fill and symmetry, for a grid of letters. Pictures need the same, for a grid of colours.
+
+**Applied:** one editor for both. A kind hands over a **Picture**: layers of cells, which are colours or named values. The tools know only cells.
+
+## 216. The Image kind is not special (applied)
+**Found:** the Image Editor could have read its own Documents directly.
+
+**Applied:** it asks `ctx.data.picture` for them as well, so what works for a PNG works for any kind.
+
+## 217. Who decides what may be painted (applied)
+**Found:** a map does not allow water under a building. The editor cannot know that.
+
+**Applied:** `paint` of the kind puts the cells back by its own rules, leaves out what does not go, or refuses with a reason. The editor shows what came of it.
+
+## 218. Binary files (applied)
+**Found:** a plain file had to be text, and a model in 3D is an attachment.
+
+**Applied:** a plain kind with a `file` turns bytes into text and back. Opening, saving, undoing, moving and "changed by another program" are the same as for other plain files.
+
+## 219. "Which editor can show this" had grown a third way (applied)
+**Found:** an editor shows a kind, an ending, or any text. Now also anything with pictures.
+
+**Applied:** `:pictures` in the same list, in the same order of preference, after what is made for the kind or its ending.
+
+## 220. Values from another file (applied)
+**Found:** the kinds of ground a map can have are defined in other files, so a picture can be out of date while its Document is not.
+
+**Applied:** `version` of the kind says what else it goes by. The host asks again when that is another.
+
+## 221. A piece across layers and Documents (applied)
+**Found:** copying from a map to a PNG, or from a photo to a map, are the same question: which value is most like this one.
+
+**Applied:** a value goes by its name if the layer has it, and else by its nearest colour. That is also how a grey picture becomes hills.
+
+## 222. Mirror for strokes only (applied)
+**Found:** what was pasted, moved or deleted did not reach the other side.
+
+**Applied:** it does, turned round.
+
+## Checked and kept (sixty-third review)
+
+| Pair | Why they stay |
+|---|---|
+| Image vs Drawing | One is dots, the other shapes that stay shapes. The Canvas editor to come has both. |
+| Image vs a picture in a Rich Text | That one is an attachment, shown and never painted. |
+| Mirror here vs Symmetry in a game's own map editor | That one also places bases and units, which are no cells. |
+| Eraser vs the empty colour | The same result; the Eraser needs no choice of colour first. |

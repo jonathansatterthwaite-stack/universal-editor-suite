@@ -13,12 +13,15 @@
  * The file of a plain kind (the manifest's `plain`) is the text itself, so any text file can be one. Those are opened
  * one at a time, when the user asks (`openFile`), and go by their whole name: `data.csv`. What such a Document has that
  * its text has no place for (`beside`) is in a file of its own next to it, which goes wherever the other one goes.
+ * The file of a plain kind that is `binary`, such as a PNG, is no text, but its kind turns it into one as it is read and
+ * back as it is written: everything here compares and keeps the text.
  *
  * The first half is plain functions over names and text, so it can be tested alone; `createProject` puts them to
  * work with the files service and the Documents.
  */
 import { eachOf, type DataStore, type KindInfo, type UndoStack } from '@chimerikal/core';
 import type { FileStat, FilesService, FolderEntry, FolderInfo, Json, ProjectEntry, ProjectService } from '@chimerikal/plugin-api';
+import { typeOfFile } from './attachments';
 import { after, back, deletions, forward, inside, results, withChange, type FolderChange } from './changes';
 
 export const DOC_FORMAT = 'chimerikal.document';
@@ -374,9 +377,19 @@ export function createProject(d: ProjectDeps): HostProject {
   }
   /** The ending of a name that a Document's file has now, to put a number before it. */
   const endingIn = (doc: string | undefined, name: string) => (doc && d.store.info(doc) && !isPlain(doc) ? (extOf(d.store.info(doc)!.kind) ?? '') : endingOf(name));
-  /** A file exactly as it is, where it is text. */
-  async function readPlain(folder: string, path: string): Promise<string> {
-    const r = readText(new Uint8Array(await (await d.files.readBlob(folder, path)).arrayBuffer()));
+  /** How the files of a kind become text and are written again, for one whose files are not text themselves. */
+  async function codecOf(kind: string) {
+    if (!d.kinds().get(kind)?.binary) return undefined;
+    if (!d.kinds().get(kind)!.file) await d.prepare?.(kind);
+    const codec = d.kinds().get(kind)?.file;
+    if (!codec) throw new Error('the plugin for it is not loaded');
+    return codec;
+  }
+  /** The text in a file exactly as it is, or what its kind reads it as. */
+  async function readPlain(folder: string, path: string, kind: string): Promise<string> {
+    const codec = await codecOf(kind), bytes = new Uint8Array(await (await d.files.readBlob(folder, path)).arrayBuffer());
+    if (codec) return codec.read(bytes);
+    const r = readText(bytes);
     if ('error' in r) throw new Error(r.error);
     return r.text;
   }
@@ -390,7 +403,7 @@ export function createProject(d: ProjectDeps): HostProject {
     return undefined;
   }
   /** The text in a Document's file, as the app compares it. */
-  const readOwn = (doc: string, folder: string, path: string) => (isPlain(doc) ? readPlain(folder, path) : d.files.read(folder, path));
+  const readOwn = (doc: string, folder: string, path: string) => (isPlain(doc) ? readPlain(folder, path, d.store.info(doc)!.kind) : d.files.read(folder, path));
   const unsaved = (doc: string) => saved.get(doc)?.text !== textOf(doc) && !looking(doc);
   const info = (): FolderInfo | undefined => (folderId ? d.files.folders().find(f => f.id === folderId) : undefined);
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -645,7 +658,8 @@ export function createProject(d: ProjectDeps): HostProject {
           for (const m of (await d.attachments?.save(w.id, d.store.get(w.id)!, { folder: f.id, dir: parentPath(w.path) })) ?? []) if (diskDir(w.id) !== parentPath(w.path) || from.has(w.id)) missing.add(m);
           // What is beside it too: settings for what is not in the file yet do no harm.
           if (view !== undefined && !(there && views.get(w.id)?.at(-1) === hashOf(view))) await d.files.write(f.id, w.path + VIEW, view);
-          await d.files.write(f.id, w.path, file);
+          const codec = await codecOf(doc.kind);
+          await d.files.write(f.id, w.path, codec ? new Blob([(await codec.write(file)) as Uint8Array<ArrayBuffer>], { type: typeOfFile(w.path) }) : file);
           // Not those of what had this name before, either.
           if (view === undefined && (views.has(w.id) || (!there && isPlain(w.id)))) await d.files.remove(f.id, w.path + VIEW);
           took(w.id, w.path, text, file);
@@ -723,7 +737,7 @@ export function createProject(d: ProjectDeps): HostProject {
           names.push(name);
           continue;
         }
-        const text = await readPlain(f.id, path).catch(() => undefined);
+        const text = await readOwn(id, f.id, path).catch(() => undefined);
         const view = text === undefined ? undefined : await readBeside(f.id, path);
         if (text === undefined || !d.store.info(id) || unsaved(id)) continue;
         const { beside: _, ...data } = d.store.get(id) as { [k: string]: Json };
@@ -813,8 +827,9 @@ export function createProject(d: ProjectDeps): HostProject {
         made = { path: at, kind: ofDoc.kind, name: ofDoc.docName, ...r };
       } else {
         const { size } = await d.files.stat(folder, at);
-        if (size > MOST_TEXT) return no(`“${name}” is too big to edit here: it is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MOST_TEXT / 1024 / 1024} MB is the most.`);
-        const text = await readPlain(folder, at), view = await readBeside(folder, at);
+        // One that is no text has a limit of its own, by what is in it.
+        if (size > MOST_TEXT && !d.kinds().get(kind)?.binary) return no(`“${name}” is too big to edit here: it is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MOST_TEXT / 1024 / 1024} MB is the most.`);
+        const text = await readPlain(folder, at, kind), view = await readBeside(folder, at);
         made = { path: at, kind, name, data: { text, ...(view ? { beside: view.data } : {}) }, seen: hashOf(text), ...(view ? { view: hashOf(view.text) } : {}) };
       }
     } catch (e) {

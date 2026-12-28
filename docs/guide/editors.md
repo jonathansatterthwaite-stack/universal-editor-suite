@@ -14,7 +14,7 @@ Document in the tree, it stays closed.
 - Click something to select it. Hold Ctrl or Shift to select several things.
 - Click a folder to open or close it.
 - Double-click a Document, or press **Enter**, to show it in an editor. The same opens any
-  [text file](documents.md#text-files-in-the-folder) or [3D model](3d-viewer.md#open-a-model). Other files, such as pictures, are listed but cannot be opened here.
+  [text file](documents.md#text-files-in-the-folder) , [picture](image-editor.md) or [3D model](3d-viewer.md#open-a-model). Other files, such as sounds, are listed but cannot be opened here.
 - Right-click for more, such as duplicating and exporting. The menu names each editor that can show it, such as **Open in
   Text Editor**. The first is the one a double-click opens.
 - **Open as Text**, in that menu, opens a file as text that a double-click opens as something else, such as an `.obj` model.

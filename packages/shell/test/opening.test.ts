@@ -26,6 +26,16 @@ describe('the editor for a Document', () => {
     expect(editorFor(EDITORS, { id: 'data', plugin: 'data', plain: true }, true)?.id).toBe('text');
     expect(editorFor(EDITORS, { id: 'scene', plugin: 'drawing' }, true)?.id).toBe('drawing');
   });
+  it('shows the pictures in it, before its text and after what reads it', () => {
+    const paint = { id: 'paint', plugin: 'image', shows: ['image', ':pictures'] }, cards = { id: 'cards', plugin: 'data', shows: ['data', '*.json'] }, list = [EDITORS[0]!, paint, cards];
+    const maps = { id: 'maps', plugin: 'game', plain: true, paintable: true, extension: '.maps.json' };
+    expect(editorsFor(list, maps).map(e => e.id)).toEqual(['cards', 'paint', 'text']);
+    expect(editorsFor(list, { ...maps, plain: false }).map(e => e.id)).toEqual(['paint']);
+    expect(editorsFor(list, { ...maps, paintable: false }).map(e => e.id)).toEqual(['cards', 'text']);
+    // A file that is no text has none to show.
+    expect(editorsFor(list, { id: 'image', plugin: 'image', plain: true, binary: true, extension: '.png' }).map(e => e.id)).toEqual(['paint']);
+    expect(editorsFor(list, { id: 'sound', plugin: 'x', plain: true, binary: true, extension: '.wav' })).toEqual([]);
+  });
   it('reads the files of other Plugins that end as its own do', () => {
     const cards = { id: 'cards', plugin: 'data', shows: ['data', '*.json'] }, list = [EDITORS[0]!, cards];
     const rules = { id: 'rules', plugin: 'game', plain: true, extension: '.rules.json' };

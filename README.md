@@ -61,6 +61,8 @@ Built:
   Table, Plot, Graph, Matrix or Tree, with Step-through algorithms. The data is an ordinary
   Python, JSON or JavaScript file, read but never run. A change rewrites only the value it
   changed, and the Text Editor can show the same file beside it.
+- The **Image Editor**: icons and textures, dot by dot, with a mirror. PNG files are saved with exactly the
+  same colours. Plugins can hand it what they keep as squares, such as the ground of a game's map.
 - The **3D Viewer**: models (glTF, FBX, OBJ, STL, PLY) and simple shapes, with a stack of
   animation layers for each. Play and blend the clips in a file, and add procedural
   motion from formulas, driven by your own sliders.

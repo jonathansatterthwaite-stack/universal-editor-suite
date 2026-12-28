@@ -1,0 +1,60 @@
+{
+  "id": "core.image",
+  "name": "Image Editor",
+  "version": "0.1.0",
+  "apiVersion": "^0.10.28",
+  "description": "Paints pictures cell by cell: PNG files, and what other plugins have as pictures, such as the ground of a map.",
+  "main": "src/index.ts",
+  "contributes": {
+    "editors": [
+      { "id": "image", "title": "Image Editor", "shows": ["image", ":pictures"], "regions": [{ "id": "toolbar" }, { "id": "header" }], "minSize": { "w": 220, "h": 160 } }
+    ],
+    "documentKinds": [
+      { "id": "image", "title": "Image", "extension": ".png", "plain": true, "binary": true, "pictures": true }
+    ],
+    "templates": [
+      { "id": "image.32", "kind": "image", "title": "Icon 32 × 32" },
+      { "id": "image.256", "kind": "image", "title": "Texture 256 × 256" },
+      { "id": "image.1024", "kind": "image", "title": "Texture 1024 × 1024" }
+    ],
+    "formats": [
+      { "id": "image.png", "kind": "image", "title": "PNG", "extensions": [".png"], "import": true },
+      { "id": "image.other", "kind": "image", "title": "Picture", "extensions": [".jpg", ".jpeg", ".webp", ".gif", ".bmp"], "import": true, "opens": true }
+    ],
+    "commands": [
+      { "id": "image.draw", "title": "Image: Paint" },
+      { "id": "image.paste", "title": "Image: Put In or Move" },
+      { "id": "image.size", "title": "Image: Change Size" },
+      { "id": "image.tool", "title": "Image: Pick Tool", "when": "open.image" },
+      { "id": "image.brush", "title": "Image: Brush Size", "when": "open.image" },
+      { "id": "image.turn", "title": "Image: Flip or Turn Selection", "when": "open.image" },
+      { "id": "image.zoom", "title": "Image: Zoom", "when": "open.image" }
+    ],
+    "keymap": [
+      { "key": "B", "command": "image.tool", "args": { "tool": "brush" }, "when": "editor == image && !inputFocused" },
+      { "key": "E", "command": "image.tool", "args": { "tool": "erase" }, "when": "editor == image && !inputFocused" },
+      { "key": "L", "command": "image.tool", "args": { "tool": "line" }, "when": "editor == image && !inputFocused" },
+      { "key": "R", "command": "image.tool", "args": { "tool": "rectangle" }, "when": "editor == image && !inputFocused" },
+      { "key": "F", "command": "image.tool", "args": { "tool": "fill" }, "when": "editor == image && !inputFocused" },
+      { "key": "I", "command": "image.tool", "args": { "tool": "pick" }, "when": "editor == image && !inputFocused" },
+      { "key": "S", "command": "image.tool", "args": { "tool": "select" }, "when": "editor == image && !inputFocused" },
+      { "key": "[", "command": "image.brush", "args": { "by": -1 }, "when": "editor == image && !inputFocused" },
+      { "key": "]", "command": "image.brush", "args": { "by": 1 }, "when": "editor == image && !inputFocused" },
+      { "key": "Home", "command": "image.zoom", "args": { "to": "fit" }, "when": "editor == image && !inputFocused" }
+    ],
+    "menus": [
+      { "menu": "search", "command": "image.tool", "args": { "tool": "brush" }, "label": "Image: Brush" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "erase" }, "label": "Image: Eraser" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "line" }, "label": "Image: Line Tool" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "rectangle" }, "label": "Image: Rectangle Tool" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "fill" }, "label": "Image: Fill Tool" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "pick" }, "label": "Image: Pick a Colour" },
+      { "menu": "search", "command": "image.tool", "args": { "tool": "select" }, "label": "Image: Select Tool" },
+      { "menu": "search", "command": "image.turn", "args": { "how": "across" }, "label": "Image: Flip Left and Right" },
+      { "menu": "search", "command": "image.turn", "args": { "how": "down" }, "label": "Image: Flip Top and Bottom" },
+      { "menu": "search", "command": "image.turn", "args": { "how": "right" }, "label": "Image: Turn Right" },
+      { "menu": "search", "command": "image.zoom", "args": { "to": "fit" }, "label": "Image: Show All of It" },
+      { "menu": "search", "command": "image.zoom", "args": { "to": 1 }, "label": "Image: Actual Size" }
+    ]
+  }
+}

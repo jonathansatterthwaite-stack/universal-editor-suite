@@ -190,6 +190,7 @@ export function createClipboard(h: ClipboardHost) {
     selectAll() {
       const el = h.writing(), a = here();
       if (el) native(el, 'selectAll');
+      else if (h.own?.()?.all) h.own()!.all!();
       else if (a) h.store.select(a.doc, h.items(a.doc).map(i => i.id));
     },
   };
@@ -198,7 +199,7 @@ export function createClipboard(h: ClipboardHost) {
   const when = () => {
     const text = !!h.writing(), a = here();
     const own = text ? undefined : h.own?.();
-    if (own) return { 'edit.can': !own.empty, 'edit.canPaste': true, 'edit.canDuplicate': !own.empty, 'edit.canSelectAll': !!a?.clip.many };
+    if (own) return { 'edit.can': !own.empty, 'edit.canPaste': true, 'edit.canDuplicate': !own.empty, 'edit.canSelectAll': !!own.all || !!a?.clip.many };
     return { 'edit.can': text || !!a?.items.length, 'edit.canPaste': text || !!a, 'edit.canDuplicate': !text && !!a?.items.length, 'edit.canSelectAll': text || !!a?.clip.many };
   };
 

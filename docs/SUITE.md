@@ -239,6 +239,9 @@ them as ordering, not promises.
 - Adjustments (levels, curves, hue/saturation) and filters; blend modes.
 - Tiled, GPU-composited layers; Rust/WASM only for hot paths that need it.
 - PNG, JPEG, WebP, TIFF import/export; PSD import (layers, best effort).
+- *Brought forward* (2026-12-28): a small Image Editor for icons and textures: brush, eraser, line, rectangle, fill, pick,
+  select, mirror and crop, on PNG files and on what Plugins hand over as grids ([PLAN.md §8.1](PLAN.md)). One layer, no blending,
+  1024 × 1024 at most. It is no page yet: the Canvas editor takes its tools over.
 - *Exit:* retouch a photo with layers and masks and export it.
 
 ### Phase 5: Print layout and 1.0

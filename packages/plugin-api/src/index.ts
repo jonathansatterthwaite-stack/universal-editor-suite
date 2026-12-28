@@ -75,6 +75,8 @@ export interface EditorClipboard {
   duplicate(): void;
   /** `cut`: it was copied first. */
   remove(cut?: boolean): void;
+  /** Select everything there is. */
+  all?(): void;
 }
 
 /** Where a match is: from where to where in one of the editor's texts (`FindTarget.texts`), in UTF-16 units. */
@@ -226,7 +228,7 @@ export interface DataService {
    * The Document this editor starts with (editors only): `saved`, the one in its state, if it is still there; none if
    * that was deleted or it showed none (`null`); else the first one of `kind`. Since 0.10.14. `plain` as in `selector`.
    */
-  initial(kind: string | readonly string[], saved: string | null | undefined, o?: { plain?: boolean | readonly string[] }): string | undefined;
+  initial(kind: string | readonly string[], saved: string | null | undefined, o?: { plain?: boolean | readonly string[]; pictures?: boolean }): string | undefined;
   /** Say which Document this editor shows (undefined for none). Focusing its Area makes that Document active. */
   show(doc: string | undefined): void;
   /**
@@ -256,6 +258,8 @@ export interface DataService {
     id: string; title: string; extension?: string; transient?: boolean;
     /** Its file is its text (the manifest's `plain`). Since 0.10.17. */
     plain?: boolean;
+    /** Its Documents have pictures to paint (the manifest's `pictures`). Since 0.10.28. */
+    pictures?: boolean;
     /** New does not offer it (the manifest's `retired`). Since 0.10.28. */
     retired?: boolean;
     templates: { id: string; title: string }[];
@@ -267,6 +271,12 @@ export interface DataService {
    * Since 0.10.1.
    */
   items(doc: string): OutlineItem[];
+  /** The pictures in a Document that can be painted, from its kind's `pictures`. Since 0.10.28. */
+  pictures(doc: string): PictureInfo[];
+  /** One of them as it is now. The same data gives the same one: never change its cells in place. Since 0.10.28. */
+  picture(doc: string, item: string): Picture | undefined;
+  /** Give a layer of a picture other cells, as many as it had, as one Undo step. The error says why, if the kind refuses. Since 0.10.28. */
+  paint(doc: string, item: string, layer: string, cells: Uint32Array, label: string): void;
   /**
    * Cut, Copy, Paste, Duplicate and Delete for a right-click menu, for what is selected in the Document the user is
    * working on; empty if its kind has no `clipboard`. `delete: false`: the editor has a Delete of its own. The keys
@@ -289,8 +299,9 @@ export interface DataService {
    * `kind` may be a list, for an editor that shows several kinds; the first is the one to offer first. Since 0.10.13.
    * `plain`: it also shows every other Document whose file is its text, as `data.text`. Since 0.10.17. A list of
    * endings, such as `['.json']`: only those of a kind whose files have one of them. Since 0.10.28.
+   * `pictures`: it also shows every Document with pictures to paint, as `data.pictures`. Since 0.10.28.
    */
-  selector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
+  selector(el: HTMLElement, o: { kind: string | readonly string[]; plain?: boolean | readonly string[]; pictures?: boolean; pick(doc: string | undefined): void; empty?: HTMLElement }): () => void;
 }
 
 /** What a template's Document holds. `data` is called for each Document made from it. */
@@ -480,6 +491,73 @@ export interface DocumentKind {
   itemAt?(data: Json, at: number): string | undefined;
   /** Its Items can be cut, copied, pasted, duplicated and deleted, in every editor that shows them. Since 0.10.22. */
   clipboard?: ItemClipboard;
+  /** What in it can be painted, for the Image Editor. Say so in the manifest too (`pictures`). Since 0.10.28. */
+  pictures?: KindPictures;
+  /**
+   * For a kind that is `binary` in the manifest: its file is not text, but says the same as one. `read` gives the text
+   * for the bytes, or throws what is wrong with them, and `write` the bytes for the text. `read` of what `write` gave is
+   * the same text again: by that the host knows whether another program changed the file. Since 0.10.28.
+   */
+  file?: { read(bytes: Uint8Array): Promise<string>; write(text: string): Promise<Uint8Array> };
+}
+
+// ---- Pictures: what can be painted, cell by cell ----
+
+/**
+ * Something in a Document that is a grid of cells, each holding one thing: the pixels of an image, or the ground and the
+ * heights of a map. The kind says what is in the cells and puts painted ones back in its data; the editor that paints
+ * them needs to know nothing else about it. Since 0.10.28.
+ */
+export interface Picture {
+  width: number;
+  height: number;
+  /** All of the same size, the lowest one first. */
+  layers: PictureLayer[];
+}
+export interface PictureLayer {
+  id: string;
+  name: string;
+  /**
+   * What a cell can be: it then holds the place of its value in this list. Without it a cell holds a colour, as the
+   * pixels of a canvas do: red in the lowest byte, then green, blue and opacity.
+   */
+  values?: PictureValue[];
+  /** Row by row, from the top left. */
+  cells: Uint32Array;
+  /** What a cell is where something was cut out of it: 0 if left out, which for a colour is nothing at all. */
+  blank?: number;
+  /** How much of it covers the layers below it while they are all shown, from 0 to 1 (the default). */
+  opacity?: number;
+  /** Only to see by, such as where things stand on a map: it is not painted. */
+  fixed?: boolean;
+}
+export interface PictureValue {
+  /** What it is in a Command's arguments. It stays the same when values are added. */
+  id: string;
+  name: string;
+  /** `#rrggbb`. A picture put in this layer gives each cell the value whose colour is most like its own. */
+  color: string;
+  /** Nothing is there: the layers below show through. */
+  empty?: boolean;
+}
+export interface PictureInfo {
+  /** The Item it is, or `''` if it is the whole Document. It is shown when that Item, or one in it, is selected. */
+  item: string;
+  name: string;
+}
+export interface KindPictures {
+  list(data: Json): PictureInfo[];
+  get(data: Json, item: string): Picture | undefined;
+  /**
+   * For pictures that also go by something outside the Document, such as values that another file defines: whatever stands
+   * for it now. The host keeps a picture until its Document or this is another.
+   */
+  version?(): unknown;
+  /**
+   * The data with other cells in one layer, as many as there were. Return the data; you may change the one given. Throw
+   * an Error to refuse; its message ends the sentence “That was not painted: …”.
+   */
+  paint(data: Json, item: string, layer: string, cells: Uint32Array): Json;
 }
 
 /**
@@ -984,7 +1062,7 @@ export interface PluginContributions {
    *
    * `shows`: the kinds of Document it can show, as it tells `data.selector`. `*` is every plain one, as text, and
    * `*.json` every plain one whose files end so, for an editor that reads what is in them. The app then opens this
-   * editor for such a Document when none on screen can show it. Since 0.10.28.
+   * editor for such a Document when none on screen can show it. `:pictures` is every one with pictures to paint. Since 0.10.28.
    */
   editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number }; was?: string[]; shows?: string[] }[];
   /**
@@ -1001,6 +1079,10 @@ export interface PluginContributions {
    */
   documentKinds?: {
     id: string; title: string; transient?: boolean; extension?: string; plain?: boolean; opens?: string[];
+    /** With `plain`: its file is no text, and the kind's `file` turns it into one and back, as for `.png`. Since 0.10.28. */
+    binary?: boolean;
+    /** Its Documents can have pictures to paint (`DocumentKind.pictures`). Since 0.10.28. */
+    pictures?: boolean;
     /** Another kind has taken its place: its files still open, but New does not offer it. Since 0.10.28. */
     retired?: boolean;
     /** Ids and extensions this kind had before: what was saved with one is read as this kind. Since 0.10.14. */

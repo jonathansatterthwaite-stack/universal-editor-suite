@@ -24,7 +24,7 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
     templates: () => [],
     formats: () => [],
     retired: k => k === gone,
-    plain: () => [],
+    plain: () => [], pictures: () => [],
     canClose: () => false,
     current: () => shown,
     onShown: f => (heard.add(f), () => void heard.delete(f)),

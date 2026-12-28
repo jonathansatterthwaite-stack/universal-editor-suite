@@ -1,6 +1,6 @@
 # Documents and saving
 
-A **Document** is one thing you work on. There are five kinds:
+A **Document** is one thing you work on. There are six kinds:
 
 | Kind | Editor | File name |
 |---|---|---|
@@ -8,6 +8,7 @@ A **Document** is one thing you work on. There are five kinds:
 | **Rich Text** | Text Editor, too: text with headings, lists, tables and pictures | `.md` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.py`, `.json` or `.js` |
 | **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
+| **Image** | [Image Editor](image-editor.md): icons, textures and pixel art | `.png` |
 | **3D Scene** | [3D Viewer](3d-viewer.md): models, shapes and how they move | `.3d.json` |
 
 ## Make, switch and delete Documents
@@ -117,6 +118,7 @@ Use **File › Import Document…**, or drop files or a folder on the window.
 | Markdown (`.md`) | a Rich Text |
 | HTML (`.html`) | a Rich Text |
 | Data (`.py`, `.json`, `.js`) | [Data](data-visualizer.md#your-data-is-a-code-file) |
+| A picture (`.png`, `.jpg`, `.webp`, `.gif`, `.bmp`) | an [Image](image-editor.md). A large one is made smaller |
 | A 3D model (`.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`) | a [3D Scene](3d-viewer.md#open-a-model) with the model in it |
 
 Pictures inside the files come along, and so do pictures beside them if you drop them too. Dropping the whole folder is

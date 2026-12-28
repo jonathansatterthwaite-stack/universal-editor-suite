@@ -93,6 +93,18 @@ There are also [things to type](writing.md#type-it-instead) at the start of a li
 | Esc | Put back what you are dragging |
 | Delete | Remove the selected object or animation layer |
 
+## Image Editor
+
+| Keys | What they do |
+|---|---|
+| B, E, L, R, F, I, S | Brush, Eraser, Line, Rectangle, Fill, Pick, Select |
+| [ and ] | A smaller or larger brush |
+| Alt+click | Pick the colour there |
+| Home | See the whole picture |
+| Arrows, Shift+arrows | Move what is selected by 1, or by 8 |
+| Enter | Put down what you moved or pasted |
+| Esc | Put it back, or select nothing |
+
 ## Undo History
 
 | Keys | What they do |

@@ -6,7 +6,7 @@ import { isError, rectOf, splitArea, toPixels, toggleMaximize, type Area, type L
 
 /**
  * What an Editor type can show, as its manifest says: ids of Document kinds, `*.json` for every plain one whose files
- * end so, and `*` for every plain one.
+ * end so, `*` for every plain one, and `:pictures` for every one with pictures to paint.
  */
 export interface Shower {
   id: string;
@@ -18,17 +18,27 @@ export interface Shower {
 export interface Shown {
   id: string;
   plain?: boolean;
+  /** Its files are not text, so there is none to show. */
+  binary?: boolean;
+  /** It has pictures to paint. */
+  paintable?: boolean;
   extension?: string;
   opens?: readonly string[];
 }
-/** 3: made for the kind. 2: reads what is in such files, by their ending. 1: shows their text. 0: cannot show one. */
-function fit(shows: readonly string[] | undefined, kind: Shown): 0 | 1 | 2 | 3 {
+/**
+ * 4: made for the kind. 3: reads what is in such files, by their ending. 2: shows the pictures in them, which is only a
+ * part of what there is. 1: shows their text. 0: cannot show one.
+ */
+function fit(shows: readonly string[] | undefined, kind: Shown): 0 | 1 | 2 | 3 | 4 {
   if (!shows) return 0;
-  if (shows.includes(kind.id)) return 3;
-  if (!kind.plain) return 0;
+  if (shows.includes(kind.id)) return 4;
+  const pictures = kind.paintable && shows.includes(PICTURES);
+  if (!kind.plain || kind.binary) return pictures ? 2 : 0;
   const endings = [kind.extension, ...(kind.opens ?? [])];
-  return shows.some(s => s.startsWith('*.') && endings.some(e => e?.endsWith(s.slice(1)))) ? 2 : shows.includes('*') ? 1 : 0;
+  return shows.some(s => s.startsWith('*.') && endings.some(e => e?.endsWith(s.slice(1)))) ? 3 : pictures ? 2 : shows.includes('*') ? 1 : 0;
 }
+/** What an editor that paints pictures says it shows. */
+export const PICTURES = ':pictures';
 export const canShow = (e: Pick<Shower, 'shows'>, kind: Shown) => fit(e.shows, kind) > 0;
 /** It shows what is in it, and not only its text. */
 export const reads = (e: Pick<Shower, 'shows'>, kind: Shown) => fit(e.shows, kind) > 1;
@@ -39,7 +49,7 @@ export const reads = (e: Pick<Shower, 'shows'>, kind: Shown) => fit(e.shows, kin
  * the one that comes with the kind.
  */
 export function editorsFor<E extends Shower>(editors: readonly E[], kind: Shown & { plugin: string }, onlyText = false): E[] {
-  const rank = (e: E) => (f => (onlyText && f === 1 ? 4 : f))(fit(e.shows, kind)) * 2 + (e.plugin === kind.plugin ? 1 : 0);
+  const rank = (e: E) => (f => (onlyText && f === 1 ? 5 : f))(fit(e.shows, kind)) * 2 + (e.plugin === kind.plugin ? 1 : 0);
   return editors.filter(e => canShow(e, kind)).sort((a, b) => rank(b) - rank(a));
 }
 

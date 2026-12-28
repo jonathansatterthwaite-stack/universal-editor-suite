@@ -231,6 +231,14 @@ _Avoid_: Flow (its name until 2026-12-20), word document, article
 A Document of shapes on a canvas, shown by the Drawing Editor. Its id in the code and its file extension are still `scene`.
 _Avoid_: Scene, Shapes
 
+**Image**:
+A Document that is one grid of coloured dots, painted in the Image Editor. Its file is a PNG.
+_Avoid_: Bitmap, raster, Canvas (the editor to come, of Pages)
+
+**Picture**:
+In the code and for Plugins: a grid of **cells** in one or more **layers** that a Document has in it, for an editor to paint. A cell is a colour, or one of the values the layer names. An Image is one Picture; a game's map can be another. In the interface the word means what it always does, such as a photo in a Rich Text.
+_Avoid_: Tilemap, texture
+
 **3D Scene**:
 A Document of 3D **objects**, shown by the 3D Viewer. An object is a simple shape or a model file. Its id in the code is `scene3d`.
 _Avoid_: World, viewport (that is what a viewer shows), stage (a class in the code)

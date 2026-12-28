@@ -15,6 +15,7 @@ description; the files themselves say `"version": 1`. The decision behind it is
   | `.py`, `.json`, `.js` | `dataviz.data` | Data Visualizer (see "Data as code", §3) |
   | `.scene.json` | `scene` | Demo editors |
   | `.3d.json` | `scene3d` | 3D Viewer |
+  | `.png` | `image` | Image Editor (see "Files that are not text" below) |
   | `.md`, `.markdown` | `markdown` | Text Editor (Rich Text) |
   | `.richtext.json` | `richtext` | Text Editor (Rich Text until 2026-12-28; still read and written, but New does not make it) |
   | `.txt`, or any other | `text` | Text Editor (see "Plain files" below) |
@@ -28,6 +29,10 @@ description; the files themselves say `"version": 1`. The decision behind it is
   and at most 2 MB. Every character is kept: line endings, also where they are mixed, and a byte order mark. A new line gets
   the ending most others have. The Document goes by the file's whole name (`data.csv`); a name without an ending gets `.txt`
   when it is first saved, a Rich Text `.md`, and Data `.py`. A kind can take other endings too (`opens`), and `*` is any that no kind names.
+
+- **Files that are not text.** An Image's file is a PNG, as any program writes it (`binary` in `plugin.json`). The app holds it as text (§3), and the kind's
+  `file` turns one into the other. It is opened one at a time too. The colours come back exactly; an app's own chunks in the file, such as its resolution, are kept.
+  A PNG with 16 bits a colour or with animation is refused, since saving would lose that.
 
 - **Beside a plain file.** What the text of a plain file has no place for is in a second file, named after it with
   `.view.json` at the end: `party.py.view.json`. It is `{ "format": "chimerikal.view", "version": 1, "data": {...} }`, and is there only if there is
@@ -143,6 +148,10 @@ An entry of another shape is kept, and shown only by its name.
     `set`, `dict`, `record` (with a `type`) or `linked`.
   - An item is `{ "id", "v" }`, with its key in `k` where the Collection has keys. `v` is a plain value or another
     Collection.
+
+- **`image`**: `{ "text": string }` in the app and in the session; its file is a PNG. The text is `image <width> <height>`, then a line for each
+  chunk of the file that is kept (`keep <type> <base64>`), then one for each row: base64 of its pixels, red, green, blue and see-through, with `=` before it, or
+  with `*` before it if runs of the same pixel are written as a count and the pixel. So a change is a change to a few rows. At most 1024 × 1024 pixels, in any shape.
 
 Every `id` is unique in its Document.
 
