@@ -19,12 +19,12 @@ const CSS = `
 .im-btn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .im-btn[hidden] { display: none; }
 .im-root { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.im-root[hidden], .im-bar [hidden] { display: none; }
 .im-view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .im-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none; cursor: crosshair; }
 .im-view canvas:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .im-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; max-width: calc(100% - 24px); padding: 4px 9px; border-radius: 5px; color: var(--text-dim); text-align: center; background: color-mix(in srgb, var(--region-bg) 88%, transparent); }
 .im-bar { flex: none; display: grid; gap: 5px; max-height: 40%; overflow: auto; padding: 5px 14px 7px; background: var(--region-bg); border-top: 1px solid var(--line); box-sizing: border-box; }
+.im-root[hidden], .im-bar[hidden], .im-view [hidden], .im-bar [hidden] { display: none; }
 /* Its own row, as high with every tool: else the picture would jump. */
 .im-opts { display: flex; align-items: center; gap: 12px; height: 22px; min-width: 0; overflow: hidden; }
 .im-bar label { display: flex; align-items: center; gap: 5px; color: var(--text-dim); white-space: nowrap; }

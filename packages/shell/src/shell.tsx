@@ -2229,6 +2229,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               current: () => shownDoc.get(key),
               plain: of => [...registry.kinds().values()].filter(k => k.plain && canShow({ shows: showsBy({ kind: [], plain: of }) }, k)).map(k => k.id),
               pictures: () => [...registry.kinds().values()].filter(k => k.paintable).map(k => k.id),
+              painted: doc => dataApi.pictures(doc).length > 0,
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               canClose: project.canClose,
               retired: k => !!registry.kind(k)?.retired,

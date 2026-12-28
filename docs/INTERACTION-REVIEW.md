@@ -574,3 +574,6 @@ Tried in the app with a mouse and by keyboard: an icon from nothing, a PNG with 
 | I135 | The kinds of ground in other files were missing from the choices until something changed | Applied |
 | I136 | The grid can hardly be seen on empty squares | Open: it is clear as soon as something is painted |
 | I137 | The right button opens a menu here and moves the view in the 3D Viewer | Open: here the middle button or Space moves it |
+| I138 | In the desktop window: a file without a picture still showed the one before it, behind "There is nothing to paint" | Applied |
+| I139 | **+** beside a map made another file of maps, with nothing in it to paint | Applied: it makes an Image |
+| I140 | An empty Image Editor offered files with nothing to paint in them | Applied: only those with a picture |

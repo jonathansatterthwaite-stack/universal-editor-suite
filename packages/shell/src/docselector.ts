@@ -24,6 +24,8 @@ export interface SelectorDeps {
   plain(of: true | readonly string[]): string[];
   /** The kinds whose Documents have pictures to paint. */
   pictures(): string[];
+  /** Whether there is a picture in it now. */
+  painted(doc: string): boolean;
   /** Its files open, but a new Document is of another kind. */
   retired(kind: string): boolean;
   /** Whether it can be opened again from its file. */
@@ -47,8 +49,10 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   const kinds = typeof o.kind === 'string' ? [o.kind] : o.kind;
   /** Those a new one can be. */
   const offered = kinds.filter(k => !d.retired(k));
+  /** One that is here only for the pictures in it: a new one of its kind would have none. */
+  const lent = (k: string) => !!o.pictures && !kinds.includes(k) && !(o.plain && d.plain(o.plain).includes(k));
   /** The kind of the Document shown, else the one to offer first. */
-  const kind = () => (cur => (k => (k && !d.retired(k) ? k : offered[0] ?? kinds[0]!))(cur && d.store.info(cur)?.kind))(d.current());
+  const kind = () => (cur => (k => (k && !d.retired(k) && !lent(k) ? k : offered[0] ?? kinds[0]!))(cur && d.store.info(cur)?.kind))(d.current());
   const all = (offered.length ? offered : kinds).map(d.title).join(' or ');
   const browse = make('button', 'ck-docsel-browse', `Browse ${all} Documents`);
   browse.type = 'button';
@@ -72,7 +76,9 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   const ofKind = () => kinds.flatMap(of);
   /** Its own kinds, and the others it can show. */
   const shows = () => [...new Set([...kinds, ...(o.plain ? d.plain(o.plain) : []), ...(o.pictures ? d.pictures() : [])])];
-  const every = () => shows().flatMap(of);
+  /** Those of a kind to go to: of a lent one, only what has a picture, and what is shown already. */
+  const choices = (k: string) => (lent(k) ? of(k).filter(x => x.id === d.current() || d.painted(x.id)) : of(k));
+  const every = () => shows().flatMap(choices);
   // `data.new` answers later when the kind's code has to load first.
   const picked = (id: unknown) => void Promise.resolve(id).then(x => typeof x === 'string' && o.pick(x));
   const create = (k = kind()) => picked(d.run('data.new', { kind: k }));
@@ -160,7 +166,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
     const cur = d.current();
     const templates = templatesOf();
     d.popup(browse, [
-      ...shows().flatMap((k): MenuItem[] => (of(k).length ? [{ header: `${d.title(k)} Documents` }, ...of(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
+      ...shows().flatMap((k): MenuItem[] => (choices(k).length ? [{ header: `${d.title(k)} Documents` }, ...choices(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
       'sep',
       ...offered.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },

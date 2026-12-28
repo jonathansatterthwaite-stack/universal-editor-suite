@@ -5,7 +5,7 @@ import { DataStore, UndoStack } from '@chimerikal/core';
 import { mountSelector } from '../src/docselector';
 
 /** An editor that only shows a Document's name, as every editor uses the selector. */
-function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', 'rich']], gone?: string) {
+function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', 'rich']], gone?: string, painted?: string[]) {
   const { document } = new JSDOM('<header></header><main></main>').window as { document: Document };
   const undo = new UndoStack();
   const store = new DataStore(undo);
@@ -18,13 +18,13 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
     shown = d;
     heard.forEach(f => f());
   };
-  mountSelector(document.querySelector('header')!, { kind: ['text', 'rich'], pick: show, empty: main }, {
+  mountSelector(document.querySelector('header')!, { kind: ['text', 'rich'], ...(painted ? { pictures: true } : {}), pick: show, empty: main }, {
     store,
-    title: k => ({ text: 'Text', rich: 'Rich Text' })[k]!,
+    title: k => ({ text: 'Text', rich: 'Rich Text', map: 'Maps' })[k]!,
     templates: () => [],
     formats: () => [],
     retired: k => k === gone,
-    plain: () => [], pictures: () => [],
+    plain: () => [], pictures: () => ['map'], painted: doc => !!painted?.includes(doc),
     canClose: () => false,
     current: () => shown,
     onShown: f => (heard.add(f), () => void heard.delete(f)),
@@ -36,7 +36,7 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
   });
   const buttons = () => [...main.querySelectorAll('button')].map(b => b.textContent);
   const press = (label: string) => [...main.querySelectorAll('button')].find(b => b.textContent === label)!.click();
-  return { store, undo, show, buttons, press, shown: () => shown, menu: () => (document.querySelector<HTMLElement>('.ck-docsel-browse')!.click(), menu), says: () => main.querySelector('p')?.textContent };
+  return { store, undo, show, buttons, press, shown: () => shown, add: () => document.querySelectorAll<HTMLElement>('.ck-docsel-btn')[0]!.click(), menu: () => (document.querySelector<HTMLElement>('.ck-docsel-browse')!.click(), menu), says: () => main.querySelector('p')?.textContent };
 }
 
 describe('the Document selector', () => {
@@ -105,6 +105,14 @@ describe('the Document selector', () => {
     expect(t.shown()).toBe(id);
     t.undo.undo();
     expect(t.shown()).toBeUndefined();
+  });
+
+  it('goes to Documents with a picture in them, and makes none of their kind', () => {
+    const p = setup([['m', 'map'], ['units', 'map'], ['a', 'text']], undefined, ['m']);
+    expect(p.menu()).toContain('m');
+    expect(p.menu()).not.toContain('units');
+    p.add();
+    expect(p.store.documents().map(d => d.kind)).toEqual(['map', 'map', 'text', 'text']);
   });
 
   it('keeps showing a Document that is made another kind it can show', () => {
