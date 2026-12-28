@@ -7,7 +7,7 @@
   "main": "src/index.ts",
   "contributes": {
     "editors": [
-      { "id": "viewer3d", "title": "3D Viewer", "regions": [{ "id": "toolbar" }, { "id": "header" }], "minSize": { "w": 180, "h": 120 } }
+      { "id": "viewer3d", "title": "3D Viewer", "shows": ["scene3d"], "regions": [{ "id": "toolbar" }, { "id": "header" }], "minSize": { "w": 180, "h": 120 } }
     ],
     "documentKinds": [
       { "id": "scene3d", "title": "3D Scene", "extension": ".3d.json" }

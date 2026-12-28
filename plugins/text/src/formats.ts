@@ -182,6 +182,11 @@ const everyOther = (node: PMNode, parent: PMNode, index: number) => {
   return n % 2 === 1;
 };
 const blank = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && !n.childCount;
+/** Whether an item starts with a list that starts with an empty item: three deep, `- - -` is a line across the page. */
+const hollow = (parent: PMNode) => {
+  const list = parent.type.name === 'item' && blank(parent.child(0)) && parent.childCount > 1 ? parent.child(1) : null;
+  return list?.type.name === 'bullets' && list.child(0).childCount === 1 && blank(list.child(0).child(0));
+};
 /**
  * Write a list. One inside another follows its line at once, except where Markdown would take it for more of that
  * line's text: a list that starts with an empty item, or with a number other than 1.
@@ -229,7 +234,7 @@ class Writer extends MarkdownSerializer {
           s.closeBlock(n);
         },
         quote(s, n) { s.wrapBlock('> ', null, n, () => s.renderContent(n)); },
-        bullets(s, n, parent, i) { const sign = everyOther(n, parent, i) ? '* ' : '- '; list(s, n, '  ', () => sign); },
+        bullets(s, n, parent, i) { const sign = everyOther(n, parent, i) !== hollow(parent) ? '* ' : '- '; list(s, n, '  ', () => sign); },
         numbers(s, n, parent, i) {
           const first = Math.min(Math.max(0, Math.trunc(n.attrs.start)), 999_999_999 - n.childCount), sign = everyOther(n, parent, i) ? ') ' : '. ';
           const wide = String(first + n.childCount - 1).length;

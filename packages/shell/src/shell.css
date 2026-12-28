@@ -306,11 +306,15 @@ input.ck-list-name { background: var(--region-bg); outline: 1px solid var(--acce
 .ck-fcolor input::-webkit-color-swatch { border: 0; border-radius: 2px; }
 
 /* The Document selector (ctx.data.selector), like Blender's data-block selector */
-.ck-docsel { display: inline-flex; align-items: center; height: 22px; flex: none; border-radius: 4px; background: var(--field-bg); }
+.ck-docsel { display: inline-flex; align-items: center; height: 22px; min-width: 0; border-radius: 4px; background: var(--field-bg); }
 .ck-docsel-browse { display: flex; align-items: center; gap: 2px; height: 22px; padding: 0 4px 0 6px; border-radius: 4px 0 0 4px; color: var(--text-dim) !important; background: var(--button-bg) !important; }
 .ck-docsel-browse:not(:disabled):hover { background: var(--button-hover) !important; color: var(--text) !important; }
 .ck-docsel-browse .chev { font-size: 9px; }
 .ck-docsel-name { width: 110px; height: 22px; padding: 0 6px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+/* In a narrow Area the name gives way before the header folds, so the buttons after it stay in sight longer. */
+.region-header > :has(> .ck-docsel > .ck-docsel-name:not([hidden])) { display: flex; flex: 0 1 auto; min-width: 143px; }
+.ck-docsel > button { flex: none; }
+.ck-docsel > .ck-docsel-name { flex: 0 1 110px; min-width: 64px; }
 .ck-docsel-name:focus { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 2px; }
 .ck-docsel-btn { width: 22px; height: 22px; display: grid; place-items: center; color: var(--text-dim) !important; font-size: 14px; line-height: 1; }
 .ck-docsel-btn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
@@ -352,7 +356,7 @@ input.ck-list-name { background: var(--region-bg); outline: 1px solid var(--acce
 
 /* ---------- Find and Replace (findbar.ts) ---------- */
 .ck-find { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; background: var(--region-bg); border-bottom: 1px solid var(--line); }
-.ck-find[hidden], .ck-find-row[hidden] { display: none; }
+.ck-find[hidden], .ck-find-row[hidden], .ck-find-row > [hidden] { display: none; }
 .ck-find-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .ck-find-row:nth-child(2) { padding-left: 25px; }
 .ck-find-row > :last-child:not(.ck-find-tools) { margin-left: auto; }

@@ -3,7 +3,7 @@
  * imports nothing else from the framework, so it can be written with any UI library, or none.
  */
 
-export const API_VERSION = '0.10.27';
+export const API_VERSION = '0.10.28';
 
 /**
  * The parts of an Area. There is no Sidebar or footer: an Area shows one thing, its Main region. Details about
@@ -82,7 +82,7 @@ export interface FindTarget {
   show(matches: readonly FindMatch[], active: number): void;
   /** Select a match and bring it into view, without taking the focus. */
   select(match: FindMatch): void;
-  /** Replace these (in order) by the same text, as one Undo step. Left out: the text can only be searched. */
+  /** Replace these (in order) by the same text, as one Undo step. Left out: the text can only be searched. May come and go (a getter), as the text is locked. */
   replace?(matches: readonly FindMatch[], by: string): void;
   /** Give the text the focus back, with its selection as it is. */
   focus(): void;
@@ -229,9 +229,11 @@ export interface DataService {
   /**
    * Every Document kind: id, title from its manifest, the templates a new one can start from (`data.new` with
    * `template`), and since 0.10.9 the formats it can be read from (`data.import` with `format`) and written to
-   * (`data.export` with `doc` and `format`). Since 0.10.1.
+   * (`data.export` with `doc` and `format`). Since 0.10.28 also the editors that can show one, the one made for it
+   * first (`data.show` with `editor`). Since 0.10.1.
    */
   kinds(): {
+    editors: { id: string; title: string }[];
     id: string; title: string; extension?: string; transient?: boolean;
     /** Its file is its text (the manifest's `plain`). Since 0.10.17. */
     plain?: boolean;
@@ -947,8 +949,11 @@ export interface PluginContributions {
   /**
    * `was`: ids this Editor type has taken the place of. An Area saved with one opens this, with the state it had then.
    * For Plugins the app starts with. Since 0.10.13.
+   *
+   * `shows`: the kinds of Document it can show, as it tells `data.selector`; `*` is every plain one, as text. The app
+   * then opens this editor for such a Document when none on screen can show it. Since 0.10.28.
    */
-  editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number }; was?: string[] }[];
+  editors?: { id: string; title: string; regions?: RegionSpec[]; minSize?: { w: number; h: number }; was?: string[]; shows?: string[] }[];
   /**
    * `transient`: its Documents mirror something outside the app (a folder on disk) and are read again from there,
    * so they are not saved with the session. `extension` (such as `.scene.json`): its Documents are saved in the

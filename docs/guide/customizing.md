@@ -9,6 +9,7 @@ Open **Edit › Preferences…**. Changes apply at once, in every window, and Ct
 | Setting | What it does |
 |---|---|
 | **Reduced Motion** | Turns animations off or on, or follows your computer's setting |
+| **Open Documents In** | Where a Document goes when no editor on screen is made for it: the largest Area, a part of the largest Area, a Workspace that has an editor for it, or a new window |
 | **Undo Steps** | How many steps Undo remembers (10 to 1000) |
 | **Undo Pictures** | Keep a small picture of the window with each step, for the [Undo History](editors.md#undo-history) |
 | **Paper Size** and **Page Numbers** | For printing and PDFs |

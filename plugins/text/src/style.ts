@@ -23,7 +23,9 @@ const CSS = `
 .fl-doc pre { margin: 0 0 .75em; padding: 10px 12px; border-radius: var(--radius); background: var(--field-bg); overflow-x: auto; white-space: pre-wrap; tab-size: 4; }
 .fl-doc pre code { padding: 0; background: none; }
 .fl-doc a { color: var(--accent); text-decoration: underline; cursor: text; }
-.fl-follow .fl-doc a { cursor: pointer; }
+.fl-follow .fl-doc a, .fl-doc.fl-locked a { cursor: pointer; }
+.fl-doc.fl-locked { caret-color: transparent; }
+.fl-doc.fl-locked .fl-img-size { display: none; }
 .fl-doc hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
 .fl-img { position: relative; display: inline-block; max-width: 100%; vertical-align: baseline; line-height: 0; cursor: default; }
 .fl-img img { max-width: 100%; height: auto; border-radius: 2px; -webkit-user-drag: none; }
@@ -40,6 +42,7 @@ const CSS = `
 .fl-doc .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fl-doc img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; }
 .fl-doc.fl-empty > p:first-child::before { content: 'Write here. # and a space starts a heading, - a list.'; }
+.fl-doc.fl-locked.fl-empty > p:first-child::before { content: 'Nothing is written here yet.'; }
 .fl-hbtn { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 4px; color: var(--text-dim) !important; white-space: nowrap; }
 .fl-hbtn:hover { background: var(--button-bg) !important; color: var(--text) !important; }
 .fl-hbtn[aria-pressed=true] { background: var(--accent-soft) !important; color: var(--text) !important; }

@@ -77,6 +77,8 @@ export interface RichView {
   take(steps: readonly Step[]): void;
   /** Show another version of the Document, changing only what differs. */
   show(doc: PMNode, cause: string): void;
+  /** `locked` may be different now. */
+  relock(): void;
   /** Mark what Find found, as ranges in the text. */
   mark(ranges: readonly { from: number; to: number }[], active: number): void;
 }
@@ -97,18 +99,23 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   files(files: File[]): void;
   images: ImageHost;
   links: { open(href: string): void; tip(el: HTMLElement, href: string): void };
+  /** The text is only to be read: nothing changes it, and a plain click opens a link. */
+  locked(): boolean;
 }): RichView {
   const HOST = 'host';
   // ProseMirror takes every drag over the text for its own. Not doing so leaves it to the app, which shows what it will do.
   const overText = (_v: EditorView, e: DragEvent) => {
-    const theirs = !!e.dataTransfer?.types.includes('Files') && !pictures([...e.dataTransfer.items].filter(i => i.kind === 'file'));
+    const theirs = !!e.dataTransfer?.types.includes('Files') && (on.locked() || !pictures([...e.dataTransfer.items].filter(i => i.kind === 'file')));
     el.classList.toggle('fl-nodrop', theirs);
     return theirs;
   };
   let byPointer = false;
-  /** Ctrl+click on a link is not ProseMirror's: it would move the caret there, which can scroll the link away from the pointer. */
+  /**
+   * Ctrl+click on a link is not ProseMirror's: it would move the caret there, which can scroll the link away from the
+   * pointer. In locked text a click is enough, and so is Enter on a link that Tab came to.
+   */
   const onLink = (e: MouseEvent, then?: (href: string) => void) => {
-    const a = e.button === 0 && (e.ctrlKey || e.metaKey) ? (e.target as Element).closest?.('a[href]') : null;
+    const a = e.button === 0 && (e.ctrlKey || e.metaKey || on.locked()) ? (e.target as Element).closest?.('a[href]') : null;
     if (!a) return false;
     e.preventDefault();
     then?.(a.getAttribute('href')!);
@@ -116,9 +123,11 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   };
   const view: EditorView = new EditorView(el, {
     state: EditorState.create({ doc, plugins }),
+    editable: () => !on.locked(),
     attributes: s => ({
-      class: `fl-doc${s.doc.childCount === 1 && s.doc.firstChild!.type === N.paragraph && !s.doc.firstChild!.content.size ? ' fl-empty' : ''}`,
-      role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document text', spellcheck: 'true',
+      class: `fl-doc${on.locked() ? ' fl-locked' : ''}${s.doc.childCount === 1 && s.doc.firstChild!.type === N.paragraph && !s.doc.firstChild!.content.size ? ' fl-empty' : ''}`,
+      // Locked text can still have the keyboard: to scroll, to select and copy, and for the links in it.
+      ...(on.locked() ? { role: 'document', tabindex: '0', spellcheck: 'false' } : { role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }), 'aria-label': 'Document text',
       // Undo and Redo here are the app's (the shell's keys go by this).
       'data-undo': 'app',
     }),
@@ -162,7 +171,16 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
       focus: () => (on.focus(), false),
       blur: () => (on.blur(), false),
       // ProseMirror claims these for itself, bound or not. They are the app's: let them through to its keys.
-      keydown: (_v, e) => ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key)) || (e.altKey && e.key === 'Enter') || (e.key === 'Escape' && !e.isComposing),
+      keydown: (_v, e) => {
+        // In locked text the browser would select everything on the page.
+        if (on.locked() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          e.stopPropagation();
+          el.ownerDocument.getSelection()?.selectAllChildren(view.dom);
+          return true;
+        }
+        return ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biyz]$/i.test(e.key)) || (e.altKey && e.key === 'Enter') || (e.key === 'Escape' && !e.isComposing);
+      },
       // The browser's own formatting and undo (its context menu, a phone's keyboard) would go around our Commands.
       beforeinput: (_v, e) => {
         const t = (e as InputEvent).inputType;
@@ -183,6 +201,7 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   });
   return {
     view,
+    relock: () => view.setProps({ editable: () => !on.locked() }),
     take(steps) {
       const tr = view.state.tr.setMeta(HOST, true);
       for (const s of steps) tr.step(s);

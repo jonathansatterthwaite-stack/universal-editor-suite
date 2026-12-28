@@ -84,7 +84,7 @@ export function createFindBar(o: {
     button('Replace', 'Replace', () => replaceOne(), { className: 'ck-btn', tip: 'Replace the match that is selected and go to the next one. Without one, go to the next.' }),
     button('Replace All', 'Replace All', () => replaceAll(), { className: 'ck-btn', tip: 'Every match in this Document, as one Undo step.' }),
   );
-  row.append(...(target.replace ? [more] : []), what, tools, button('×', 'Close', () => close(), { command: 'find.close' }));
+  row.append(more, what, tools, button('×', 'Close', () => close(), { command: 'find.close' }));
   row2.append(by, tools2);
   const el = make('div', 'ck-find');
   el.setAttribute('role', 'search');
@@ -99,6 +99,8 @@ export function createFindBar(o: {
   }
 
   function draw() {
+    more.hidden = !target.replace;
+    if (replacing && !target.replace) setReplacing(false);
     matchCase.setAttribute('aria-pressed', String(!!q.matchCase));
     words.setAttribute('aria-pressed', String(!!q.words));
     const n = matches.length;
@@ -167,7 +169,8 @@ export function createFindBar(o: {
     act(() => {
       const m = matches[active];
       if (!m) return go(from(here()));
-      target.replace!([m], q.by);
+      if (!target.replace) return paint();
+      target.replace([m], q.by);
       replaced();
       stale = true;
       look();
@@ -177,8 +180,8 @@ export function createFindBar(o: {
   function replaceAll() {
     act(() => {
       const n = matches.length;
-      if (!n) return paint();
-      target.replace!(matches, q.by);
+      if (!n || !target.replace) return paint();
+      target.replace(matches, q.by);
       replaced();
       said = `${n.toLocaleString()} replaced`;
       stale = true;

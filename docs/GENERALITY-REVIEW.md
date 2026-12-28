@@ -1829,3 +1829,36 @@ A Plugin can show its own data in 3D (`ctx.view3d`), drawn by the code of the 3D
 | `view.ts` vs the viewer's `stage.ts` | One draws many things that look alike, for a Plugin. The other has a few objects of a Document, with handles, names and shape keys. They share the rig, the materials and the light. |
 | `shape` vs `mesh` vs `object` | A quick shape, a shape that is made by code, and a model that someone set up. |
 | `lines` vs thin boxes in a crowd | Lines are as thin from near as from far. |
+
+
+# Sixtieth review: opening without an editor, and reading (2026-12-28)
+
+A Document opens also when no editor for it is on screen, and the Text Editor has a view for reading only.
+
+## 202. An editor says what it can show (applied)
+**Found:** the app only learned what an editor takes once it had been on screen. Opening one for a file could have been a list in the app: this ending, that editor.
+
+**Applied:** `shows` in the manifest, for any editor of any Plugin, with `*` for one that shows every plain Document as its text. The app, the Outliner's menu (**Open in …**) and `data.kinds()` read the same. A kind that a Plugin adds opens like the app's own.
+
+## 203. The editor made for a kind comes first (applied)
+**Found:** with a Text Editor on screen, a data file opened there as text, since that one could show it. So what a double-click did depended on what was open.
+
+**Applied:** one rule for the order, used everywhere: made for the kind, then of the same Plugin, then those that show its text. The others are in the right-click menu.
+
+## 204. Where something opens is one choice (applied)
+**Found:** the largest Area, a split, a Workspace and a window could each have been a Command or a setting of the Outliner.
+
+**Applied:** one preference, **Open Documents In**, for everything that shows a Document: the Outliner, links in text, Import, dropped files and Plugins. The largest Area is the default, as it needs nothing set up. A split uses the minimum sizes that editors already give.
+
+## 205. Reading is a view, not another editor (applied)
+**Found:** Preview could have been a viewer of its own, or a lock on the Document.
+
+**Applied:** it is the third view of the Text Editor, drawn by the same code as Formatted, so nothing looks different and Find, links and pictures are the same. It belongs to the Area: another Area can edit the same text beside it. A plain `.md` file has it too.
+
+## Checked and kept (sixtieth review)
+
+| Pair | Why they stay |
+|---|---|
+| **Open in …** vs **Open as …** | The first picks the editor and the Document stays what it is. The second reads the file as another kind, such as a model as text. |
+| Preview vs Print | One is on screen, with links. The other has pages. |
+| Open Documents In vs View › a Workspace | One is where a Document goes by itself, the other where someone goes. |

@@ -87,6 +87,12 @@ describe('Markdown', () => {
     }
   });
 
+  it('keeps empty lists in empty lists, which three deep would be a line across the page', async () => {
+    const e = item(p());
+    for (const c of [bullets(item(p(), bullets(item(p(), bullets(e))))), bullets(item(p(), bullets(item(p(), bullets(e, e)), item(p('c'))))), bullets(item(p('x'), bullets(item(p(), bullets(item(p(), bullets(e))))))), bullets(item(p(), bullets(e), bullets(item(p('a')))))])
+      expect(await md(await toMd([c]))).toEqual([c]);
+  });
+
   it('comes back the same, whatever is in it', async () => {
     // Spaces at the ends of a line, and empty paragraphs, mean nothing in Markdown.
     const word = fc.stringMatching(/^[a-z0-9*_`~<>&#+\-.|!()[\]\\=:é月"']{1,8}$/).filter(w => !/:\/\/|^&|@|^\[[ x]\]/.test(w));

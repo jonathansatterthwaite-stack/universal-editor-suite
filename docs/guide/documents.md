@@ -27,8 +27,9 @@ Editors that show a Document have a **Document selector** in the header, after t
 The [Outliner](editors.md#the-outliner) shows every open Document of every kind. Clicking one there selects it, so that
 Properties and the File menu use it. To see it in an editor, double-click it or press **Enter**.
 
-It opens in the editor of its kind that you used last. If there is none on screen, the app says so, and shows the Document in
-the next one you open.
+It opens in the editor made for its kind that you used last. If there is none on screen, the largest Area becomes one, and
+Ctrl+Z brings back what was there. [Preferences](customizing.md#app) can open it beside what is there instead, in another
+Workspace, or in a new window.
 
 Two Areas can show the same Document. A change in one appears in the other.
 
@@ -67,7 +68,7 @@ Good to know:
 
 Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt`, `.md` or `.csv` file or source code,
 to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it opens in the
-[Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and the Text Editor can show it too. Save writes back exactly what you see, and changes nothing else in the file.
+[Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and **Open in Text Editor** in its right-click menu shows it as text. Save writes back exactly what you see, and changes nothing else in the file.
 
 - Files like these open when you ask, not with the folder. That includes a Text or Data you saved here before.
 - Such a Document goes by its whole file name. Give it a name with another ending and the file gets that too. A new Text

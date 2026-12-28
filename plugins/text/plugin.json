@@ -7,7 +7,7 @@
   "main": "src/index.ts",
   "contributes": {
     "editors": [
-      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"] }
+      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"], "shows": ["text", "richtext", "*"] }
     ],
     "documentKinds": [
       { "id": "text", "title": "Text", "extension": ".txt", "plain": true, "opens": ["*"], "was": [{ "id": "text", "extension": ".text.json" }] },
@@ -23,7 +23,7 @@
       { "id": "text.mark", "title": "Text: Format Text" },
       { "id": "text.style", "title": "Text: Set Style" },
       { "id": "text.wrap", "title": "Text: List or Quote" },
-      { "id": "text.view", "title": "Text: Formatted or Markdown", "when": "open.text" },
+      { "id": "text.view", "title": "Text: Formatted, Markdown or Preview", "when": "open.text" },
       { "id": "text.rich", "title": "Text: Make Rich Text", "when": "open.text" },
       { "id": "text.plain", "title": "Text: Make Plain Text", "when": "open.text" },
       { "id": "text.endings", "title": "Text: Change Line Endings" },
@@ -51,7 +51,9 @@
       { "menu": "search", "command": "text.mark", "args": { "mark": "code" }, "label": "Text: Code" },
       { "menu": "search", "command": "text.rich" },
       { "menu": "search", "command": "text.plain" },
-      { "menu": "search", "command": "text.view" },
+      { "menu": "search", "command": "text.view", "args": { "as": "formatted" }, "label": "Text: Formatted" },
+      { "menu": "search", "command": "text.view", "args": { "as": "markdown" }, "label": "Text: Markdown" },
+      { "menu": "search", "command": "text.view", "args": { "as": "preview" }, "label": "Text: Preview" },
       { "menu": "search", "command": "text.link" },
       { "menu": "search", "command": "text.openLink" },
       { "menu": "search", "command": "text.image" },

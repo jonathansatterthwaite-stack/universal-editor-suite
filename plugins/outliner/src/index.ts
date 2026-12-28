@@ -450,6 +450,12 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** The other kinds of Document a file can be opened as, such as a model as text. */
     const openAs = (path: string, now = ctx.project.opensAs(path)[0]): MenuItemSpec[] =>
       ctx.project.opensAs(path).flatMap(k => (k === now ? [] : [{ label: `Open as ${ctx.data.kinds().find(x => x.id === k)?.title ?? k}`, run: () => run('project.openFile', { path, as: k }) }]));
+    /** One for each editor that can show a kind of Document. The first is the one a double-click opens. */
+    const showIn = (word: 'Open' | 'Show', kind: string | undefined, usual: () => unknown, go: (editor: string) => unknown): MenuItemSpec[] => {
+      const all = ctx.data.kinds().find(k => k.id === kind)?.editors ?? [];
+      if (!all.length) return [{ label: word === 'Open' ? 'Open' : 'Show in Editor', detail: 'Enter', run: () => void usual() }];
+      return all.map((e, i) => ({ label: `${word} in ${e.title}`, ...(i ? {} : { detail: 'Enter' }), run: () => void (all.length > 1 ? go(e.id) : usual()) }));
+    };
     function rowMenu(at: { x: number; y: number }, r: Row | undefined) {
       const rows = chosen(r);
       const placed: MenuItemSpec[] = [
@@ -461,13 +467,13 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const make = ['separator' as const, ...newItems(r && ready() ? dropDir(r) : '')];
       if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
       if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Don’t Delete', detail: 'Or it goes at the next Save', run: () => run('project.keep', { path: r.path }) }, ...make]);
-      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [{ label: 'Open', detail: 'Enter', run: () => openRow(r) }, ...openAs(r.path!)] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [...showIn('Open', ctx.project.opensAs(r.path!)[0], () => openRow(r), editor => run('project.openFile', { path: r.path, editor })), ...openAs(r.path!)] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
       const file = r.path ?? (ready() ? ctx.project.pathOf(r.doc) : undefined);
       const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined, edits = ctx.data.editMenu();
       const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
         { header: about?.name ?? 'Document' },
-        { label: 'Show in Editor', detail: 'Enter', run: () => run('data.show', { doc: d }) },
+        ...showIn('Show', about?.kind, () => run('data.show', { doc: d }), editor => run('data.show', { doc: d, editor })),
         ...(file && isDoc ? openAs(file, about?.kind) : []),
         ...(ctx.project.canClose(d) ? [{ label: isDoc ? 'Close' : 'Close Document', run: () => close([d]) }] : []),
         ...(isDoc || !edits.length ? [] : ['separator' as const, ...edits, 'separator' as const]),

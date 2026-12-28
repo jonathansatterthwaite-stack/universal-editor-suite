@@ -97,7 +97,7 @@ const manifest = (over: Partial<PluginManifest> = {}): PluginManifest => ({
   version: '1.0.0',
   apiVersion: '^0.8.0',
   contributes: {
-    editors: [{ id: 'notes', title: 'Notes', minSize: { w: 100, h: 50 } }],
+    editors: [{ id: 'notes', title: 'Notes', minSize: { w: 100, h: 50 }, shows: ['notes.page'] }],
     documentKinds: [{ id: 'notes.page', title: 'Page' }],
     commands: [{ id: 'notes.add', title: 'Add Note' }],
     keymap: [{ key: 'Ctrl+N', command: 'notes.add' }],
@@ -146,6 +146,7 @@ describe('manifests', () => {
     expect(errs.join('\n')).toMatch(/needs Plugin API \^0\.9\.0/);
     expect(errs.join('\n')).toMatch(/menus\[0\] has no menu/);
     expect(errs.join('\n')).toMatch(/editors\[0\] has no title/);
+    expect(validateManifest(manifest({ contributes: { editors: [{ id: 'e', title: 'E', shows: 'text' as unknown as string[] }] } }), '0.8.0').join()).toMatch(/shows/);
   });
 });
 
@@ -155,7 +156,7 @@ describe('plugin registry', () => {
     const load = vi.fn(module);
     expect(reg.add({ manifest: manifest(), load })).toEqual([]);
     expect(load).not.toHaveBeenCalled();
-    expect(reg.editor('notes')).toMatchObject({ title: 'Notes', minSize: { w: 100, h: 50 }, plugin: 'test.notes' });
+    expect(reg.editor('notes')).toMatchObject({ title: 'Notes', minSize: { w: 100, h: 50 }, shows: ['notes.page'], plugin: 'test.notes' });
     expect(reg.editor('notes')?.type).toBeUndefined();
     expect(reg.kinds().get('notes.page')?.title).toBe('Page');
     expect(commands.get('notes.add')?.title).toBe('Add Note');

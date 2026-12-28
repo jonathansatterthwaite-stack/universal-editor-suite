@@ -34,11 +34,11 @@ export const richKind: DocumentKind = {
   describe,
 };
 
-export type View = 'formatted' | 'markdown';
+export type View = 'formatted' | 'markdown' | 'preview';
 export interface TextState {
   /** `null`: none, because the one shown was deleted. */
   doc?: string | null;
-  /** How a Rich Text is shown. A plain Text is always as it is written. */
+  /** How a Rich Text is shown. A plain Text is as it is written, or one with Markdown in it also as a preview. */
   view?: View;
   /** Wrap long lines of text as it is written. */
   wrap?: boolean;
@@ -49,13 +49,19 @@ export interface TextState {
 /** An open Text Editor, for the Commands. */
 interface Live {
   doc(): string | undefined;
+  /** The rich text, where it can be edited. */
   rich(): RichView | undefined;
+  /** It shows a Document that can be read here and not edited. */
+  reading(): boolean;
+  /** The caret or a selection in this editor is where the keys go. */
+  focused(): boolean;
   /** Where the text is being edited as it is written; undefined in the rich text. */
   source(): Source | undefined;
   focus(): void;
   /** Put a format on the text as it is written, by Markdown's signs. */
   format(f: Format): void;
-  view(as: View): void;
+  /** Without a view: from writing in one way to the other. */
+  view(as?: View): void;
   /** Steps a Command made, already in the Document (or about to be). */
   take(steps: readonly Step[]): void;
   askLink(): void;
@@ -71,6 +77,8 @@ const CLICK = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘-click' : 'Ctrl+c
 const slug = (text: string) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 /** The one focused last first: a Command without arguments means that one. */
 const live: Live[] = [];
+/** The one a Command without arguments means. */
+const using = () => live.find(x => x.rich() || x.source() || x.reading());
 /** A line to go to in the next Text Editor that shows the Document. */
 let lineTo: { doc: string; line: number } | undefined;
 const showing = (doc: string) => live.filter(e => e.doc() === doc && e.rich());
@@ -117,13 +125,19 @@ const textEditor: EditorType<TextState> = {
     /** The text as it is in the Document: what differs from it on screen is still being typed. */
     let saved: PMNode | undefined;
     let hasHeader = false;
-    let as: View = initial?.view === 'markdown' ? 'markdown' : 'formatted';
+    let as: View = initial?.view === 'markdown' || initial?.view === 'preview' ? initial.view : 'formatted';
     let wrapOn = initial?.wrap ?? true;
     const kindNow = () => (doc ? ctx.data.info(doc)?.kind : undefined);
     /** What is shown is the text of a file. Some of those have an editor of their own too, such as Data. */
     const plain = () => (k => k === TEXT || (!!k && k !== RICH && !!ctx.data.kinds().find(x => x.id === k)?.plain))(kindNow());
+    /** A text file with Markdown in it. It is written as it is, and can be read as what it means. */
+    const signed = () => kindNow() === TEXT && /\.(md|markdown)$/i.test(ctx.data.info(doc!)?.name ?? '');
+    /** What is shown can be read and not edited. */
+    const reading = () => as === 'preview' && !!doc && (!plain() || signed());
     /** The text is shown as it is written, not as rich text. */
-    const raw = () => plain() || as === 'markdown';
+    const raw = () => !reading() && (plain() || as === 'markdown');
+    /** The view that is chosen in the header. */
+    const now = (): View => (reading() ? 'preview' : raw() ? 'markdown' : 'formatted');
     /** The Rich Text whose Markdown is in the field. */
     let base: PMNode | undefined;
     const host = h('div', { className: 'fl' });
@@ -143,7 +157,7 @@ const textEditor: EditorType<TextState> = {
       if (diff) ctx.commands.run('text.blocks', { doc, ...diff });
     };
     const commit = () => {
-      if (!doc || !rich || !saved || !ctx.data.info(doc)) return;
+      if (!doc || !rich || !saved || reading() || !ctx.data.info(doc)) return;
       const now = rich.view.state.doc;
       const diff = changedBlocks(saved, now);
       saved = now;
@@ -192,7 +206,11 @@ const textEditor: EditorType<TextState> = {
     const views = h('span', { className: 'fl-views' });
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', 'Show as');
-    const viewButtons = (Object.entries({ formatted: ['Formatted', 'The text as it looks.'], markdown: ['Markdown', 'The same text as it is written in Markdown, the signs for headings, lists and the rest with it.'] }) as [View, [string, string]][]).map(([v, [title, text]]) => {
+    const viewButtons = (Object.entries({
+      formatted: ['Formatted', 'The text as it looks, to write in.'],
+      markdown: ['Markdown', 'The text as it is written in Markdown, the signs for headings, lists and the rest with it.'],
+      preview: ['Preview', 'The text to read. Nothing here can change it, and a click opens a link.'],
+    }) as [View, [string, string]][]).map(([v, [title, text]]) => {
       const el = h('button', { className: 'fl-hbtn', type: 'button', textContent: title });
       el.addEventListener('click', () => ctx.commands.run('text.view', { as: v }));
       ctx.tooltips.set(el, { title, text, command: 'text.view' });
@@ -222,14 +240,17 @@ const textEditor: EditorType<TextState> = {
 
     const refresh = () => {
       const ready = !!rich || (raw() && !!doc && (plain() || !!base));
-      for (const el of tools) el.hidden = !ready || plain();
+      for (const el of tools) el.hidden = !ready || plain() || reading();
       words.hidden = !ready;
-      views.hidden = !doc || plain();
+      views.hidden = !doc || (plain() && !signed());
       wrapBtn.hidden = !ready || !!rich;
-      richBtn.hidden = kindNow() !== TEXT;
+      richBtn.hidden = kindNow() !== TEXT || reading();
       linkBtn.hidden = !ready || !raw() || !linkHere();
       wrapBtn.setAttribute('aria-pressed', String(wrapOn));
-      for (const [v, el] of viewButtons) el.setAttribute('aria-pressed', String(v === as));
+      for (const [v, el] of viewButtons) {
+        el.hidden = v === 'formatted' && plain();
+        el.setAttribute('aria-pressed', String(v === now()));
+      }
       if (!rich) {
         styleBtn.textContent = 'Style ▾';
         for (const b of buttons) b.el.setAttribute('aria-pressed', 'false');
@@ -241,19 +262,19 @@ const textEditor: EditorType<TextState> = {
       for (const b of buttons) b.el.setAttribute('aria-pressed', String(b.on(d, s.from, s.to)));
     };
     const recount = () => {
-      if (plain()) {
+      if (plain() && !reading()) {
         const t = source.value(), lines = t.split('\n').length;
         words.textContent = `${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'} · ${t.length.toLocaleString()} ${t.length === 1 ? 'character' : 'characters'}`;
         return;
       }
-      const n = doc ? count(ctx.data.get(doc)).words : 0;
+      const n = doc ? count(plain() ? rich?.view.state.doc.toJSON() : ctx.data.get(doc)).words : 0;
       words.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
     };
 
     // ---- the Selection: the picture selected, or the numbered list or else the section the caret is in ----
     const pushSelection = () => {
       // While something is still being typed, places in the text are not the Document's yet.
-      if (!doc || !rich || rich.view.state.doc !== saved || !rich.view.hasFocus()) return;
+      if (!doc || plain() || !rich || rich.view.state.doc !== saved || !rich.view.hasFocus()) return;
       const d = rich.view.state.doc, s = rich.view.state.selection;
       if (s instanceof NodeSelection && s.node.type.name === 'image') return ctx.data.select(doc, [pointerAt(d, s.from)]);
       const list = numberedAt(d, s.head);
@@ -386,7 +407,8 @@ const textEditor: EditorType<TextState> = {
         name = decodeURIComponent(name);
       } catch {} // It has a % that is only a %.
       name = slug(name);
-      const to = plain() ? undefined : headings(ctx.data.get(doc!)).find(x => slug(x.text) === name);
+      const text = rich ? (rich.view.state.doc.toJSON() as Json) : plain() ? undefined : ctx.data.get(doc!);
+      const to = text && headings(text).find(x => slug(x.text) === name);
       if (to) goToItem(to.item);
       else ctx.notify(`There is no heading here for “${href}”.`, { area: true });
     };
@@ -464,21 +486,24 @@ const textEditor: EditorType<TextState> = {
         const { from, to } = rangeOf(m), { view } = rich!;
         view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)).scrollIntoView());
       },
-      replace(matches, by) {
-        if (!raw()) return void ctx.commands.run('text.replace', { doc, ranges: matches.map(rangeOf).map(r => [r.from, r.to]), text: by });
-        let t = '', end = 0;
-        const old = source.value(), label = matches.length > 1 ? `Replace ${matches.length} Matches` : 'Replace';
-        for (const m of matches) {
-          t += old.slice(end, m.from) + by;
-          end = m.to;
-        }
-        t += old.slice(end);
-        if (plain()) return ctx.data.change(doc!, label, d => void (d.text = typed(textOf(ctx.data.get(doc!)), t)));
-        const now = convert!.fromSource(t, base!), diff = changedBlocks(base!, now);
-        if (diff) ctx.commands.run('text.blocks', { doc, ...diff, label });
+      get replace() {
+        return reading() ? undefined : replace;
       },
-      focus: () => (raw() ? source.focus() : rich?.view.focus()),
+      focus: () => (raw() ? source.focus() : rich && reading() ? rich.view.dom.focus({ preventScroll: true }) : rich?.view.focus()),
     };
+    function replace(matches: readonly FindMatch[], by: string) {
+      if (!raw()) return void ctx.commands.run('text.replace', { doc, ranges: matches.map(rangeOf).map(r => [r.from, r.to]), text: by });
+      let t = '', end = 0;
+      const old = source.value(), label = matches.length > 1 ? `Replace ${matches.length} Matches` : 'Replace';
+      for (const m of matches) {
+        t += old.slice(end, m.from) + by;
+        end = m.to;
+      }
+      t += old.slice(end);
+      if (plain()) return ctx.data.change(doc!, label, d => void (d.text = typed(textOf(ctx.data.get(doc!)), t)));
+      const now = convert!.fromSource(t, base!), diff = changedBlocks(base!, now);
+      if (diff) ctx.commands.run('text.blocks', { doc, ...diff, label });
+    }
 
     // ---- the Document ----
     const source: Source = createSource({
@@ -506,13 +531,22 @@ const textEditor: EditorType<TextState> = {
       return s && linkRange(s.doc, s.selection.from, s.selection.to).href;
     };
     source.wrap(wrapOn);
+    /** The code that reads and writes Markdown comes when it is first needed. */
+    const needCode = () =>
+      void code().then(() => {
+        if (!live.includes(self) || !(reading() ? !rich : raw() && !base)) return;
+        load();
+        if (takeFocus) find.focus();
+        takeFocus = false;
+      }, e => ctx.notify(`The Markdown cannot be shown: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error', area: true }));
     const load = (cause = '') => {
       let next: PMNode | undefined;
       problem.remove();
-      if (plain()) source.set(shown(textOf(ctx.data.get(doc!))));
+      if (plain() && !reading()) source.set(shown(textOf(ctx.data.get(doc!))));
+      else if (plain() && !convert) needCode();
       else if (doc) {
         try {
-          next = parse(ctx.data.get(doc));
+          next = plain() ? convert!.fromSource(shown(textOf(ctx.data.get(doc))), parse(emptyRich())) : parse(ctx.data.get(doc));
         } catch (e) {
           problem.replaceChildren(h('b', { textContent: 'This Rich Text cannot be shown' }), `${e instanceof Error ? e.message : String(e)}. It is left as it is.`);
           host.parentElement?.append(problem);
@@ -520,8 +554,7 @@ const textEditor: EditorType<TextState> = {
       }
       if (next && as === 'markdown') {
         const to = next;
-        // The code that reads and writes Markdown comes when it is first needed.
-        if (!convert) void code().then(() => (raw() && !base && live.includes(self) && (load(), takeFocus && source.focus(), (takeFocus = false))), e => ctx.notify(`The Markdown cannot be shown: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error', area: true }));
+        if (!convert) needCode();
         // What was typed here comes back as it was typed. A change from elsewhere is written out again.
         else if (!base || changedBlocks(base, to)) {
           source.set(convert.toSource(to));
@@ -531,13 +564,16 @@ const textEditor: EditorType<TextState> = {
         }
         next = undefined;
       } else base = undefined;
-      source.hide(!doc || !(plain() || base));
+      source.hide(!doc || !raw() || !(plain() || base));
       host.hidden = !next;
       if (!next) {
         closeLink();
         rich?.view.destroy();
         rich = undefined;
-      } else if (rich) rich.show(next, cause);
+      } else if (rich) {
+        rich.show(next, cause);
+        rich.relock();
+      }
       else {
         rich = createView(host, next, {
           typed: () => doc && ctx.data.defer(doc, commit),
@@ -551,12 +587,13 @@ const textEditor: EditorType<TextState> = {
           undo: () => ctx.commands.run('screen.undo'),
           redo: () => ctx.commands.run('screen.redo'),
           files: f => void insertImages(f),
-          links: { open: followLink, tip: (el, href) => void ctx.tooltips.set(el, { title: href, text: `${CLICK} to open it.` }) },
+          links: { open: followLink, tip: (el, href) => void ctx.tooltips.set(el, () => ({ title: href, text: `${reading() ? 'Click' : CLICK} to open it.` })) },
+          locked: reading,
           images: {
             get: src => (doc ? ctx.attachments.get(doc, src) : Promise.resolve(undefined)),
             onChange: f => (retry.add(f), () => void retry.delete(f)),
             resize(pos, width) {
-              if (!doc || !rich) return;
+              if (!doc || !rich || reading()) return;
               flush();
               ctx.commands.run('data.set', { doc, path: `${pointerAt(rich.view.state.doc, pos)}/attrs/width`, value: width, label: 'Resize Image' });
             },
@@ -599,13 +636,15 @@ const textEditor: EditorType<TextState> = {
 
     const self: Live = {
       doc: () => doc,
-      rich: () => rich,
+      rich: () => (reading() ? undefined : rich),
+      reading,
+      focused: () => !!(rich ? rich.view.hasFocus() : source.focused()),
       take(steps) {
         rich!.take(steps);
         saved = rich!.view.state.doc;
       },
       focus: () => find.focus(),
-      askLink: () => (raw() ? self.format({ mark: 'link' }) : askLink()),
+      askLink: () => (raw() || reading() ? self.format({ mark: 'link' }) : askLink()),
       openLink: () => followLink(linkHere()),
       goToLine(line) {
         if (!raw()) return;
@@ -614,21 +653,27 @@ const textEditor: EditorType<TextState> = {
         source.focus();
         source.select(from, from + lines[n - 1]!.length);
       },
-      askImage,
+      askImage: () => (reading() ? self.format({ insert: '' }) : askImage()),
       source: () => (doc && raw() ? source : undefined),
       format(f) {
+        if (reading()) return ctx.notify(`This is a preview, to read. To change the text, choose “${plain() ? 'Markdown' : 'Formatted'}” in the header.`, { area: true });
         if (plain()) return ctx.notify(kindNow() === TEXT ? 'This is plain text. To format it, click “Make Rich Text” in the header.' : 'This is the text of a file, which has no formats.', { area: true });
         if (base) source.edit(formatted(source.place(), f));
       },
-      view(v) {
-        if (plain()) return ctx.notify(kindNow() === TEXT ? 'This is plain text, which has no Markdown to show. “Make Rich Text” in the header changes that.' : 'This is the text of a file, which has no Markdown to show.', { area: true });
-        if (v === as) return;
+      view(to) {
+        if (plain() && !signed()) return ctx.notify(kindNow() === TEXT ? 'This is plain text, which has no other view. “Make Rich Text” in the header changes that.' : 'This is the text of a file, which has no other view.', { area: true });
+        const was = now(), v = to ?? (plain() ? (was === 'preview' ? 'markdown' : 'preview') : was === 'formatted' ? 'markdown' : 'formatted');
+        if (v === was) return;
         flush();
         closeLink();
         as = v;
+        const same = rich;
         load();
-        goToSelected();
-        takeFocus = raw() && !base;
+        // The same text in the same place: it stays where it was scrolled to.
+        if (!rich || rich !== same) goToSelected();
+        takeFocus = reading() ? !rich : raw() && !plain() && !base;
+        // Find looks in what is shown now.
+        ctx.data.show(doc);
         find.focus();
       },
     };
@@ -657,7 +702,7 @@ const textEditor: EditorType<TextState> = {
             else if (doc && !hasHeader) ctx.area.setTitle(ctx.data.info(doc)?.name ?? '');
           } else if (e.type === 'data' && e.doc === doc) load(e.cause);
           // Picked somewhere else, such as the Outliner: go there. The caret in a Text Editor also sets it.
-          else if (e.type === 'selection' && e.doc === doc && !live.some(x => x.doc() === doc && (x.rich()?.view.hasFocus() || x.source()?.focused()))) goToItem(ctx.data.selection(doc).active);
+          else if (e.type === 'selection' && e.doc === doc && !live.some(x => x.doc() === doc && x.focused())) goToItem(ctx.data.selection(doc).active);
         });
         const offFiles = ctx.attachments.onChange(() => [...retry].forEach(f => f()));
         off = () => {
@@ -674,7 +719,7 @@ const textEditor: EditorType<TextState> = {
       activate: front,
       find,
       resize: () => source.resize(),
-      getState: () => ({ doc: doc ?? null, ...(as === 'markdown' ? { view: as } : {}), ...(wrapOn ? {} : { wrap: false }) }),
+      getState: () => ({ doc: doc ?? null, ...(as === 'formatted' ? {} : { view: as }), ...(wrapOn ? {} : { wrap: false }) }),
       dispose: () => off(),
     };
   },
@@ -723,8 +768,8 @@ export function activate(ctx: PluginContext) {
 
   /** The same, where the text is being edited as it is written: its signs change, and what that makes is one step of typing. */
   const written = (f: Format) => {
-    const e = live.find(x => x.rich() || x.source());
-    if (!e?.source()) return false;
+    const e = using();
+    if (!e || e.rich()) return false;
     e.format(f);
     return true;
   };
@@ -733,7 +778,10 @@ export function activate(ctx: PluginContext) {
     ctx.commands.register<{ doc?: string }>({
       id,
       run(a) {
-        const doc = a?.doc ?? live.find(x => x.rich() || x.source())?.doc();
+        const e = a?.doc === undefined ? using() : undefined;
+        // To be read here: it says how to change it.
+        if (e?.reading()) return e.format({ insert: '' });
+        const doc = a?.doc ?? e?.doc();
         const info = doc && ctx.data.info(doc);
         if (!info) throw new Error('No Document is open in a Text Editor.');
         if (info.kind !== TEXT && info.kind !== RICH) return ctx.notify(`“${info.name}” stays as it is: its file is for another editor too.`);
@@ -759,9 +807,9 @@ export function activate(ctx: PluginContext) {
   ctx.commands.register<{ as?: View }>({
     id: 'text.view',
     run(a) {
-      const e = live.find(x => x.rich() || x.source());
+      const e = using();
       if (!e) throw new Error('No Document is open in a Text Editor.');
-      e.view(a?.as === 'formatted' || a?.as === 'markdown' ? a.as : e.source() ? 'formatted' : 'markdown');
+      e.view(a?.as === 'formatted' || a?.as === 'markdown' || a?.as === 'preview' ? a.as : undefined);
     },
   });
 
@@ -816,11 +864,11 @@ export function activate(ctx: PluginContext) {
     },
   });
   // It looks up the link, then runs `app.openLink` with its address.
-  ctx.commands.register({ id: 'text.openLink', run: () => (live.find(x => x.rich() || x.source()) ?? here().editor).openLink() });
+  ctx.commands.register({ id: 'text.openLink', run: () => (using() ?? here().editor).openLink() });
   ctx.commands.register<Partial<Range> & { images?: Picture[] }>({
     id: 'text.image',
     run(a) {
-      if (a?.doc === undefined) return (live.find(x => x.rich() || x.source()) ?? here().editor).askImage();
+      if (a?.doc === undefined) return (using() ?? here().editor).askImage();
       const images = a.images ?? [];
       change(a as Range, images.length > 1 ? `Insert ${images.length} Images` : 'Insert Image', imageEdit(images));
     },

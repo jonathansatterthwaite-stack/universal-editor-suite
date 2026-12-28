@@ -38,7 +38,7 @@ Enter and Shift+Enter work while you are in the Find bar.
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+X | Strikethrough |
 | Ctrl+K | Link |
-| Ctrl+click, Alt+Enter | Open a link |
+| Ctrl+click, Alt+Enter | Open a link. In a Preview, a click or Enter is enough |
 | Ctrl+/ | Formatted or Markdown |
 | Tab, Shift+Tab | Move a list item in or out |
 | Shift+Enter | New line in the same paragraph |

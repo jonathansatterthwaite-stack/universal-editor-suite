@@ -10,6 +10,7 @@
       {
         "id": "shapes",
         "title": "Drawing Editor",
+        "shows": ["scene"],
         "regions": [
           {
             "id": "header"

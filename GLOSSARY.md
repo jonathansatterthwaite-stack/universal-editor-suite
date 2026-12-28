@@ -220,7 +220,7 @@ A file in the Project that holds text and nothing else, such as `.txt`, `.md`, `
 _Avoid_: Text file Document, raw file
 
 **Rich Text**:
-Text with more to it: headings, formats, lists, quotes, links and pictures, without pages. A Document kind of its own, in the same Text Editor, which shows it **Formatted** or as **Markdown**: two views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
+Text with more to it: headings, formats, lists, quotes, links and pictures, without pages. A Document kind of its own, in the same Text Editor, which shows it **Formatted**, as **Markdown** or as a **Preview**, which is only for reading: three views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
 _Avoid_: Flow (its name until 2026-12-20), word document, article
 
 **Drawing**:

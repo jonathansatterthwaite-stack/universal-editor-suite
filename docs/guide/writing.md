@@ -67,8 +67,9 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
 
 - To add a link, select some words and press **Ctrl+K**, or click **Link** in the header, and type the address. Do the
   same on a link to change or remove it.
-- To open one, hold **Ctrl** (⌘ on a Mac) and click it. Or put the cursor in it and press **Alt+Enter**. Rest the
-  pointer on a link to see where it goes before you open it.
+- To open one, hold **Ctrl** (⌘ on a Mac) and click it. Or put the cursor in it and press **Alt+Enter**. In a
+  [Preview](#formatted-markdown-or-preview) a click is enough. Rest the pointer on a link to see where it goes before you
+  open it.
 - Web pages open in your browser. An address such as `notes/plan.txt` opens that file from your folder, starting where this
   Document is saved. One such as `#pictures` goes to the heading with that name.
 - Ctrl+click also works in Markdown, and on addresses written out in plain text. While the cursor is in one, the header
@@ -87,14 +88,21 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
 
 Tables.
 
-## Formatted or Markdown
+## Formatted, Markdown or Preview
 
 ![The same text as Markdown on the left and formatted on the right](images/markdown.png)
 
-With a Rich Text, **Formatted** and **Markdown** in the header, or **Ctrl+/**, switch between two ways to see the same text. Markdown shows how
-it is written: `#` for a heading, `**` around bold text, `-` for a list item. The formatting buttons and keys work in both.
+With a Rich Text, three buttons in the header choose how you see the same text:
 
-To see both at once, [split the Area](window.md) and choose another one in each. Each follows the other shortly after you
+- **Formatted** shows it as it will look, to write in.
+- **Markdown** shows how it is written: `#` for a heading, `**` around bold text, `-` for a list item. The formatting
+  buttons and keys work here too. **Ctrl+/** switches between this and Formatted.
+- **Preview** is for reading. Nothing you click or type changes the text, and a click on a link opens it. You can still
+  select, copy and find. By keyboard, **Tab** goes from link to link and **Enter** opens one.
+
+A plain text file that ends in `.md` has **Markdown** and **Preview** too.
+
+To see two at once, [split the Area](window.md) and choose another one in each. Each follows the other shortly after you
 stop typing.
 
 - What you do not touch stays as it is. What you do edit may be tidied when you come back to it: a list started with `*`

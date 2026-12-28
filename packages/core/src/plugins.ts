@@ -21,6 +21,8 @@ export interface EditorInfo {
   title: string;
   regions?: RegionSpec[];
   minSize?: { w: number; h: number };
+  /** The kinds of Document it can show, and `*` for every plain one. */
+  shows?: string[];
   /** The Plugin it comes from. */
   plugin: string;
   /** Its code, once the Plugin is active. */
@@ -146,7 +148,7 @@ export function validateManifest(m: unknown, apiVersion: string): string[] {
     });
   };
   const idTitle = (x: Record<string, unknown>) => (!str(x.id) ? 'has no id' : !str(x.title) ? 'has no title' : undefined);
-  list('editors', x => idTitle(x) ?? (x.was !== undefined && !(Array.isArray(x.was) && x.was.every(str)) ? 'has a was that is not a list of ids' : x.minSize !== undefined && !(isObj(x.minSize) && typeof x.minSize.w === 'number' && typeof x.minSize.h === 'number') ? 'has a minSize without w and h' : undefined));
+  list('editors', x => idTitle(x) ?? (x.was !== undefined && !(Array.isArray(x.was) && x.was.every(str)) ? 'has a was that is not a list of ids' : x.minSize !== undefined && !(isObj(x.minSize) && typeof x.minSize.w === 'number' && typeof x.minSize.h === 'number') ? 'has a minSize without w and h' : x.shows !== undefined && !(Array.isArray(x.shows) && x.shows.every(str)) ? 'has a shows that is not a list of Document kinds' : undefined));
   list(
     'documentKinds',
     x =>
@@ -226,7 +228,7 @@ export class PluginRegistry {
 
     const entry: Entry = { manifest: m, plugin, status: 'idle', editors: new Map(), kinds: new Map(), templates: new Map(), formats: new Map(), off: [] };
     this.entries.set(m.id, entry);
-    for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize } });
+    for (const e of c.editors ?? []) this.editorOwner.set(e.id, { plugin: m.id, info: { id: e.id, title: e.title, regions: e.regions, minSize: e.minSize, ...(e.shows ? { shows: [...e.shows] } : {}) } });
     for (const k of c.documentKinds ?? [])
       this.kindOwner.set(k.id, { plugin: m.id, title: k.title, ...(k.transient ? { transient: true } : {}), ...(k.extension ? { extension: k.extension } : {}), ...(k.plain ? { plain: true } : {}), ...(k.opens ? { opens: k.opens } : {}), ...(k.was ? { was: k.was } : {}) });
     for (const t of c.templates ?? []) this.templateOwner.set(t.id, { id: t.id, kind: t.kind, title: t.title, ...(t.open ? { open: true } : {}), plugin: m.id });

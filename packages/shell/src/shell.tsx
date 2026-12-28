@@ -37,6 +37,7 @@ import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
+import { divide, editorsFor, roomFor } from './opening';
 import { DOC_FORMAT, VIEW, createProject, endingOf, readView, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -172,6 +173,14 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
     description: 'Turn off movement in every editor. System follows the operating system’s setting.',
     options: [{ value: 'system', label: 'Same as system' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
+  'app.openIn': {
+    type: 'choice', default: 'largest', title: 'Open Documents In',
+    description: 'Where a Document opens when no editor on screen can show it.',
+    options: [
+      { value: 'largest', label: 'The largest Area' }, { value: 'split', label: 'A part of the largest Area' },
+      { value: 'workspace', label: 'A Workspace with an editor for it' }, { value: 'window', label: 'A new window' },
+    ],
+  },
   'app.undoSteps': { type: 'number', default: 200, title: 'Undo Steps', description: 'How many steps Undo keeps.', min: 10, max: 1000, step: 10 },
   'app.undoPictures': { type: 'boolean', default: true, title: 'Undo Pictures', description: 'Keep a small picture of the Workspace with each Undo step, for its tooltip in the Undo History. They are in memory only.' },
   'app.paper': {
@@ -304,10 +313,17 @@ interface Win {
   /** Move the keyboard to the next Area, or the one before with -1. */
   nextArea(by: 1 | -1): void;
   notify(msg: string, o?: { kind?: 'info' | 'error'; area?: string }): void;
-  /** Show a Document in an editor of its kind that is on screen: in `area` if it can, else the one worked in last. False if there is none. */
-  show(doc: string, area?: string): boolean;
+  /**
+   * Show a Document in an editor of its kind that is on screen: in `area` if it can, else the one worked in last. False if
+   * there is none. `made`: not in one that only shows its text.
+   */
+  show(doc: string, area?: string, made?: boolean): boolean;
   /** Show it in an editor of this type: one on screen, else a new one beside `area` (default: the one worked in). */
   showIn(doc: string, type: string, area?: string): boolean;
+  /** Show it in an editor of this type that takes the largest Area, or a part of it (`split`). */
+  open(doc: string, type: string, split: boolean): boolean;
+  /** The next editor made in this Area starts with the Document. */
+  hand(area: string, doc: string): void;
   /** Whether an editor on screen shows the Document now. */
   displays(doc: string): boolean;
   /** Its Area gets another editor: that one goes on with the Document this one shows, if it can. */
@@ -474,6 +490,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ...(k.plain ? { plain: true } : {}),
         templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
         formats: formatsOf(k.id),
+        editors: showers(k).map(e => ({ id: e.id, title: e.title })),
       })),
     place(d, item) {
       const info = store.info(d), k = info && registry.kind(info.kind);
@@ -715,18 +732,60 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   /** Show a Document on screen: where it is already, else in an editor of its kind, in this window before others. */
   function showDocument(w: Win, doc: string, area?: string): boolean {
     awaited = undefined;
-    if ((!area && w.displays(doc)) || w.show(doc, area)) return true;
+    const kind = registry.kind(store.info(doc)?.kind ?? ''), text = onlyText(doc);
     const others = [...wins.values()].filter(x => x !== w);
-    const other = others.find(x => x.displays(doc)) ?? others.find(x => x.show(doc));
-    other?.view.focus();
-    if (!other) awaited = doc;
-    return !!other;
+    // An editor made for it, if there is one, is worth opening. One that shows its text does where there is none.
+    const made = !!kind && !text && !!showers(kind)[0]?.shows?.includes(kind.id);
+    const inOne = (made: boolean) => {
+      if ((!area && w.displays(doc)) || w.show(doc, area, made)) return true;
+      const other = others.find(x => x.displays(doc)) ?? others.find(x => x.show(doc, undefined, made));
+      other?.view.focus();
+      return !!other;
+    };
+    if (inOne(made) || openAnew(w, doc) || (made && inOne(false))) return true;
+    awaited = doc;
+    return false;
+  }
+  /** What the editors of Plugins that do not say so in their manifest turned out to show, once they were on screen. */
+  const learned = new Map<string, string[]>();
+  const showsOf = (type: string) => registry.editor(type)?.shows ?? learned.get(type);
+  const showers = (kind: KindInfo, text = false) => editorsFor(registry.editors().map(e => ({ id: e.id, title: e.title, plugin: e.plugin, shows: showsOf(e.id) })), kind, text);
+  /** Text is all there is to see in it: nothing in it was understood by the editor made for its kind. */
+  const onlyText = (doc: string) => {
+    const kind = registry.kind(store.info(doc)?.kind ?? ''), data = store.get(doc) as { text?: unknown } | null | undefined;
+    return !!kind?.items && typeof data?.text === 'string' && data.text.trim() !== '' && !dataApi.items(doc).length;
+  };
+  /** Open a Document in a new editor, where the Preference `app.openIn` says. False if there is none for it. */
+  function openAnew(w: Win, doc: string, as?: string): boolean {
+    const kind = registry.kind(store.info(doc)?.kind ?? '');
+    const type = as ?? (kind && showers(kind, onlyText(doc))[0]?.id);
+    if (!type || !kind) return false;
+    const how = settings.get<string>('app.openIn');
+    if (how === 'window') {
+      const layout = createLayout({ type });
+      // A browser may refuse the window. Then it goes here.
+      void openWindow(w, false, { layout, quiet: true, size: { w: Math.min(900, w.view.outerWidth), h: Math.min(700, w.view.outerHeight) }, give: { area: Object.keys(layout.areas)[0]!, doc } }).then(x => x || w.closed || w.open(doc, type, false));
+      return true;
+    }
+    if (how === 'workspace') {
+      const to = w.main ? w : [...wins.values()].find(x => x.id === w.parent && x.main);
+      const has = (x: Workspace, can: (t: string) => boolean) => Object.values(x.layout.areas).find(a => can(a.editor.type));
+      const free = workspaces.filter(x => !shownIn(x.id));
+      const ws = free.find(x => has(x, t => t === type));
+      if (to && ws) {
+        to.hand(has(ws, t => t === type)!.id, doc);
+        to.showWorkspace(ws.id);
+        if (to !== w) to.view.focus();
+        return true;
+      }
+    }
+    return w.open(doc, type, how === 'split');
   }
   /** The same, as the user asks for it: it becomes the active one, and they are told if it cannot be seen yet. */
   function bringUp(w: Win, info: DocumentInfo, area?: string): boolean {
     store.setActive(info.id);
     const seen = showDocument(w, info.id, area);
-    if (!seen) w.notify(`No editor on screen shows ${registry.kind(info.kind)?.title ?? info.kind} Documents. “${info.name}” will show in the next one you open.`);
+    if (!seen) w.notify(`No editor here is known to show ${registry.kind(info.kind)?.title ?? info.kind} Documents. “${info.name}” will show in the next one you open that can.`);
     return seen;
   }
   command<W & { doc?: string; area?: string; editor?: string }>({
@@ -1751,11 +1810,11 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     run: a => project.closeDocs(a?.docs ?? [store.active() ?? ''].filter(Boolean)),
   });
   command<{ path: string }>({ id: 'project.keep', title: 'Don’t Delete', run: a => project.keepEntry(a.path) });
-  command<{ path: string; as?: string }>({
+  command<{ path: string; as?: string; editor?: string }>({
     id: 'project.openFile', title: 'Open File',
     run: async a => {
       const id = await project.openFile(a.path, a.as);
-      if (id) bringUp(activeWin, store.info(id)!);
+      if (id && !(a.editor && activeWin.showIn(id, a.editor))) bringUp(activeWin, store.info(id)!);
       return id ?? false;
     },
   });
@@ -1861,7 +1920,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   async function openWindow(
     from: Win | undefined,
     main: boolean,
-    o: { layout?: Layout; area?: string; workspace?: string; size?: { w: number; h: number }; bounds?: SavedWindow['bounds']; statusBar?: boolean; parent?: string; quiet?: boolean } = {},
+    o: { layout?: Layout; area?: string; workspace?: string; size?: { w: number; h: number }; bounds?: SavedWindow['bounds']; statusBar?: boolean; parent?: string; quiet?: boolean; give?: { area: string; doc: string } } = {},
   ): Promise<Win | false> {
     if (!from) return false;
     const fv = from.view;
@@ -1897,7 +1956,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       if (!o.quiet) from.notify('The new window was blocked. Allow pop-ups for this site, then try again.', { kind: 'error' });
       return false;
     }
-    const win = mountWindow(p.view, p.root, layout!, { main, workspace, statusBar: o.statusBar, parent: main ? undefined : o.parent ?? (from.main ? from.id : from.parent), onClose: () => (p.stop(), native && opts.windows!.destroy(native)) });
+    const win = mountWindow(p.view, p.root, layout!, { main, workspace, ...(o.give ? { give: o.give } : {}), statusBar: o.statusBar, parent: main ? undefined : o.parent ?? (from.main ? from.id : from.parent), onClose: () => (p.stop(), native && opts.windows!.destroy(native)) });
     focusWindow(win);
     wsChanged();
     return win;
@@ -1920,7 +1979,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     view: Window,
     rootEl: HTMLElement,
     startLayout: Layout,
-    o: { main: boolean; first?: boolean; workspace?: string; statusBar?: boolean; parent?: string; onClose?: () => void },
+    o: { main: boolean; first?: boolean; workspace?: string; statusBar?: boolean; parent?: string; give?: { area: string; doc: string }; onClose?: () => void },
   ): Win {
     const wid = `w${++winSeq}`;
     applyTheme(view, theme);
@@ -1996,7 +2055,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       /** Editors that start again because the Documents were replaced: what they showed means nothing now. */
       const restarted = new Set<string>();
       /** For an Area that gets another editor: the Document it showed. */
-      const handed = new Map<string, string | undefined>();
+      const handed = new Map<string, string | undefined>(o.give ? [[o.give.area, o.give.doc]] : []);
       /** What had the keyboard last in each Area. */
       const lastFocus = new Map<string, HTMLElement>();
       /** The user's last press was a key, not the pointer. */
@@ -2026,6 +2085,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       const pickers = new Map<string, { kind: string | readonly string[]; plain?: boolean; pick(doc: string | undefined): void }>();
       /** Whether an editor is made for this kind of Document, and whether it can show one at all. */
       const madeFor = (key: string, kind: string | undefined) => kind !== undefined && [pickers.get(key)?.kind ?? []].flat().includes(kind);
+      /** An Area that shows no Documents, such as the Outliner: people open them from it. */
+      const isTool = (a: Area) => !pickers.has(a.editor.key) && !showsOf(a.editor.type)?.length;
       const picks = (key: string, kind: string | undefined) => madeFor(key, kind) || (kind !== undefined && !!pickers.get(key)?.plain && !!registry.kind(kind)?.plain);
       const makeContext = (key: string, type: string): EditorContext => ({
         commands: {
@@ -2056,6 +2117,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             shownSubs.get(key)?.forEach(f => f());
           },
           selector: (el, o) => {
+            learned.set(type, [...[o.kind].flat(), ...(o.plain ? ['*'] : [])]);
             const subs = shownSubs.get(key) ?? shownSubs.set(key, new Set()).get(key)!;
             pickers.set(key, o);
             // One asked for before there was an editor for it. Not at once: this editor is still being set up.
@@ -2120,15 +2182,15 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
 
       // ---- layout state ----
       // One Minimum size rule for every Area: the shell's floor, raised by the Editor type's own minimum.
-      const minPx = (a: Area) => {
-        const t = registry.editor(a.editor.type)?.minSize;
+      const minPx = (type: string) => {
+        const t = registry.editor(type)?.minSize;
         return { w: Math.max(baseMin.w, t?.w ?? 0), h: Math.max(baseMin.h, t?.h ?? 0) };
       };
       const minFor = (a: Area) => {
-        const m = minPx(a);
+        const m = minPx(a.editor.type);
         return { w: m.w / Math.max(sizeNow.w, 1), h: m.h / Math.max(sizeNow.h, 1) };
       };
-      const fit = (l: Layout) => (sizeNow.w > 0 ? resolveWindowResize(l, sizeNow, minPx) : l);
+      const fit = (l: Layout) => (sizeNow.w > 0 ? resolveWindowResize(l, sizeNow, a => minPx(a.editor.type)) : l);
       function show(l: Layout) {
         // An Undo step can belong to a window that has been closed since.
         if (closed) return;
@@ -2182,6 +2244,14 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const apply = (l: Layout) => (target ? applyLayout(target, l) : show(fit(l)));
         undo.push({ label, undo: () => apply(base), redo: () => apply(after) });
         return true;
+      }
+
+      /** Split an Area for an editor of this type, which starts with the Document. */
+      function beside(l: Layout, from: string, doc: string, type: string): Layout | LayoutError {
+        // No room for two: it takes the place of this one.
+        const to = divide(l, from, sizeNow, minPx(l.areas[from]!.editor.type), minPx(type)) ?? { layout: l, area: from };
+        handed.set(to.area, doc);
+        return switchEditor(to.layout, to.area, type);
       }
 
       // ---- notifications (§7.5) ----
@@ -2606,14 +2676,13 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
           const key = current.areas[area ?? '']?.editor.key ?? '';
           return store.info(shownDoc.get(key) ?? '')?.kind ?? [pickers.get(key)?.kind ?? []].flat()[0];
         },
-        show(doc, area) {
+        show(doc, area, made) {
           const kind = store.info(doc)?.kind;
           const can = Object.values(current.areas).filter(a => picks(a.editor.key, kind));
           // One made for it before one that shows its text, unless text is all there is to see.
-          const data = store.get(doc) as { text?: unknown } | null | undefined;
-          const onlyText = !!registry.kind(kind ?? '')?.items && typeof data?.text === 'string' && data.text.trim() !== '' && !dataApi.items(doc).length;
-          const first = can.filter(a => madeFor(a.editor.key, kind) !== onlyText);
-          const at = can.some(a => a.id === area) || !first.length ? can : first;
+          const text = onlyText(doc);
+          const first = can.filter(a => madeFor(a.editor.key, kind) !== text);
+          const at = made ? first : can.some(a => a.id === area) || !first.length ? can : first;
           const a = [area, ...lastUsed].map(id => at.find(x => x.id === id)).find(x => x) ?? at[0];
           if (a) pickers.get(a.editor.key)!.pick(doc);
           return !!a;
@@ -2626,18 +2695,26 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
             if (!has) pickers.get(a.editor.key)!.pick(doc);
             return true;
           }
-          const from = targetArea(area), r = rectOf(current, current.areas[from]!);
-          const wide = (r.x1 - r.x0) * sizeNow.w >= (r.y1 - r.y0) * sizeNow.h;
+          const from = targetArea(area);
+          // A tool such as the Outliner is not what it belongs beside.
+          if (area === undefined && isTool(current.areas[from]!)) return openAnew(win, doc, type);
           return commit(`Open ${typeTitle(type)}`, l => {
-            let to = from, next: Layout | LayoutError = l.maximized ? toggleMaximize(l, from) : l;
-            if (isError(next)) return next;
-            const split = splitArea(next, from, wide ? 'vertical' : 'horizontal', 0.5, { min: minFor });
-            // No room for two: it takes the place of this one.
-            if (!isError(split)) (to = Object.keys(split.areas).find(id => !(id in l.areas))!), (next = split);
-            handed.set(to, doc);
-            return switchEditor(next, to, type);
+            const back = l.maximized ? toggleMaximize(l, from) : l;
+            return isError(back) ? back : beside(back, from, doc, type);
           });
         },
+        open(doc, type, split) {
+          return commit(`Open ${typeTitle(type)}`, l => {
+            const to = roomFor(l, sizeNow, targetArea(), isTool);
+            if (to.alone || split) {
+              const back = to.layout.maximized ? toggleMaximize(to.layout, to.area) : to.layout;
+              return isError(back) ? back : beside(back, to.area, doc, type);
+            }
+            handed.set(to.area, doc);
+            return switchEditor(to.layout, to.area, type);
+          });
+        },
+        hand: (area, doc) => void handed.set(area, doc),
         handOver: area => void handed.set(area, shownDoc.get(current.areas[area]?.editor.key ?? '')),
         displays: doc => Object.values(current.areas).some(a => pickers.has(a.editor.key) && shownDoc.get(a.editor.key) === doc),
         pickSplit,
