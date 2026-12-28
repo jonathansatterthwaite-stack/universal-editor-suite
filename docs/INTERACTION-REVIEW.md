@@ -38,7 +38,7 @@ Try each of these, and write down what happened, not what the code should do.
 
 **Fix** what is small and has one obvious answer. **Propose** what needs a decision, with a recommendation. Number the findings I1, I2… and never reuse a number.
 
-Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. A fourteenth (2026-12-23), for [opening model files](#fourteenth-review-opening-model-files-2026-12-23): I94 and I95 are applied. A fifteenth (2026-12-23), for [what was open](#fifteenth-review-what-was-open-2026-12-23): I15, I17, I27, I29, I37–I39, I63, I73, I77, I96–I101 are applied. A sixteenth (2026-12-24), for [the Plot](#sixteenth-review-the-plot-2026-12-24): I103–I106 are applied. A seventeenth (2026-12-28), for [opening and reading](#seventeenth-review-opening-and-reading-2026-12-28): I108–I116 are applied. I16, I26, I28, I30, I62, I68–I70, I78, I87, I88 and I102 are open.
+Reviews so far: the first (2026-12-20), over the whole app: I1–I8 are applied. A second (2026-12-20), for the Text Editor and the standards: I10, I12 and I18–I21 are applied. A third (2026-12-20), for the Outliner as one tree: I11 and I22–I25 are applied. A fourth (2026-12-20), for [text files](#fourth-review-text-files-2026-12-20): I31 and I32 are applied. A fifth (2026-12-20), for [data as code](#fifth-review-data-as-code-2026-12-20): I33–I36 are applied. A sixth (2026-12-20), for [what had no control](#sixth-review-what-had-no-control-2026-12-20): I40–I46 are applied, and since then I47–I50. A seventh (2026-12-23), for [editing every property](#seventh-review-editing-every-property-2026-12-23): I51–I58 are applied. An eighth (2026-12-23), for [timelines](#eighth-review-timelines-2026-12-23): I59–I61 are applied. A ninth (2026-12-23), for [copy and paste](#ninth-review-copy-and-paste-2026-12-23): I9 and I64–I67 are applied. A tenth (2026-12-23), for [Projects](#tenth-review-projects-2026-12-23): I13, I71 and I72 are applied. An eleventh (2026-12-23), for [links](#eleventh-review-links-2026-12-23): I14 and I74–I76 are applied. A twelfth (2026-12-23), for [the 3D Viewer](#twelfth-review-the-3d-viewer-2026-12-23): I79–I84 are applied. A thirteenth (2026-12-23), for [dragging in the 3D view](#thirteenth-review-dragging-in-the-3d-view-2026-12-23): I85, I89–I91 and I93 are applied. A fourteenth (2026-12-23), for [opening model files](#fourteenth-review-opening-model-files-2026-12-23): I94 and I95 are applied. A fifteenth (2026-12-23), for [what was open](#fifteenth-review-what-was-open-2026-12-23): I15, I17, I27, I29, I37–I39, I63, I73, I77, I96–I101 are applied. A sixteenth (2026-12-24), for [the Plot](#sixteenth-review-the-plot-2026-12-24): I103–I106 are applied. A seventeenth (2026-12-28), for [opening and reading](#seventeenth-review-opening-and-reading-2026-12-28): I108–I116 are applied. An eighteenth (2026-12-28), for [Markdown files and file types](#eighteenth-review-markdown-files-and-file-types-2026-12-28): I30 and I117–I120 are applied. I16, I26, I28, I62, I68–I70, I78, I87, I88, I102 and I121 are open.
 
 # First review: the whole app (2026-12-20)
 
@@ -207,10 +207,12 @@ Tried in a browser and in the desktop window, on a folder with Windows line endi
 
 **Applied:** **Close** in the Outliner, the selector and the File menu, for any Document whose file is saved. It stays in the tree as a file. The same for the whole Project is I13.
 
-## I30. Formatting a Markdown file changes what file it is (open)
+## I30. Formatting a Markdown file changes what file it is (applied)
 **Found:** **Make Rich Text** on `notes.md` makes the next save replace it by `notes.richtext.json`. Someone with a folder of Markdown expects to write in it formatted, and to keep the `.md`.
 
 **Applied:** the app says what the next save will do, and how to go back. **Proposed:** Formatted as a view of the Markdown file itself, as Markdown is a view of Rich Text now. What Markdown cannot say, such as the width of a picture, needs a decision.
+
+**Applied** (2026-12-28): a Rich Text is a Markdown file. Formatted, Markdown and Preview are three views of it, and only the words that were edited change in the file. A picture's width is written as `<img>`, which Markdown allows.
 
 ## I31. A name lost its ending (applied)
 **Found:** typing `notes` as a new name for `todo.md` would have made it a file of no known type. A copy was called `todo.md.001`.
@@ -530,3 +532,15 @@ Tried in the app with a mouse and by keyboard: opening Rich Text, data, a broken
 | I114 | Find offered Replace in Preview, where it can do nothing | Applied: it is left out there |
 | I115 | In an Area half a window wide, the third view was cut off behind » | Applied: the Document’s name gives way first, in every editor |
 | I116 | An empty list in an empty list in an empty list came back from Markdown as a line across the page. The tests found it | Applied: the innermost gets another sign |
+
+## Eighteenth review: Markdown files and file types (2026-12-28)
+
+Tried in the app with a mouse and by keyboard, in a folder with real guides, a file with HTML in it, an old `.richtext.json`, YAML and JSON: opening each, typing, tables, a pasted picture, Undo, all three views, two Areas on one Document, Find and Replace, links between files, making an old Rich Text a Markdown file, and moving endings from one editor to another. After each Save the file was compared with what it was. Not tried: touch, a screen reader, the desktop window, macOS and Linux.
+
+| | Found | Outcome |
+|---|---|---|
+| I117 | After **Table** the caret stayed above the new table, so typing went there | Applied: it goes to the first cell |
+| I118 | The menu of the Document selector still offered a new Rich Text of the old kind | Applied: only what is made now |
+| I119 | A pasted picture was written with its width, which makes it HTML in the file | Applied: a width only when it is given one |
+| I120 | `txt` typed without its dot, or an ending already in another box | Applied: both mean what they say, and the ending leaves the other box |
+| I121 | A list of tasks shows `[ ]` and `[x]`, also in Preview | Open: boxes to tick |

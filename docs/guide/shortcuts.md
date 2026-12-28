@@ -40,7 +40,8 @@ Enter and Shift+Enter work while you are in the Find bar.
 | Ctrl+K | Link |
 | Ctrl+click, Alt+Enter | Open a link. In a Preview, a click or Enter is enough |
 | Ctrl+/ | Formatted or Markdown |
-| Tab, Shift+Tab | Move a list item in or out |
+| Tab, Shift+Tab | Move a list item in or out. In a table, go to the next cell or the one before |
+| Enter in a table | Go to the cell below, and from the last row out of the table |
 | Shift+Enter | New line in the same paragraph |
 
 There are also [things to type](writing.md#type-it-instead) at the start of a line.

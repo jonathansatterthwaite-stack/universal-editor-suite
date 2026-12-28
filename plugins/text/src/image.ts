@@ -42,12 +42,13 @@ export function imageView(node: PMNode, view: EditorView, pos: () => number | un
   const missing = (on: boolean) => {
     dom.classList.toggle('missing', on);
     const src = String(node.attrs.src);
-    none.textContent = on ? (isAttachment(src) ? `Image not found: ${src.slice('attachment:'.length)}` : 'This image is not part of the Project, so it is not loaded.') : '';
+    const about = node.attrs.alt ? `${node.attrs.alt}\n` : '';
+    none.textContent = on ? (isAttachment(src) ? `${about}Image not found: ${src.slice('attachment:'.length)}` : `${about}This image is not part of the Project, so it is not loaded.`) : '';
   };
   const load = async () => {
     const src: unknown = node.attrs.src;
     shown = src;
-    const file = isAttachment(src) ? await host.get(src).catch(() => undefined) : undefined;
+    const file = isAttachment(src) || /^data:/i.test(String(src)) ? await host.get(String(src)).catch(() => undefined) : undefined;
     if (gone || node.attrs.src !== src) return;
     free();
     if (!file) return missing(true);

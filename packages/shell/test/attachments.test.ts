@@ -12,6 +12,10 @@ const png = (s: string) => new Blob([s], { type: 'image/png' });
 describe('references', () => {
   it('are found anywhere in the data, and nowhere else', () => {
     expect([...attachmentsIn({ a: ['attachment:images/a.png', { b: 'attachment:b.png' }], c: 'see attachment:no.png', d: null, e: 3 })]).toEqual(['attachment:images/a.png', 'attachment:b.png']);
+    // A file that is its text has the path itself. Only the app's own files have a fingerprint in their name.
+    const text = '![](images/My%20tank-0ea042005795.png) <img src="../images/b-0123456789ab.svg"> ![](images/mine.png) ![](https://x.y/images/c-0123456789ab.png) [a](files/d-0123456789ab.pdf) images/%zz-0123456789ab.png';
+    expect([...attachmentsIn({ text })]).toEqual(['attachment:images/My tank-0ea042005795.png', 'attachment:../images/b-0123456789ab.svg', 'attachment:files/d-0123456789ab.pdf']);
+    expect([...attachmentsIn({ other: text })]).toEqual([]);
   });
   it('stay inside the Project', () => {
     expect(attachmentPath('art/old', 'attachment:images/a.png')).toBe('art/old/images/a.png');

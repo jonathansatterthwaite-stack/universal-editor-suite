@@ -18,12 +18,12 @@ describe('the example Documents', () => {
     expect(seen).toBeGreaterThan(0);
   });
   it('are all offered', () => {
-    expect(files.filter(f => /\.(json|txt|py)$/.test(f) && !f.endsWith('.view.json'))).toHaveLength(templates.length);
+    expect(files.filter(f => /\.(json|txt|py|md)$/.test(f) && !f.endsWith('.view.json'))).toHaveLength(templates.length);
   });
   it('have data that is all read, with settings that are about it', () => {
     for (const t of templates) {
       const { text, beside } = t.data() as { text?: string; beside?: { schemas: Record<string, { bind: Record<string, string> }> } };
-      if (text === undefined || t.id === 'examples.notes') continue;
+      if (text === undefined || ['examples.notes', 'examples.guide'].includes(t.id)) continue;
       const p = read(text, 'py');
       expect([p.problem, p.more && !text.includes('class ')], t.id).toEqual([undefined, false]);
       for (const s of Object.values(beside?.schemas ?? {})) for (const n of [s.bind.nodes, s.bind.connections]) expect(p.list.map(x => x.name)).toContain(n);

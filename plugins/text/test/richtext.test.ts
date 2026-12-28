@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import file from '../../example-documents/project/Field guide.richtext.json';
+import file from './fixtures/Field guide.richtext.json';
 import type { Json } from '@chimerikal/plugin-api';
 import { findMatches } from '../../../packages/core/src/find';
 import { changedBlocks, count, describe as panels, edited, emptyRich, hasMark, headings, imageEdit, images, markEdit, numberedAt, outline, parse, pointerAt, positionOf, safeHref, settle, textEdit, textRuns, styleAt, styleEdit, wrapEdit, wrapsAt, type Edit, type StyleName, type WrapName } from '../src/model';
@@ -64,7 +64,7 @@ describe('pictures', () => {
     const one = go(rich(p('ab')), 2, 2, imageEdit([{ src: moon, width: 300.4 }, { src: moon }]));
     expect(one).toEqual(rich({ type: 'paragraph', content: [{ type: 'text', text: 'a' }, pic(moon, '', 300), pic(moon), { type: 'text', text: 'b' }] }));
     expect(go(rich(p('one'), p('two')), 2, 8, imageEdit([{ src: moon }])).content).toHaveLength(1);
-    const code = { type: 'codeblock', content: [{ type: 'text', text: 'x = 1' }] };
+    const code = { type: 'codeblock', attrs: { language: '' }, content: [{ type: 'text', text: 'x = 1' }] };
     expect(go(rich(code), 3, 3, imageEdit([{ src: moon }]))).toEqual(rich(code, { type: 'paragraph', content: [pic(moon)] }));
     // Lists selected with nothing after them but a rule: what is selected then is the rule, not a place in text.
     const inner = { type: 'bullets', content: [{ type: 'item', content: [p('b')] }] }, rule = { type: 'rule' };
@@ -121,8 +121,8 @@ describe('Find and Replace', () => {
     expect(go(d, 0, 0, textEdit(ranges(d, 'ab'), 'x'))).toEqual(rich(para(t('x'), image, t('x'), { type: 'break' }, t('x'))));
   });
   it('a paragraph that loses all its text stays, in lists and tables of code too', () => {
-    const d = rich(para(t('gone')), { type: 'bullets', content: [{ type: 'item', content: [para(t('gone'))] }] }, { type: 'codeblock', content: [t('gone\ngone')] });
-    expect(go(d, 0, 0, textEdit(ranges(d, 'gone'), ''))).toEqual(rich(para(), { type: 'bullets', content: [{ type: 'item', content: [para()] }] }, { type: 'codeblock', content: [t('\n')] }));
+    const d = rich(para(t('gone')), { type: 'bullets', content: [{ type: 'item', content: [para(t('gone'))] }] }, { type: 'codeblock', attrs: { language: '' }, content: [t('gone\ngone')] });
+    expect(go(d, 0, 0, textEdit(ranges(d, 'gone'), ''))).toEqual(rich(para(), { type: 'bullets', content: [{ type: 'item', content: [para()] }] }, { type: 'codeblock', attrs: { language: '' }, content: [t('\n')] }));
   });
   it('refuses places that are not in one piece of text', () => {
     const d = rich(para(t('one')), para(t('two')));
@@ -169,7 +169,7 @@ describe('what its Commands do', () => {
     const h = go(d, 2, 8, styleEdit('heading2'));
     expect(h.content.map((b: { type: string }) => b.type)).toEqual(['heading', 'heading']);
     expect(styleAt(parse(h), 2)).toBe('heading2');
-    expect(go(d, 1, 1, styleEdit('codeblock')).content[0]).toEqual({ type: 'codeblock', content: [{ type: 'text', text: 'one' }] });
+    expect(go(d, 1, 1, styleEdit('codeblock')).content[0]).toEqual({ type: 'codeblock', attrs: { language: '' }, content: [{ type: 'text', text: 'one' }] });
     expect(() => styleEdit('huge' as StyleName)).toThrow(/no style/);
   });
 

@@ -425,7 +425,7 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     }
     /** New Document: an empty one of each kind, then the templates, with their kind beside them. */
     const newItems = (dir: string): MenuItemSpec[] => {
-      const kinds = ctx.data.kinds().filter(k => !k.transient);
+      const kinds = ctx.data.kinds().filter(k => !k.transient && !k.retired);
       const make = (a: object) => () => void run('data.new', { ...a, show: true, ...(dir ? { dir } : {}) });
       const templates = kinds.flatMap(k => k.templates.map(t => ({ label: t.title, detail: k.title, run: make({ template: t.id }) })));
       return [
@@ -450,6 +450,15 @@ export const outlinerEditor: EditorType<OutlinerState> = {
     /** The other kinds of Document a file can be opened as, such as a model as text. */
     const openAs = (path: string, now = ctx.project.opensAs(path)[0]): MenuItemSpec[] =>
       ctx.project.opensAs(path).flatMap(k => (k === now ? [] : [{ label: `Open as ${ctx.data.kinds().find(x => x.id === k)?.title ?? k}`, run: () => run('project.openFile', { path, as: k }) }]));
+    /** Which editor files with this ending open in, from now on. */
+    const typeMenu = (at: { x: number; y: number }, path: string, then?: () => unknown): MenuItemSpec[] => {
+      const t = ctx.project.opensIn(path);
+      if (!t || t.editors.length < 2) return [];
+      return [{
+        label: `Open ${t.ending} Files In…`,
+        run: () => ctx.menu.open(at, [{ header: `Files that end in ${t.ending} open in` }, ...t.editors.map(e => ({ label: e.title, checked: e.id === t.editor, run: () => (e.id === t.editor || run('project.fileType', { ending: t.ending, editor: e.id }), void then?.()) }))]),
+      }];
+    };
     /** One for each editor that can show a kind of Document. The first is the one a double-click opens. */
     const showIn = (word: 'Open' | 'Show', kind: string | undefined, usual: () => unknown, go: (editor: string) => unknown): MenuItemSpec[] => {
       const all = ctx.data.kinds().find(k => k.id === kind)?.editors ?? [];
@@ -467,14 +476,14 @@ export const outlinerEditor: EditorType<OutlinerState> = {
       const make = ['separator' as const, ...newItems(r && ready() ? dropDir(r) : '')];
       if (!r) return ctx.menu.open(at, [...make.slice(1), ...folderItems()]);
       if (r.change === 'deleted') return ctx.menu.open(at, [{ header: r.name }, { label: 'Don’t Delete', detail: 'Or it goes at the next Save', run: () => run('project.keep', { path: r.path }) }, ...make]);
-      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [...showIn('Open', ctx.project.opensAs(r.path!)[0], () => openRow(r), editor => run('project.openFile', { path: r.path, editor })), ...openAs(r.path!)] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
+      if (!r.doc) return ctx.menu.open(at, [{ header: r.name }, ...(r.kind === 'file' ? [...showIn('Open', ctx.project.opensAs(r.path!)[0], () => openRow(r), editor => run('project.openFile', { path: r.path, editor })), ...openAs(r.path!), ...typeMenu(at, r.path!, () => openRow(r))] : []), { label: 'Rename', detail: 'F2', run: () => startRename(r.key) }, ...placed, ...make]);
       const file = r.path ?? (ready() ? ctx.project.pathOf(r.doc) : undefined);
       const d = r.doc, about = ctx.data.info(d), own = rowOf(docKey(d)), isDoc = r.item === undefined, edits = ctx.data.editMenu();
       const formats = ctx.data.kinds().find(k => k.id === about?.kind)?.formats.filter(f => f.export) ?? [];
       ctx.menu.open(at, [
         { header: about?.name ?? 'Document' },
         ...showIn('Show', about?.kind, () => run('data.show', { doc: d }), editor => run('data.show', { doc: d, editor })),
-        ...(file && isDoc ? openAs(file, about?.kind) : []),
+        ...(file && isDoc ? [...openAs(file, about?.kind), ...typeMenu(at, file)] : []),
         ...(ctx.project.canClose(d) ? [{ label: isDoc ? 'Close' : 'Close Document', run: () => close([d]) }] : []),
         ...(isDoc || !edits.length ? [] : ['separator' as const, ...edits, 'separator' as const]),
         ...(isDoc || !canRename(r) ? [] : [{ label: 'Rename', detail: 'F2', run: () => startRename(r.key) }]),

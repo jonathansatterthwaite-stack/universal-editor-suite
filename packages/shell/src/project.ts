@@ -190,6 +190,8 @@ export interface ProjectDeps {
    * gives becomes a Document that has no file of its own until the user changes it.
    */
   look?: (name: string) => { kind: string; read(folder: string, path: string): Promise<{ name: string; data: Json }> } | undefined;
+  /** The kind of Document that a file becomes by its name, as Preferences say. `null`: none. */
+  fileKind?: (name: string) => string | null;
   /** Documents were replaced: editors showing the old ones should start again. */
   replaced: () => void;
 }
@@ -218,7 +220,7 @@ const SKIP = (name: string) => name.startsWith('.') || name === 'node_modules';
 const MAX_DEPTH = 8;
 const MAX_ENTRIES = 5000;
 
-export interface HostProject extends ProjectService {
+export interface HostProject extends Omit<ProjectService, 'opensIn'> {
   snapshot(): SavedProject;
   restore(s: SavedProject): void;
   saveAs(): Promise<boolean>;
@@ -765,8 +767,10 @@ export function createProject(d: ProjectDeps): HostProject {
     const name = baseOf(path), ofDoc = kindOfFile(name, docEndings());
     if (ofDoc) return [ofDoc.kind];
     const plain = [...d.kinds().values()].filter(k => k.plain);
+    const own = d.fileKind?.(name);
+    if (own === null) return [];
     const kind = kindOfFile(name, plain.flatMap(k => [k.extension!, ...(k.opens ?? []).filter(e => e !== '*')].map(extension => ({ id: k.id, extension }))))?.kind ?? plain.find(k => k.opens?.includes('*'))?.id;
-    return [...new Set([d.look?.(name)?.kind, kind])].filter(k => k !== undefined);
+    return [...new Set([own, d.look?.(name)?.kind, kind])].filter(k => k !== undefined);
   }
   function openFile(path: string, as?: string): Promise<string | undefined> {
     const doc = docsByPlace().get(path);
@@ -785,7 +789,7 @@ export function createProject(d: ProjectDeps): HostProject {
     if (kindAt(path) !== 'file' || at === undefined) return no(unseen(path));
     const ofDoc = kindOfFile(name, docEndings());
     const kinds = opensAs(path), kind = as ?? kinds[0];
-    if (!kind || !kinds.includes(kind)) return no(`No editor here opens “${name}”.`);
+    if (!kind || !kinds.includes(kind)) return no(`No editor here opens “${name}”. Preferences › File Types says which editor opens which files.`);
     const look = ofDoc ? undefined : d.look?.(name);
     if (look && look.kind === kind)
       try {

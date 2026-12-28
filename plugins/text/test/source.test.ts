@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Json } from '@chimerikal/plugin-api';
-import file from '../../example-documents/project/Field guide.richtext.json';
+import file from './fixtures/Field guide.richtext.json';
 import { fromSource, headingsIn, toSource } from '../src/formats';
 import { parse } from '../src/model';
 import { addressAt, formatted, type Format } from '../src/source';

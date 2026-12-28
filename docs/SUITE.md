@@ -200,7 +200,7 @@ them as ordering, not promises.
   the browser's own spellcheck.
 - **Images:** inline, stored as image files next to the Document. *Built* (2026-12-18): from a file, pasted or
   dropped, with a width and a description.
-- **Tables:** grids inside the flow, holding values only (no formulas), with
+- **Tables** (*built*, 2026-12-28, as Markdown has them: rows, columns and what side the text is on): grids inside the flow, holding values only (no formulas), with
   whole-cell styling, merged cells, borders and shading.
 - **Files:** new/open/save/save as, recent files, crash recovery.
 - **Import/export:** Markdown, HTML, plain text, from the menu or dropped on the app with their pictures (*built*, 2026-12-19: PLAN.md §7.10). PDF via print (*built*, 2026-12-19: PLAN.md §7.11).

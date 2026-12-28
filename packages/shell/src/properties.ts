@@ -135,6 +135,7 @@ export function createProperties(
   function preferencePanels(): HostPanel[] {
     const by = new Map<string, HostField[]>();
     for (const { key, owner, spec } of settings.list()) {
+      if (spec.hidden) continue;
       const fields = by.get(owner) ?? by.set(owner, []).get(owner)!;
       fields.push({
         label: spec.title,

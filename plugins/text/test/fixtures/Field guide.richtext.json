@@ -258,6 +258,9 @@
       },
       {
         "type": "codeblock",
+        "attrs": {
+          "language": ""
+        },
         "content": [
           {
             "type": "text",

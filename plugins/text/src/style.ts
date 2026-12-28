@@ -26,6 +26,13 @@ const CSS = `
 .fl-follow .fl-doc a, .fl-doc.fl-locked a { cursor: pointer; }
 .fl-doc.fl-locked { caret-color: transparent; }
 .fl-doc.fl-locked .fl-img-size { display: none; }
+.fl-doc pre[data-language] { position: relative; }
+.fl-doc pre[data-language]::after { content: attr(data-language); position: absolute; top: 4px; inset-inline-end: 8px; color: var(--text-dim); font: 11px/1.4 var(--font); pointer-events: none; }
+.fl-doc pre[data-language='<>']::after { content: 'HTML'; } .fl-doc pre[data-language='---']::after { content: 'Settings of this file'; }
+.fl-doc table { border-collapse: collapse; margin: 0 0 .9em; max-width: 100%; }
+.fl-doc td { position: relative; min-width: 3em; padding: .3em .7em; border: 1px solid var(--border); vertical-align: top; }
+.fl-doc tr:first-child > td { background: var(--field-bg); font-weight: 600; }
+.fl-html { padding: 0 .2em; border-radius: 3px; background: var(--field-bg); color: var(--text-dim); font: .85em var(--mono); }
 .fl-doc hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--border); }
 .fl-img { position: relative; display: inline-block; max-width: 100%; vertical-align: baseline; line-height: 0; cursor: default; }
 .fl-img img { max-width: 100%; height: auto; border-radius: 2px; -webkit-user-drag: none; }
@@ -33,7 +40,7 @@ const CSS = `
 .fl-img-size { position: absolute; inset-inline-end: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); border: 1px solid var(--area-bg); cursor: nwse-resize; touch-action: none; display: none; }
 .fl-img:dir(rtl) .fl-img-size { cursor: nesw-resize; }
 .fl-img.ProseMirror-selectednode .fl-img-size { display: block; }
-.fl-img-none { display: none; min-width: 120px; padding: 14px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); font-size: 12px; line-height: 1.4; text-align: center; }
+.fl-img-none { display: none; min-width: 120px; padding: 14px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-dim); font-size: 12px; line-height: 1.4; text-align: center; white-space: pre-line; }
 .fl-img.missing img, .fl-img.missing .fl-img-size { display: none; } .fl-img.missing .fl-img-none { display: block; }
 .fl-found { background: color-mix(in srgb, var(--warn) 32%, transparent); border-radius: 2px; }
 .fl-found-now { background: var(--warn); color: var(--area-bg); }

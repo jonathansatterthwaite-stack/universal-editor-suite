@@ -6,7 +6,7 @@ import type { Json, OutlineItem, PropertyPanel } from '@chimerikal/plugin-api';
 import { Fragment, Schema, type Attrs, type Node as PMNode } from 'prosemirror-model';
 import { lift, setBlockType, wrapIn } from 'prosemirror-commands';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
-import { EditorState, TextSelection, type Command } from 'prosemirror-state';
+import { EditorState, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { liftTarget, type Step } from 'prosemirror-transform';
 
 /** An address a link may have: the web, mail, telephone, or a place relative to the Document. Never code. */
@@ -17,7 +17,7 @@ export function safeHref(href: unknown): string | undefined {
   return h && (!scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme)) ? h : undefined;
 }
 
-/** The pictures' references are the host's (`attachment:…`); any other address is shown as missing, never fetched. */
+/** The pictures' references are the host's (`attachment:…`); one from the web, which a Markdown file may have, is never fetched. */
 export const isAttachment = (src: unknown): src is string => typeof src === 'string' && src.startsWith('attachment:');
 /** A picture's width in pixels, or null for its own size. */
 const widthOf = (w: unknown) => (Number(w) >= 1 ? Math.min(Math.round(Number(w)), 10000) : null);
@@ -25,6 +25,9 @@ const widthOf = (w: unknown) => (Number(w) >= 1 ? Math.min(Math.round(Number(w))
 /** Each paragraph finds its own direction from its text. */
 const auto = { dir: 'auto' };
 const levels = [1, 2, 3, 4, 5, 6];
+/** Code that is not in a language: HTML of a Markdown file, as it is there, and the settings some apps put first in one. */
+export const HTML = '<>', FRONT = '---';
+const ALIGNS = ['left', 'center', 'right'];
 const simple = (tag: string, ...others: string[]) => ({ parseDOM: [tag, ...others].map(t => ({ tag: t })), toDOM: () => [tag, 0] as const });
 
 export const schema = new Schema({
@@ -36,7 +39,11 @@ export const schema = new Schema({
       parseDOM: levels.map(level => ({ tag: `h${level}`, attrs: { level } })),
       toDOM: n => [`h${levels.includes(n.attrs.level) ? n.attrs.level : 6}`, auto, 0],
     },
-    codeblock: { group: 'block', content: 'text*', marks: '', code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
+    codeblock: {
+      group: 'block', content: 'text*', marks: '', code: true, defining: true, attrs: { language: { default: '', validate: 'string' } },
+      parseDOM: [{ tag: 'pre', preserveWhitespace: 'full', getAttrs: el => ({ language: el.getAttribute('data-language') ?? /(?:^|\s)lang(?:uage)?-(\S+)/.exec(el.querySelector('code')?.className ?? '')?.[1] ?? '' }) }],
+      toDOM: n => ['pre', n.attrs.language ? { 'data-language': n.attrs.language } : {}, ['code', 0]],
+    },
     quote: { group: 'block', content: 'block+', defining: true, ...simple('blockquote') },
     bullets: { group: 'block', content: 'item+', ...simple('ul') },
     numbers: {
@@ -45,6 +52,14 @@ export const schema = new Schema({
       toDOM: n => ['ol', n.attrs.start === 1 ? {} : { start: n.attrs.start }, 0],
     },
     item: { content: 'paragraph block*', defining: true, parseDOM: [{ tag: 'li' }], toDOM: () => ['li', auto, 0] },
+    // The first row is the head: what the columns are.
+    table: { group: 'block', content: 'row+', isolating: true, parseDOM: [{ tag: 'table' }], toDOM: () => ['table', ['tbody', 0]] },
+    row: { content: 'cell+', parseDOM: [{ tag: 'tr' }], toDOM: () => ['tr', 0] },
+    cell: {
+      content: 'inline*', isolating: true, attrs: { align: { default: null, validate: 'string|null' } },
+      parseDOM: ['td', 'th'].map(tag => ({ tag, getAttrs: el => (a => ({ align: ALIGNS.includes(a) ? a : null }))((el as HTMLElement).style.textAlign || (el.getAttribute('align') ?? '').toLowerCase()) })),
+      toDOM: n => ['td', { ...auto, ...(ALIGNS.includes(n.attrs.align) ? { style: `text-align:${n.attrs.align}` } : {}) }, 0],
+    },
     rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
     image: {
       group: 'inline', inline: true, draggable: true,
@@ -52,10 +67,12 @@ export const schema = new Schema({
       parseDOM: [{ tag: 'img[data-attachment]', getAttrs: el => {
         const src = el.getAttribute('data-attachment');
         return isAttachment(src) ? { src, alt: el.getAttribute('alt') ?? '', width: widthOf(el.getAttribute('width')) } : false;
-      } }],
-      toDOM: n => ['img', { 'data-attachment': n.attrs.src, alt: n.attrs.alt, ...(n.attrs.width ? { width: n.attrs.width } : {}) }],
+      } }, { tag: 'img[data-src]', getAttrs: el => ({ src: el.getAttribute('data-src')!, alt: el.getAttribute('alt') ?? '', width: widthOf(el.getAttribute('width')) }) }],
+      toDOM: n => ['img', { [isAttachment(n.attrs.src) ? 'data-attachment' : 'data-src']: n.attrs.src, alt: n.attrs.alt, ...(n.attrs.width ? { width: n.attrs.width } : {}) }],
     },
     text: { group: 'inline' },
+    // A sign of HTML in the text of a Markdown file that means nothing here, such as <kbd>: it stays as it is.
+    html: { group: 'inline', inline: true, atom: true, attrs: { html: { validate: 'string' } }, parseDOM: [{ tag: 'span[data-html]', getAttrs: el => ({ html: el.getAttribute('data-html') }) }], toDOM: n => ['span', { class: 'fl-html', 'data-html': n.attrs.html }, n.attrs.html], leafText: () => '' },
     break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'], leafText: () => '\n' },
   },
   marks: {
@@ -146,10 +163,10 @@ class Work {
 export type Edit = (w: Work) => void;
 
 /** The document after `edit` on the text between two positions (counted as ProseMirror does), and the steps there. */
-export function edited(doc: PMNode, from: number, to: number, edit: Edit): { doc: PMNode; steps: Step[] } {
+export function edited(doc: PMNode, from: number, to: number, edit: Edit): { doc: PMNode; steps: Step[]; caret: { from: number; to: number } } {
   const w = new Work(doc, from, to);
   edit(w);
-  return { doc: w.state.doc, steps: w.steps };
+  return { doc: w.state.doc, steps: w.steps, caret: { from: w.state.selection.from, to: w.state.selection.to } };
 }
 
 export const isMark = (m: unknown): m is MarkName => typeof m === 'string' && Object.hasOwn(MARKS, m);
@@ -285,7 +302,97 @@ export const textEdit = (ranges: readonly (readonly [number, number])[], text: s
   });
 };
 
-/** Each run of text as Find sees it: a paragraph, a heading, a code block. A place in it is `start` and that many more. */
+// ---- tables ----
+
+export type TableDo = keyof typeof TABLE;
+export const TABLE = {
+  insert: 'Insert Table', rowAbove: 'Insert Row Above', rowBelow: 'Insert Row Below', columnBefore: 'Insert Column Before', columnAfter: 'Insert Column After',
+  deleteRow: 'Delete Row', deleteColumn: 'Delete Column', deleteTable: 'Delete Table', left: 'Align Left', center: 'Align Center', right: 'Align Right',
+};
+/** The cell a position is in, and the table around it. */
+export function cellAt(doc: PMNode, pos: number): { at: number; table: PMNode; row: number; column: number } | undefined {
+  const d = depthOf(doc, pos, 'table'), $p = doc.resolve(pos);
+  return d === undefined ? undefined : { at: $p.before(d), table: $p.node(d), row: $p.index(d), column: $p.index(d + 1) };
+}
+const cells = (t: PMNode) => t.children.map(r => [...r.children]);
+const tableOf = (rows: PMNode[][]) => N.table!.create(null, rows.map(r => N.row!.create(null, r)));
+/** Where the text of a cell starts, in a table at `at`. */
+function inCell(t: PMNode, at: number, row: number, column: number): number {
+  let pos = at + 1;
+  for (let i = 0; i < row; i++) pos += t.child(i).nodeSize;
+  for (let i = 0; i < column; i++) pos += t.child(row).child(i).nodeSize;
+  return pos + 2;
+}
+/** Put another table in the place of one, with the caret in a cell. */
+export function putTable(tr: Transaction, at: number, was: PMNode, now: PMNode, row: number, column: number): Transaction {
+  tr.replaceWith(at, at + was.nodeSize, now);
+  return tr.setSelection(TextSelection.create(tr.doc, inCell(now, at, row, column)));
+}
+/** A cell like another, with nothing in it. */
+const emptyCell = (like?: PMNode) => N.cell!.create(like ? { align: like.attrs.align } : null);
+export const newRow = (t: PMNode) => t.child(0).children.map(emptyCell);
+export const tableEdit = (what: TableDo): Edit => {
+  if (!Object.hasOwn(TABLE, what)) throw new Error(`There is nothing called “${what}” to do to a table.`);
+  return w => {
+    const { from } = w.state.selection, here = cellAt(w.state.doc, from);
+    if (what === 'insert') {
+      if (here) throw new Error('A table cannot be inside another.');
+      const made = tableOf([0, 1, 2].map(() => [0, 1, 2].map(() => emptyCell())));
+      return void w.run((s, d) => {
+        const { $from } = s.selection, empty = $from.parent.type === N.paragraph && !$from.parent.content.size;
+        // An empty paragraph gives its place to it, but the first one of a list's item has to stay.
+        const swap = empty && $from.depth > 0 && $from.node(-1).canReplaceWith($from.index(-1), $from.index(-1) + 1, N.table!);
+        const at = $from.depth ? (swap ? $from.before() : $from.after()) : s.selection.to;
+        const tr = swap ? s.tr.replaceWith(at, $from.after(), made) : s.tr.insert(at, made);
+        d!(tr.setSelection(TextSelection.create(tr.doc, inCell(made, at, 0, 0))));
+        return true;
+      });
+    }
+    if (!here) throw new Error('The caret is not in a table.');
+    const { at, table, row, column } = here, rows = cells(table);
+    const put = (now: PMNode[][], r: number, c: number) => void w.run((s, d) => (d!(putTable(s.tr, at, table, tableOf(now), r, c)), true));
+    if (what === 'deleteTable' || (what === 'deleteRow' && rows.length === 1) || (what === 'deleteColumn' && rows[0]!.length === 1)) {
+      return void w.run((s, d) => {
+        // Where it was the only thing, an empty paragraph stays.
+        const $t = s.doc.resolve(at), alone = !$t.parent.canReplace($t.index(), $t.index() + 1);
+        d!(alone ? s.tr.replaceWith(at, at + table.nodeSize, N.paragraph!.create()) : s.tr.delete(at, at + table.nodeSize));
+        return true;
+      });
+    }
+    if (what === 'rowAbove' || what === 'rowBelow') {
+      const r = row + (what === 'rowBelow' ? 1 : 0);
+      return put([...rows.slice(0, r), newRow(table), ...rows.slice(r)], r, column);
+    }
+    if (what === 'columnBefore' || what === 'columnAfter') {
+      const c = column + (what === 'columnAfter' ? 1 : 0);
+      return put(rows.map(r => [...r.slice(0, c), emptyCell(), ...r.slice(c)]), row, c);
+    }
+    if (what === 'deleteRow') return put(rows.filter((_, i) => i !== row), Math.min(row, rows.length - 2), column);
+    if (what === 'deleteColumn') return put(rows.map(r => r.filter((_, i) => i !== column)), row, Math.min(column, rows[0]!.length - 2));
+    // A column has one side that its text is on.
+    const now = rows[row]![column]!.attrs.align === what ? null : what;
+    put(rows.map(r => r.map((c, i) => (i === column ? N.cell!.create({ align: now }, c.content) : c))), row, column);
+  };
+};
+/** What makes every row of every table as long as the longest: a selection over cells can be deleted, or pasted over. */
+export function evenRows(doc: PMNode, tr: Transaction): Transaction | undefined {
+  const at: { pos: number; more: number; like: PMNode }[] = [];
+  doc.descendants((n, pos) => {
+    if (n.type !== N.table) return !n.isTextblock;
+    const most = Math.max(...n.children.map(r => r.childCount)), long = n.children.find(r => r.childCount === most)!;
+    let end = pos + 1;
+    for (const r of n.children) {
+      end += r.nodeSize;
+      if (r.childCount < most) at.push({ pos: end - 1, more: most - r.childCount, like: long });
+    }
+    return false;
+  });
+  if (!at.length) return undefined;
+  for (const { pos, more, like } of at.reverse()) tr.insert(pos, like.children.slice(like.childCount - more).map(c => emptyCell(c)));
+  return tr;
+}
+
+/** Each run of text as Find sees it: a paragraph, a heading, a cell, a code block. A place in it is `start` and that many more. */
 export function textRuns(doc: PMNode): { text: string; start: number }[] {
   const out: { text: string; start: number }[] = [];
   doc.descendants((n, pos) => {
@@ -348,7 +455,7 @@ function textOf(n: Json): string {
   const x = n as { type?: string; text?: string; content?: Json[] } | null;
   if (typeof x !== 'object' || !x) return '';
   const inside = Array.isArray(x.content) ? x.content : [];
-  return x.text ?? (x.type === 'break' ? ' ' : inside.map(textOf).join(inside.some(c => (c as { type?: string } | null)?.type === 'text') ? '' : ' '));
+  return x.text ?? (x.type === 'break' ? ' ' : inside.map(textOf).join(inside.some(c => ['text', 'html'].includes((c as { type?: string } | null)?.type ?? '')) ? '' : ' '));
 }
 interface Heading { item: string; text: string; level: number }
 /** The headings, whose place in the list of blocks is their Item id. */
@@ -379,7 +486,7 @@ function allOf(type: string, data: Json | undefined, block?: number): Found[] {
 interface Image { item: string; name: string; file: string }
 export const images = (data: Json | undefined, block?: number): Image[] =>
   allOf('image', data, block).map(({ item, attrs: { src, alt } }) => {
-    const file = isAttachment(src) ? src.slice('attachment:'.length) : '';
+    const file = isAttachment(src) ? src.slice('attachment:'.length) : typeof src === 'string' && !src.startsWith('data:') ? src : '';
     // Without the fingerprint the host gives it.
     const own = file.slice(file.lastIndexOf('/') + 1).replace(/-[0-9a-f]{12}(?=\.\w+$)/, '');
     return { item, file, name: (typeof alt === 'string' && alt.trim()) || own || 'Image' };

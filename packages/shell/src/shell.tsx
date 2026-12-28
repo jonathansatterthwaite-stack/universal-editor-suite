@@ -37,7 +37,8 @@ import { attachmentsIn, browserAttachments, createAttachments, typeOfFile } from
 import { pictureTaker } from './picture';
 import { DELETE_KEY, createClipboard } from './clipboard';
 import { linkTarget } from './links';
-import { divide, editorsFor, roomFor } from './opening';
+import { canShow, divide, editorsFor, roomFor } from './opening';
+import { ANY, endingsIn, fileTypes, giveEnding, openers, readChanges, setEndings, typeOf, writeChanges } from './filetypes';
 import { DOC_FORMAT, VIEW, createProject, endingOf, readView, safeFileName } from './project';
 import { mountSelector } from './docselector';
 import { createPluginManager, opfsPluginStore, type PluginManager, type PluginStore } from './plugins';
@@ -181,6 +182,8 @@ const APP_SETTINGS: Record<string, SettingSpec> = {
       { value: 'workspace', label: 'A Workspace with an editor for it' }, { value: 'window', label: 'A new window' },
     ],
   },
+  // Shown as a Panel of its own: one field for each editor.
+  'app.fileTypes': { type: 'text', default: '', title: 'File Types', hidden: true },
   'app.undoSteps': { type: 'number', default: 200, title: 'Undo Steps', description: 'How many steps Undo keeps.', min: 10, max: 1000, step: 10 },
   'app.undoPictures': { type: 'boolean', default: true, title: 'Undo Pictures', description: 'Keep a small picture of the Workspace with each Undo step, for its tooltip in the Undo History. They are in memory only.' },
   'app.paper': {
@@ -488,6 +491,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         ...(k.extension ? { extension: k.extension } : {}),
         ...(k.transient ? { transient: true } : {}),
         ...(k.plain ? { plain: true } : {}),
+        ...(k.retired ? { retired: true } : {}),
         templates: registry.templates().filter(t => t.kind === k.id).map(t => ({ id: t.id, title: t.title })),
         formats: formatsOf(k.id),
         editors: showers(k).map(e => ({ id: e.id, title: e.title })),
@@ -557,8 +561,10 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     attachments: { save: (doc, data, to) => attachments.save(doc, data, to), hold: (data, from) => attachments.hold(data, from), clear: () => attachments.clear() },
     keepSession: () => save(),
     prepare: kind => registry.activateFor('kind', kind),
+    fileKind: name => typeOf(typesNow(), name)?.kind ?? null,
     look: name => {
-      const format = registry.formats().find(f => f.opens && f.import && endingIn(f, name));
+      const looks = registry.formats().filter(f => f.opens && f.import), given = typeOf(typesNow(), name)?.kind;
+      const format = looks.find(f => endingIn(f, name)) ?? looks.find(f => f.kind === given);
       return format && { kind: format.kind, read: async (folder, path) => {
         const code = await formatCode(format), notes: string[] = [];
         if (!code?.read) throw new Error('the plugin for it could not start.');
@@ -566,12 +572,30 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const host = { ...formatHost(notes), beside: async (address: string) => (p => (p ? get(p).catch(() => undefined) : undefined))(pathOfAddress(path, address)) };
         const data = await code.read(await get(path), host);
         if (notes.length) activeWin.notify(andOthers(notes).trim(), { kind: 'error' });
-        return { name: freshName(format.kind, name.slice(0, -endingIn(format, name)!.length) || name), data };
+        return { name: freshName(format.kind, name.slice(0, name.length - (endingIn(format, name) ?? endingOf(name)).length) || name), data };
       } };
     },
     // Editors hold on to their Documents: start every one again on the new ones, as Blender does on loading a file.
     replaced: () => wins.forEach(w => w.remount()),
   });
+  // ---- which editor a file opens in: Preferences › File Types ----
+  const known = () => ({ editors: registry.editors().map(e => ({ id: e.id, title: e.title, plugin: e.plugin, shows: showsOf(e.id) })), kinds: [...registry.kinds().values()], formats: registry.formats() });
+  const fileChanges = () => readChanges(settings.get<string>('app.fileTypes'));
+  const typesNow = () => fileTypes(known(), fileChanges());
+  const isOwnFile = (name: string) => [...registry.kinds().values()].some(k => !k.transient && [...(k.plain ? [] : [k]), ...(k.was ?? [])].some(x => !!x.extension && name.toLowerCase().endsWith(x.extension)));
+  /** The editor the user gave the files of a Document's type to, where that is another than its kind goes to by itself. */
+  const givenTo = (doc: string): string | undefined => {
+    const path = project.pathOf(doc) ?? project.looksAt(doc), kind = registry.kind(store.info(doc)?.kind ?? '');
+    if (path === undefined || !kind || isOwnFile(path)) return undefined;
+    const type = typeOf(typesNow(), baseName(path)), editor = type && fileChanges().has(type.ending) ? type.editor : undefined;
+    return editor && canShow({ shows: showsOf(editor) }, kind) ? editor : undefined;
+  };
+  const opensIn: ProjectService['opensIn'] = path => {
+    const name = baseName(path);
+    if (isOwnFile(name)) return undefined;
+    const type = typeOf(typesNow(), name), ending = type && type.ending !== ANY ? type.ending : endingOf(name).toLowerCase();
+    return ending ? { ending, ...(type?.editor ? { editor: type.editor } : {}), editors: openers(known()).map(e => ({ id: e.id, title: e.title })) } : undefined;
+  };
   const attachments = createAttachments({
     files,
     store: browserAttachments(),
@@ -620,7 +644,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
     const at = { menu: 'file', group: 'format' } as const;
     return [
       // Not what only mirrors something else, such as a folder on disk.
-      ...[...registry.kinds().values()].filter(k => !k.transient).map((k, i): MenuEntry => ({ menu: 'file', group: 'new', command: 'data.new', args: { kind: k.id, show: true }, label: `New ${k.title}`, order: 1 + i / 100 })),
+      ...[...registry.kinds().values()].filter(k => !k.transient && !k.retired).map((k, i): MenuEntry => ({ menu: 'file', group: 'new', command: 'data.new', args: { kind: k.id, show: true }, label: `New ${k.title}`, order: 1 + i / 100 })),
       { ...at, command: 'data.import', order: 17 },
       ...allFormats(kind).filter(f => f.export).map((f, i): MenuEntry => ({ ...at, command: 'data.export', args: { format: f.id }, label: `Export as ${f.title}…`, order: 18 + i / 100 })),
       { ...at, command: 'data.print', order: 19 },
@@ -784,7 +808,8 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   /** The same, as the user asks for it: it becomes the active one, and they are told if it cannot be seen yet. */
   function bringUp(w: Win, info: DocumentInfo, area?: string): boolean {
     store.setActive(info.id);
-    const seen = showDocument(w, info.id, area);
+    const given = area === undefined ? givenTo(info.id) : undefined;
+    const seen = (!!given && w.showIn(info.id, given)) || showDocument(w, info.id, area);
     if (!seen) w.notify(`No editor here is known to show ${registry.kind(info.kind)?.title ?? info.kind} Documents. “${info.name}” will show in the next one you open that can.`);
     return seen;
   }
@@ -928,7 +953,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         const beside = besideOf(f.path, encodeURIComponent(f.name + VIEW), files);
         const view = beside && readView(await beside.text());
         if (view && 'error' in view) own.push(`its settings were left out, as ${view.error}.`);
-        return { name: f.name, own, doc: { kind: format.kind, name: ending === k.extension ? f.name.slice(0, -ending.length) || f.name : f.name, data: { ...(data as { [key: string]: Json }), ...(view && 'data' in view ? { beside: view.data } : {}) } } };
+        return { name: f.name, own, doc: { kind: format.kind, name: ending === k.extension || !(k.opens ?? []).some(o => o === '*' || o === ending) ? f.name.slice(0, -ending.length) || f.name : f.name, data: { ...(data as { [key: string]: Json }), ...(view && 'data' in view ? { beside: view.data } : {}) } } };
       } catch (e) {
         return { name: f.name, own, failed: `${f.name} cannot be imported: ${why(e)}` };
       }
@@ -1391,7 +1416,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
   /** The Project, which lists the user's files only for those Plugins too. */
   const projectFor = (plugin: string | undefined): ProjectService => {
     const { list, stat } = filesFor(plugin) === files ? project : filesFor(plugin);
-    return { ...project, list: path => (list as ProjectService['list'])(path), stat: path => (stat as ProjectService['stat'])(path) };
+    return { ...project, opensIn, list: path => (list as ProjectService['list'])(path), stat: path => (stat as ProjectService['stat'])(path) };
   };
   /** Which Plugin each saved Editor type came from: kept from the last session, so missing ones can be named. */
   const editorPlugins: Session['editorPlugins'] = { ...session?.editorPlugins };
@@ -1465,7 +1490,26 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
         { label: 'Link Plugin Folder…', run: () => void run('plugins.link') },
       ],
     });
-    return [...themePreferences(), keymapPreferences(), { title: 'Plugins', fields }];
+    return [fileTypePreferences(), ...themePreferences(), keymapPreferences(), { title: 'Plugins', fields }];
+  }
+  /** The File Types Panel in Preferences: for each editor that opens files, their endings. */
+  function fileTypePreferences(): HostPanel {
+    const k = known(), changes = fileChanges(), types = fileTypes(k, changes);
+    const fields = openers(k).map((e): HostField => ({
+      label: e.title,
+      type: 'text',
+      value: endingsIn(types, e.id),
+      ...(types.some(t => t.ending === ANY && t.editor === e.id) ? { note: '* is every other text file' } : {}),
+      hint: 'The files that a double-click opens in this editor, by their endings, with commas between them. One that you add here leaves the editor that had it. One that you take out goes back to its usual editor. * is every text file that is not listed.',
+      set: v => {
+        const r = setEndings(k, changes, e.id, String(v));
+        settings.set('app.fileTypes', writeChanges(r.changes));
+        if (r.not.length) activeWin.notify(`Not ${r.not.length === 1 ? 'an ending' : 'endings'} of a file: ${r.not.join(', ')}. One looks like .md.`, { kind: 'error' });
+        properties.refresh();
+      },
+    }));
+    if (changes.size) fields.push({ label: 'All of them', actionsOnly: true, actions: [{ label: 'Use the Defaults', run: () => void settings.reset('app.fileTypes'), title: 'Every ending goes back to its usual editor.' }] });
+    return { title: 'File Types', fields };
   }
   /**
    * The Keymap Panel in Preferences: every binding the app and Plugins make, and everything Command search offers
@@ -1818,6 +1862,16 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
       return id ?? false;
     },
   });
+  command<{ ending: string; editor: string }>({
+    id: 'project.fileType', title: 'Open Files of a Type In',
+    run: a => {
+      const e = openers(known()).find(x => x.id === a?.editor);
+      if (!e || !/^\.[^\s:,]+$/.test(a.ending)) return activeWin.notify(`${e ? `“${a.ending}” is no ending of a file` : `No editor called “${a?.editor}” opens files`}.`, { kind: 'error' }), false;
+      settings.set('app.fileTypes', writeChanges(giveEnding(known(), fileChanges(), a.ending.toLowerCase(), e.id)));
+      activeWin.notify(`Files that end in ${a.ending} open in the ${e.title}. Preferences › File Types has the whole list.`);
+      return true;
+    },
+  });
   // Every link in the app: in the text of Documents, and in the Help menu.
   command<{ url: string; doc?: string }>({
     id: 'app.openLink', title: 'Open Link',
@@ -2135,6 +2189,7 @@ export async function mountShell(root: HTMLElement, opts: ShellOptions): Promise
               plain: () => [...registry.kinds().values()].filter(k => k.plain).map(k => k.id),
               onShown: f => (subs.add(f), () => void subs.delete(f)),
               canClose: project.canClose,
+              retired: k => !!registry.kind(k)?.retired,
               run: (id, a) => commands.run(id, a).result,
               popup: (anchor, items) => popup(anchor, items),
             });

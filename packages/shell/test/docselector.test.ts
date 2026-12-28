@@ -5,12 +5,13 @@ import { DataStore, UndoStack } from '@chimerikal/core';
 import { mountSelector } from '../src/docselector';
 
 /** An editor that only shows a Document's name, as every editor uses the selector. */
-function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', 'rich']]) {
+function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', 'rich']], gone?: string) {
   const { document } = new JSDOM('<header></header><main></main>').window as { document: Document };
   const undo = new UndoStack();
   const store = new DataStore(undo);
   for (const [name, kind] of docs) store.add({ id: name, kind, name }, {});
   let shown: string | undefined = docs[0]?.[0];
+  let menu: string[] = [];
   const heard = new Set<() => void>();
   const main = document.querySelector('main')!;
   const show = (d: string | undefined) => {
@@ -22,6 +23,7 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
     title: k => ({ text: 'Text', rich: 'Rich Text' })[k]!,
     templates: () => [],
     formats: () => [],
+    retired: k => k === gone,
     plain: () => [],
     canClose: () => false,
     current: () => shown,
@@ -30,11 +32,11 @@ function setup(docs: [string, string][] = [['a', 'text'], ['b', 'text'], ['c', '
       const { kind, doc } = a as { kind: string; doc: string };
       return id === 'data.new' ? store.create({ kind, name: 'new' }, {}) : id === 'data.delete' ? store.delete(doc) : undefined;
     },
-    popup: () => {},
+    popup: (_a, items) => void (menu = items.flatMap(i => (typeof i === 'object' && 'label' in i ? [i.label as string] : []))),
   });
   const buttons = () => [...main.querySelectorAll('button')].map(b => b.textContent);
   const press = (label: string) => [...main.querySelectorAll('button')].find(b => b.textContent === label)!.click();
-  return { store, undo, show, buttons, press, shown: () => shown, says: () => main.querySelector('p')?.textContent };
+  return { store, undo, show, buttons, press, shown: () => shown, menu: () => (document.querySelector<HTMLElement>('.ck-docsel-browse')!.click(), menu), says: () => main.querySelector('p')?.textContent };
 }
 
 describe('the Document selector', () => {
@@ -85,6 +87,15 @@ describe('the Document selector', () => {
     expect(t.store.info(t.shown()!)?.name).toBe('new');
     t.undo.undo();
     expect(t.shown()).toBeUndefined();
+  });
+
+  it('shows those of a kind another has taken the place of, and offers no new one', () => {
+    t = setup(undefined, 'rich');
+    expect(t.menu().filter(l => l.startsWith('New'))).toEqual(['New Text']);
+    t.show('c');
+    expect(t.menu()).toContain('✓ c'.slice(2));
+    t.store.delete('c');
+    expect(t.buttons()).toEqual(['New Text', 'a', 'b']);
   });
 
   it('shows the first one there is when there was none at all', () => {

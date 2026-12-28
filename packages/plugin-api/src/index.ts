@@ -237,6 +237,8 @@ export interface DataService {
     id: string; title: string; extension?: string; transient?: boolean;
     /** Its file is its text (the manifest's `plain`). Since 0.10.17. */
     plain?: boolean;
+    /** New does not offer it (the manifest's `retired`). Since 0.10.28. */
+    retired?: boolean;
     templates: { id: string; title: string }[];
     formats: { id: string; title: string; import?: boolean; export?: boolean }[];
   }[];
@@ -614,6 +616,12 @@ export interface ProjectService {
   looksAt(doc: string): string | undefined;
   /** The kinds of Document the file at `path` can be opened as (`project.openFile`, `as`), the usual one first. Since 0.10.26. */
   opensAs(path: string): string[];
+  /**
+   * Which editor a double-click on the file at `path` opens, by its `ending`, and those that could: what Preferences ›
+   * File Types says. `project.fileType { ending, editor }` changes it. Undefined for the file of one of the app's own
+   * Documents, and for one without an ending. Since 0.10.28.
+   */
+  opensIn(path: string): { ending: string; editor?: string; editors: { id: string; title: string }[] } | undefined;
   /** Whether `project.close` can close a Document: it can be opened again from its file. Since 0.10.26. */
   canClose(doc: string): boolean;
   /** The Document saved at `path`, if it is open. */
@@ -641,7 +649,9 @@ export interface ProjectService {
 /**
  * Files that belong to a Document but are not JSON, such as pictures. The data holds a reference to one, a string
  * such as `attachment:images/moon-3f2a9c1b0d4e.png`: a path from the folder the Document is saved in. Any string in the
- * data that starts with `attachment:` is one. The host writes the files with the Document at Save, and keeps them with
+ * data that starts with `attachment:` is one. A plain Document, whose file is its text, has the path itself in that text
+ * (`images/moon-3f2a9c1b0d4e.png`, as an address in it is written): the host knows its own files by the end of their name.
+ * The host writes the files with the Document at Save, and keeps them with
  * the session until then. Since 0.10.7.
  */
 export interface AttachmentsService {
@@ -923,6 +933,8 @@ export interface SettingSpec {
   unit?: string;
   /** For `choice`. */
   options?: { value: string; label?: string }[];
+  /** Not shown in Preferences: it is changed in another way. Since 0.10.28. */
+  hidden?: boolean;
 }
 
 /**
@@ -968,6 +980,8 @@ export interface PluginContributions {
    */
   documentKinds?: {
     id: string; title: string; transient?: boolean; extension?: string; plain?: boolean; opens?: string[];
+    /** Another kind has taken its place: its files still open, but New does not offer it. Since 0.10.28. */
+    retired?: boolean;
     /** Ids and extensions this kind had before: what was saved with one is read as this kind. Since 0.10.14. */
     was?: { id: string; extension?: string }[];
   }[];

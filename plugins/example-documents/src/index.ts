@@ -14,7 +14,7 @@ import courses from '../project/Course prerequisites.py?raw';
 import orders from '../project/Order states.py?raw';
 import ordersView from '../project/Order states.py.view.json';
 import scene from '../project/Sample scene.scene.json';
-import guide from '../project/Field guide.richtext.json';
+import guide from '../project/Field guide.md?raw';
 import moons from '../project/images/moons-e3dae4e487cf.svg?raw';
 import strider from '../project/Strider.3d.json';
 import notes from '../project/Notes.txt?raw';
@@ -27,7 +27,7 @@ const model = (): Record<string, Blob> =>
 /** A template from a Document file: each Document made from it gets its own copy of the data. */
 const from = (id: string, file: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => structuredClone(file.data) as Json, ...(attachments ? { attachments } : {}) });
 /** A template from a file that is its text, with the settings in the file beside it, if it has some. */
-const plain = (id: string, text: string, beside?: { data: unknown }): DocumentTemplate => ({ id, data: () => ({ text, ...(beside ? { beside: structuredClone(beside.data) as Json } : {}) }) });
+const plain = (id: string, text: string, beside?: { data: unknown }, attachments?: DocumentTemplate['attachments']): DocumentTemplate => ({ id, data: () => ({ text, ...(beside ? { beside: structuredClone(beside.data) as Json } : {}) }), ...(attachments ? { attachments } : {}) });
 
 export const templates: DocumentTemplate[] = [
   plain('examples.basics', basics),
@@ -37,7 +37,7 @@ export const templates: DocumentTemplate[] = [
   plain('examples.courses', courses),
   plain('examples.orders', orders, ordersView),
   from('examples.scene', scene),
-  from('examples.guide', guide, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
+  plain('examples.guide', guide, undefined, () => ({ 'attachment:images/moons-e3dae4e487cf.svg': new Blob([moons], { type: 'image/svg+xml' }) })),
   from('examples.strider', strider, model),
   plain('examples.notes', notes),
 ];

@@ -1862,3 +1862,36 @@ A Document opens also when no editor for it is on screen, and the Text Editor ha
 | **Open in …** vs **Open as …** | The first picks the editor and the Document stays what it is. The second reads the file as another kind, such as a model as text. |
 | Preview vs Print | One is on screen, with links. The other has pages. |
 | Open Documents In vs View › a Workspace | One is where a Document goes by itself, the other where someone goes. |
+
+# Sixty-first review: Markdown files, and which editor opens what (2026-12-28)
+
+A Rich Text is saved as Markdown, and Preferences says which editor opens files with which ending.
+
+## 206. Two forms of one thing (applied)
+**Found:** Rich Text was a file of the app's own beside Markdown, which says the same and which every other program reads. The Text Editor had two ways to show Markdown: one for Rich Text, and one for a Text whose name ended in `.md`.
+
+**Applied:** one kind, whose file is Markdown. The old kind stays readable. "This kind is no longer made" is one word in any manifest (`retired`), not an exception for this one.
+
+## 207. The text is the data (applied)
+**Found:** the reading of the file could have been stored beside it, and the two kept the same.
+
+**Applied:** only the text is stored, as for a Text and for Data. Undo, Save, other programs' changes and the crash copy work as for any Plain file, without code of their own. Properties, the Outliner and the Commands read the text and give text back.
+
+## 208. The defaults come from the Plugins (applied)
+**Found:** the list of endings could have been written into the app, or kept as one list that the user edits.
+
+**Applied:** a manifest says what a Plugin opens, as before. The app stores only what the user changed, so a Plugin that is added later still brings its own. There is one rule for the order: the user's choice, then the longest ending, then `*`.
+
+## 209. Tables in text and tables of data (kept apart)
+**Found:** the Data Visualizer has a Table too, and the Grid editor is to come.
+
+**Kept:** a table in a text holds words and is read with them. Data has types and names. A Grid inside a text, if it comes, is another kind of block.
+
+## Checked and kept (sixty-first review)
+
+| Pair | Why they stay |
+|---|---|
+| File Types vs **Open in …** | One is for every file with that ending, from now on. The other is for this file, now. |
+| File Types vs **Open Documents In** | One says which editor, the other where on the screen. |
+| Text vs Rich Text | A `.txt` or a script is not Markdown: a `#` in it is only a sign. |
+| **Make It a Markdown File** vs Export as Markdown | The first changes the Document's own file. The second writes a copy with the pictures inside. |

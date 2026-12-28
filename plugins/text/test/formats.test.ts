@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FormatHost, Json } from '@chimerikal/plugin-api';
-import file from '../../example-documents/project/Field guide.richtext.json';
+import file from './fixtures/Field guide.richtext.json';
 import { decodeText } from '../../../packages/shell/src/filedialogs';
 import { fromHtml, pictureIn, plainText, readHtml, readMarkdown, richOf, writeHtml, writeMarkdown, writeText } from '../src/formats';
 import { parse, safeHref } from '../src/model';
@@ -20,7 +20,9 @@ const h = (level: number, text: string): B => ({ type: 'heading', attrs: { level
 const item = (...content: B[]): B => ({ type: 'item', content });
 const bullets = (...content: B[]): B => ({ type: 'bullets', content });
 const numbers = (start: number, ...content: B[]): B => ({ type: 'numbers', attrs: { start }, content });
-const pre = (text: string): B => ({ type: 'codeblock', content: [t(text)] });
+const pre = (text: string, language = ''): B => ({ type: 'codeblock', attrs: { language }, content: [t(text)] });
+/** Cells with one text each, or none; `aligns` of the columns. */
+const table = (rows: (string | B)[][], aligns: (string | null)[] = []): B => ({ type: 'table', content: rows.map(r => ({ type: 'row', content: r.map((c, i) => ({ type: 'cell', attrs: { align: aligns[i] ?? null }, ...(c === '' ? {} : { content: [typeof c === 'string' ? t(c) : c] }) })) })) });
 const link = (href: string): B => ({ type: 'link', attrs: { href } });
 const br: B = { type: 'break' };
 const pic = (src: string, alt = '', width: number | null = null): B => ({ type: 'image', attrs: { src, alt, width } });
@@ -54,16 +56,20 @@ describe('Markdown', () => {
       p('Some ', t('soft', 'italic'), ' and ', t('loud', 'bold'), ', ', t('gone', 'strike'), ', ', t('x < y', 'code'), ', ', t('under', 'underline'), ' same line.', br, 'Next ', t('site', link('https://a.b')), '.'),
       { type: 'quote', content: [p('quoted')] },
       numbers(3, item(p('three')), item(p('four'), bullets(item(p('in'))))),
-      pre('let a;'),
+      pre('let a;', 'js'),
       { type: 'rule' },
     ]);
     expect(await md('')).toEqual([p()]);
   });
 
-  it('keeps what a Rich Text has no block for as text: tables, and the settings at the start', async () => {
+  it('has tables, and the settings some apps put at the start', async () => {
     const o = host();
-    expect(await md('---\ntitle: Moons\ntags:\n  - space\n---\n\n| Name | km |\n|---|---|\n| Deimos | 12 |\n', o)).toEqual([pre('title: Moons\ntags:\n  - space'), pre('| Name   | km  |\n| ------ | --- |\n| Deimos | 12  |')]);
-    expect(o.warnings).toEqual(['1 table is there as plain text.']);
+    expect(await md('---\ntitle: Moons\ntags:\n  - space\n---\n\n| Name | km |\n|---|---|\n| Deimos | 12 |\n', o)).toEqual([pre('title: Moons\ntags:\n  - space', '---'), table([['Name', 'km'], ['Deimos', '12']])]);
+    expect(o.warnings).toEqual([]);
+    const blocks = [pre('title: Moons', '---'), table([['a|b', 'km', ''], [t('x', 'bold'), '12', '']], ['center', 'right'])];
+    const text = await writeMarkdown({ data: { content: blocks } }, host().h);
+    expect(text).toBe('---\ntitle: Moons\n---\n\n| a\\|b  |  km |     |\n| :---: | --: | --- |\n| **x** |  12 |     |\n');
+    expect(await md(text)).toEqual(blocks);
     // A line across the page first is not settings.
     expect(await md('---\n\nHello\n\n---\n')).toEqual([{ type: 'rule' }, p('Hello'), { type: 'rule' }]);
   });
@@ -158,8 +164,12 @@ describe('HTML', () => {
   });
 
   it('reads a table that lays out a page as the page, and one of data as text', async () => {
-    expect(await html('<table><tr><td><h1>Hello</h1><ul><li>a</li></ul></td><td>side</td></tr><tr><td>x</td><td>y</td></tr></table>')).toEqual([h(1, 'Hello'), bullets(item(p('a'))), p('sidexy')]);
-    expect(await html('<table><caption>Sizes</caption><tr><th>a<th>b|c<tr><td>1<td></table>')).toEqual([p('Sizes'), pre('| a   | b\\|c |\n| --- | ---- |\n| 1   |      |')]);
+    expect(await html('<table><tr><td><h1>Hello</h1><ul><li>a</li></ul></td><td>side</td></tr><tr><td>x</td><td>y</td></tr></table>')).toEqual([h(1, 'Hello'), bullets(item(p('a'))), p('side'), p('x'), p('y')]);
+    expect(await html('<table><caption>Sizes</caption><tr><th>a<th>b|c<tr><td>1<td></table>')).toEqual([p('Sizes'), table([['a', 'b|c'], ['1', '']])]);
+    // One cell over several is in the first of them.
+    const [spans] = (await html('<table><tr><td colspan=2>a<td align=right>b<tr><td rowspan=2><p>c</p><p>d</p><td>e<td>f<tr><td>g<td>h</table>')) as { content: { content: { content?: B[]; attrs: B }[] }[] }[];
+    expect(spans!.content.map(r => r.content.map(c => (c.content ?? []).map(x => x.text ?? '/').join('')))).toEqual([['a', '', 'b'], ['c/d', 'e', 'f'], ['', 'g', 'h']]);
+    expect(spans!.content[0]!.content[2]!.attrs).toEqual({ align: 'right' });
   });
 
   it('keeps a list item that starts with something other than text in its place', async () => {

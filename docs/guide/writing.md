@@ -5,7 +5,8 @@ Everything you write goes in the **Text Editor**. It has two kinds of Document:
 - **Text** is plain text: notes, lists, code. It keeps every character as you type it, and any
   [text file in your folder](documents.md#text-files-in-the-folder) opens as one. [Data](data-visualizer.md#your-data-is-a-code-file)
   can be edited as text here too.
-- **Rich Text** adds headings, bold, lists, links and pictures, for articles and reports.
+- **Rich Text** adds headings, bold, lists, tables, links and pictures, for articles and reports. Its file is
+  [Markdown](#a-rich-text-is-a-markdown-file) (`.md`), which many other programs read too.
 
 ## Text
 
@@ -20,8 +21,8 @@ text; everything else stays as it is. To start with Rich Text at once, choose **
 To go back, choose **Make Plain Text** at the end of the style menu. The words, the signs of lists and the addresses of links
 stay; formatting and pictures go. Ctrl+Z undoes either.
 
-The two are saved as different files. If yours was saved already, the next save replaces it: `notes.md` becomes
-`notes.richtext.json`. To keep the old file, right-click it in the Outliner and choose **Duplicate** first.
+The two are saved as different files. If yours was saved already, the next save replaces it: `notes.txt` becomes
+`notes.md`. To keep the old file, right-click it in the Outliner and choose **Duplicate** first.
 
 ## Rich Text
 
@@ -84,9 +85,30 @@ To carry on the numbers of an earlier list, click in the numbered list and type 
 - To use another picture in its place, click **Replace…** beside **File** in Properties, or **Image** in the header. You can
   also paste one. The description and width stay.
 
-### Not there yet
+### Tables
 
-Tables.
+Click **Table** in the header to put one in. The first row is for the names of the columns.
+
+- **Tab** goes to the next cell, **Shift+Tab** to the one before. Tab in the last cell adds a row.
+- **Enter** goes to the cell below. In the last row it leaves the table, to write on under it.
+- With the cursor in a table, **Table** is a menu: add or delete rows and columns, and put the text of a column on the left, in the
+  middle or on the right.
+
+A cell holds one paragraph, with formatting, links and pictures. **Shift+Enter** starts a new line in it.
+
+### A Rich Text is a Markdown file
+
+A new Rich Text is saved as a `.md` file, and any `.md` file in your folder opens as a Rich Text.
+
+- Save changes only the words you edited. The rest of the file stays as it was written, also what another program wrote in it.
+- Pictures you add are saved as files of their own, in an `images` folder beside it.
+- A `.md` file can have HTML in it. What a Rich Text has no word for is shown as code, to edit or leave alone. The
+  [Preview](#formatted-markdown-or-preview) shows what it means.
+- Settings that some programs keep at the top of the file, between two lines of `---`, are there as a block of their own.
+- Empty paragraphs are not kept: in Markdown there is no such thing.
+
+Rich Texts saved before December 28, 2026 end in `.richtext.json`. They open and save as before. To change one, choose **Make It
+a Markdown File** at the end of the style menu: the next save replaces the old file.
 
 ## Formatted, Markdown or Preview
 
@@ -100,15 +122,12 @@ With a Rich Text, three buttons in the header choose how you see the same text:
 - **Preview** is for reading. Nothing you click or type changes the text, and a click on a link opens it. You can still
   select, copy and find. By keyboard, **Tab** goes from link to link and **Enter** opens one.
 
-A plain text file that ends in `.md` has **Markdown** and **Preview** too.
-
 To see two at once, [split the Area](window.md) and choose another one in each. Each follows the other shortly after you
 stop typing.
 
-- What you do not touch stays as it is. What you do edit may be tidied when you come back to it: a list started with `*`
-  shows `-`, for example.
-- Pictures show as `<img …>` or `![…](…)`. Add them with the **Image** button. One from a web address comes in as a link.
-- Tables come in as plain text.
+- What you do not touch stays as it is written.
+- Pictures show as `![…](…)`, or as `<img …>` if you gave them a width. Add them with the **Image** button. One from a web address is
+  not loaded: you see its description.
 
 ## Find and Replace
 

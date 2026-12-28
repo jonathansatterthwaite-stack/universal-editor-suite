@@ -5,7 +5,7 @@ A **Document** is one thing you work on. There are five kinds:
 | Kind | Editor | File name |
 |---|---|---|
 | **Text** | Text Editor: plain text | `.txt`, or any other text file |
-| **Rich Text** | Text Editor, too: text with headings, lists and pictures | `.richtext.json` |
+| **Rich Text** | Text Editor, too: text with headings, lists, tables and pictures | `.md` |
 | **Data** | Data Visualizer: lists, dictionaries, graphs | `.py`, `.json` or `.js` |
 | **Drawing** | Drawing Editor: simple drawings | `.scene.json` |
 | **3D Scene** | [3D Viewer](3d-viewer.md): models, shapes and how they move | `.3d.json` |
@@ -58,7 +58,7 @@ Good to know:
 - **Save As** copies your Documents and their pictures to the other folder, not the other files. The folder you leave stays as it was
   at the last save.
 - Files saved before December 2026 that end in `.flow.json`, `.text.json` or `.data.json` still open. They become
-  `.richtext.json`, `.txt` and `.py` at the next save.
+  `.richtext.json`, `.txt` and `.py` at the next save. A `.richtext.json` is a [Rich Text](writing.md#a-rich-text-is-a-markdown-file) too.
 - If another program changes the file of a Document you have open, the app reads it again when you come back to its window.
   If you changed it here as well, Save asks before it writes over the other version.
 - If the app closes with unsaved changes, they are there when you open it again. They are kept on this computer only, or
@@ -66,13 +66,14 @@ Good to know:
 
 ### Text files in the folder
 
-Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt`, `.md` or `.csv` file or source code,
-to open it in the Text Editor. A `.py`, `.json` or `.js` file with data in it opens in the
+Double-click any text file in the [Outliner](editors.md#the-outliner), such as a `.txt` or `.csv` file or source code,
+to open it in the Text Editor. An `.md` file opens there as a [Rich Text](writing.md#a-rich-text-is-a-markdown-file). A `.py`, `.json` or `.js` file with data in it opens in the
 [Data Visualizer](data-visualizer.md#your-data-is-a-code-file), and **Open in Text Editor** in its right-click menu shows it as text. Save writes back exactly what you see, and changes nothing else in the file.
 
-- Files like these open when you ask, not with the folder. That includes a Text or Data you saved here before.
+- Files like these open when you ask, not with the folder. That includes a Text, Rich Text or Data you saved here before.
+- Which editor opens which files is [yours to choose](customizing.md#file-types).
 - Such a Document goes by its whole file name. Give it a name with another ending and the file gets that too. A new Text
-  is saved as `.txt` and new Data as `.py`, unless the name already has an ending, such as `to do.md`.
+  is saved as `.txt`, a new Rich Text as `.md` and new Data as `.py`, unless the name already has an ending, such as `to do.md`.
 - A file has to be text in UTF-8, as nearly all are, and no bigger than 2 MB. The app says so if it is not. A `.txt`, `.md` or
   `.html` file in another character set can be [imported](#import-files) instead, which makes a copy.
 
@@ -122,7 +123,7 @@ Pictures inside the files come along, and so do pictures beside them if you drop
 the easiest way. Importing makes a copy: the original file never changes. To edit a text file itself, put its folder in the
 Project and [open it there](#text-files-in-the-folder).
 
-Tables are not supported yet, so they come in as plain text in columns.
+A table comes in as a table. Cells that were one over several columns or rows become the first of them, with empty ones beside it.
 
 ## Export and print
 

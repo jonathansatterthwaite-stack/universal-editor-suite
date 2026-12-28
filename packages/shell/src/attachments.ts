@@ -1,7 +1,8 @@
 /**
  * Attachments (docs/format.md §5): files that belong to a Document but are not JSON, such as pictures. The Document's
  * data holds a reference, `attachment:images/moon-3f2a9c1b0d4e.png`: a path from the folder the Document is saved in.
- * The app finds references in any kind of data without its Plugin's code, so a save never leaves one behind.
+ * The app finds references in any kind of data without its Plugin's code, so a save never leaves one behind. In a file
+ * that is only its text, such as Markdown, it is the path itself, found by the fingerprint at the end of its name.
  *
  * A file added in the app gets a name with a fingerprint of what it holds. So one name always means the same file:
  * Undo, two Documents in one folder and a save all just need it to be there, and none ever writes over another.
@@ -12,6 +13,18 @@ import { baseOf, foldName, parentPath, safeFileName } from './project';
 
 const SCHEME = 'attachment:';
 
+/** The path of a file of the app's, as an address in a text has it. */
+const IN_TEXT = /(?:[^\s()<>"`/]*\/)*(?:images|files)\/[^\s()<>"`/]+-[0-9a-f]{12}\.[a-z0-9]{1,8}(?![\w.-]*\/)/g;
+function inText(text: string): string[] {
+  return [...new Set(text.match(IN_TEXT) ?? [])].flatMap(p => {
+    try {
+      return /^(?:\/|[a-z][a-z0-9+.-]*:)/i.test(p) ? [] : [SCHEME + decodeURIComponent(p)];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Every attachment a Document's data refers to. */
 export function attachmentsIn(data: Json | undefined): Set<string> {
   const out = new Set<string>();
@@ -21,6 +34,8 @@ export function attachmentsIn(data: Json | undefined): Set<string> {
     else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
   walk(data);
+  const text = data && typeof data === 'object' && !Array.isArray(data) ? data.text : undefined;
+  if (typeof text === 'string') for (const ref of inText(text)) out.add(ref);
   return out;
 }
 

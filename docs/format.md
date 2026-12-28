@@ -15,18 +15,19 @@ description; the files themselves say `"version": 1`. The decision behind it is
   | `.py`, `.json`, `.js` | `dataviz.data` | Data Visualizer (see "Data as code", §3) |
   | `.scene.json` | `scene` | Demo editors |
   | `.3d.json` | `scene3d` | 3D Viewer |
-  | `.richtext.json` | `richtext` | Text Editor |
+  | `.md`, `.markdown` | `markdown` | Text Editor (Rich Text) |
+  | `.richtext.json` | `richtext` | Text Editor (Rich Text until 2026-12-28; still read and written, but New does not make it) |
   | `.txt`, or any other | `text` | Text Editor (see "Plain files" below) |
 
   A kind whose files had another extension still reads them (`was` in `plugin.json`), and gives them the new one at the
   next save: until 2026-12-20, `richtext` was `flow`, with `.flow.json`, a `text` was JSON, with `.text.json`,
   and a `dataviz.data` was JSON in the form of §2, with `.data.json`.
 
-- **Plain files.** A Text's file is its text and nothing else (`plain` in `plugin.json`), and so is a Data Document's. Files like that, such as `.txt`,
+- **Plain files.** A Text's file is its text and nothing else (`plain` in `plugin.json`), and so are a Rich Text's (Markdown) and a Data Document's. Files like that, such as `.txt`,
   `.md`, `.csv` and source code, are not opened with the folder, but one at a time when the user asks. They have to be UTF-8
   and at most 2 MB. Every character is kept: line endings, also where they are mixed, and a byte order mark. A new line gets
   the ending most others have. The Document goes by the file's whole name (`data.csv`); a name without an ending gets `.txt`
-  when it is first saved, and Data gets `.py`. A kind can take other endings too (`opens`), and `*` is any that no kind names.
+  when it is first saved, a Rich Text `.md`, and Data `.py`. A kind can take other endings too (`opens`), and `*` is any that no kind names.
 
 - **Beside a plain file.** What the text of a plain file has no place for is in a second file, named after it with
   `.view.json` at the end: `party.py.view.json`. It is `{ "format": "chimerikal.view", "version": 1, "data": {...} }`, and is there only if there is
@@ -72,7 +73,7 @@ kind has to go on reading what it wrote before (an open point, §6).
 
 A Document may also have the user's own `properties`, in the order they are shown:
 `[{ "name", "type", "value", ... }]`. In `scene`, `scene3d` and `richtext` they are a key of the data, and each shape or object of a scene can have its own. For
-`text` and `dataviz.data` they are in the file beside it (`.view.json`).
+`text`, `markdown` and `dataviz.data` they are in the file beside it (`.view.json`).
 
 | `type` | `value` | More, all optional |
 |---|---|---|
@@ -86,9 +87,15 @@ A Document may also have the user's own `properties`, in the order they are show
 An entry of another shape is kept, and shown only by its name.
 
 - **`text`**: `{ "text": string }` in the app and in the session; its file is that string.
+- **`markdown`**: the same, and the text is Markdown (CommonMark, with tables and `~~strike~~`). What it means is read from it each time and never
+  stored: the headings and pictures among its Items are places in that reading. An edit goes back into the text and changes only the words
+  that differ. A picture that was added is an attachment (§5), by its path in the text: `![Two moons](images/moons-3f2a9c1b0d4e.png)`, or
+  `<img src="…" width="…">` when it has a width.
 - **`richtext`**: `{ "content": [block, ...] }`, in the form ProseMirror writes. A block is
   `{ "type", "attrs"?, "content"? }`:
-  - `paragraph`, `heading` (`attrs.level`, 1 to 6) and `codeblock` hold text; `rule` holds nothing.
+  - `paragraph`, `heading` (`attrs.level`, 1 to 6) and `codeblock` (`attrs.language`) hold text; `rule` holds nothing.
+  - `table` holds `row`s, the first with the names of the columns; a `row` holds `cell`s, as many in each (`attrs.align`: `left`, `center`,
+    `right` or `null`); a `cell` holds what a paragraph does.
   - `quote` holds blocks. `bullets` and `numbers` (`attrs.start`) hold `item`s, and an `item` holds a paragraph, then
     any blocks.
   - Text is `{ "type": "text", "text", "marks"? }`, and `{ "type": "break" }` is a line break. A mark is
@@ -97,7 +104,7 @@ An entry of another shape is kept, and shown only by its name.
   - `{ "type": "image", "attrs": { "src", "alt", "width" } }` is a picture among the text. `src` is an attachment (§5),
     `alt` says what it shows, and `width` is in pixels, or `null` for the picture's own.
 
-  Left out, `level` and `start` are 1, `alt` is empty and `width` is `null`. The app fills them in as it reads the file,
+  Left out, `level` and `start` are 1, `alt` and `language` are empty, and `width` and `align` are `null`. The app fills them in as it reads the file,
   and writes them when the Document is next changed and saved.
 
   A file with a block or mark that is not listed here is kept as it is, and the editor says so instead of showing it.

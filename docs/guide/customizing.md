@@ -17,6 +17,19 @@ Open **Edit › Preferences…**. Changes apply at once, in every window, and Ct
 | **Command Tooltips** | Adds the Command's name to hints, for people writing Plugins |
 | **Resolution Scale** | Makes everything larger or smaller. Desktop app only: in a browser, use its zoom. |
 
+## File Types
+
+Each editor has a box with the endings of the files it opens, such as `.md, .markdown, .txt, *` for the Text Editor. The `*` is
+every other text file. A Plugin's editor is in the list too.
+
+- Type an ending in another box to move it there. It leaves the box it was in.
+- The longest ending wins: `.units.json` in one box goes before `.json` in another.
+- What is open stays as it is. A new choice counts from the next time a file is opened.
+- **Use the Defaults** brings back what the editors chose themselves.
+
+You can also right-click a file in the Outliner and choose **Open .md Files In…** (or whatever it ends in). If an editor cannot
+read a file, it says so and changes nothing.
+
 ## Theme
 
 Choose **Dark** or **Light**. Under **Theme Colours** you can change every colour, with a reset for each. **Export…** saves

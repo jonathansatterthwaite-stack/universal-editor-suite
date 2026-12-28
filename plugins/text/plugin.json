@@ -2,21 +2,25 @@
   "id": "core.text",
   "name": "Text",
   "version": "0.1.0",
-  "apiVersion": "^0.10.26",
-  "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links and images, also as Markdown.",
+  "apiVersion": "^0.10.28",
+  "description": "Text: plain, or Rich Text with headings, lists, quotes, code, links, tables and images, in Markdown files.",
   "main": "src/index.ts",
   "contributes": {
     "editors": [
-      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"], "shows": ["text", "richtext", "*"] }
+      { "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 160, "h": 80 }, "was": ["flow"], "shows": ["markdown", "text", "richtext", "*"] }
     ],
     "documentKinds": [
+      { "id": "markdown", "title": "Rich Text", "extension": ".md", "plain": true, "opens": [".markdown"] },
       { "id": "text", "title": "Text", "extension": ".txt", "plain": true, "opens": ["*"], "was": [{ "id": "text", "extension": ".text.json" }] },
-      { "id": "richtext", "title": "Rich Text", "extension": ".richtext.json", "was": [{ "id": "flow", "extension": ".flow.json" }] }
+      { "id": "richtext", "title": "Rich Text (JSON)", "extension": ".richtext.json", "retired": true, "was": [{ "id": "flow", "extension": ".flow.json" }] }
     ],
     "formats": [
       { "id": "text.plain", "kind": "text", "title": "Plain Text", "extensions": [".txt"], "import": true, "export": true, "print": true },
-      { "id": "richtext.markdown", "kind": "richtext", "title": "Markdown", "extensions": [".md", ".markdown"], "import": true, "export": true },
-      { "id": "richtext.html", "kind": "richtext", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true, "print": true },
+      { "id": "markdown.file", "kind": "markdown", "title": "Markdown", "extensions": [".md", ".markdown"], "import": true, "export": true },
+      { "id": "markdown.html", "kind": "markdown", "title": "HTML", "extensions": [".html", ".htm"], "import": true, "export": true, "print": true },
+      { "id": "markdown.text", "kind": "markdown", "title": "Plain Text", "extensions": [".txt"], "export": true },
+      { "id": "richtext.markdown", "kind": "richtext", "title": "Markdown", "extensions": [".md", ".markdown"], "export": true },
+      { "id": "richtext.html", "kind": "richtext", "title": "HTML", "extensions": [".html", ".htm"], "export": true, "print": true },
       { "id": "richtext.text", "kind": "richtext", "title": "Plain Text", "extensions": [".txt"], "export": true }
     ],
     "commands": [
@@ -25,7 +29,10 @@
       { "id": "text.wrap", "title": "Text: List or Quote" },
       { "id": "text.view", "title": "Text: Formatted, Markdown or Preview", "when": "open.text" },
       { "id": "text.rich", "title": "Text: Make Rich Text", "when": "open.text" },
+      { "id": "text.markdown", "title": "Text: Make It a Markdown File", "when": "open.text" },
       { "id": "text.plain", "title": "Text: Make Plain Text", "when": "open.text" },
+      { "id": "text.set", "title": "Text: Change a Value" },
+      { "id": "text.table", "title": "Text: Table", "when": "open.text" },
       { "id": "text.endings", "title": "Text: Change Line Endings" },
       { "id": "text.link", "title": "Text: Link…", "when": "open.text" },
       { "id": "text.openLink", "title": "Text: Open Link", "when": "open.text" },
@@ -50,7 +57,9 @@
       { "menu": "search", "command": "text.mark", "args": { "mark": "strike" }, "label": "Text: Strikethrough" },
       { "menu": "search", "command": "text.mark", "args": { "mark": "code" }, "label": "Text: Code" },
       { "menu": "search", "command": "text.rich" },
+      { "menu": "search", "command": "text.markdown" },
       { "menu": "search", "command": "text.plain" },
+      { "menu": "search", "command": "text.table", "args": { "do": "insert" }, "label": "Text: Insert Table" },
       { "menu": "search", "command": "text.view", "args": { "as": "formatted" }, "label": "Text: Formatted" },
       { "menu": "search", "command": "text.view", "args": { "as": "markdown" }, "label": "Text: Markdown" },
       { "menu": "search", "command": "text.view", "args": { "as": "preview" }, "label": "Text: Preview" },

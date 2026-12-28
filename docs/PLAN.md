@@ -194,7 +194,7 @@ All of these go through the **command system** (§7.1), so shortcuts and menus a
   "permissions": ["files"],             // shown before installing, checked by the host's services (§6.4)
   "contributes": {
     "editors":       [{ "id": "text", "title": "Text Editor", "regions": [{ "id": "header" }], "minSize": { "w": 120, "h": 60 } }],
-    "documentKinds": [{ "id": "text.file", "title": "Text File", "extension": ".txt", "plain": true }],   // extension: its files in a Project (§8.1); "plain": its files are text, not JSON, and "opens": [".md"] names other endings it takes; "transient": true = not saved with the session
+    "documentKinds": [{ "id": "text.file", "title": "Text File", "extension": ".txt", "plain": true }],   // extension: its files in a Project (§8.1); "plain": its files are text, not JSON, and "opens": [".md"] names other endings it takes; "retired": true: its files open, but New does not offer it; "transient": true = not saved with the session
     "templates":     [{ "id": "text.letter", "kind": "text.file", "title": "Letter" }],              // Documents to start from, under New (§6.2); "open": true = made at a fresh start
     "formats":       [{ "id": "text.md", "kind": "text.file", "title": "Markdown", "extensions": [".md"], "import": true, "export": true }], // files of other apps (§7.10)
     "commands":      [{ "id": "text.save", "title": "Save", "when": "open.text" }],
@@ -375,10 +375,10 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
   - Of a folder, everything in it that can be imported is, up to 500 files, except in folders that start with a dot. One that holds Documents of this app is a Project: the user is told to open it instead.
   - Workspace and theme files can be dropped too.
 - **Files from anywhere are not trusted.** HTML, and Markdown by way of HTML, is read in a document that is never shown: nothing in it runs, and nothing it points to is loaded. Links keep only safe addresses. `plugins/text/test/formats.test.ts` reads thousands of random files.
-- **Formats now:** plain text for a Text; Markdown and HTML for a Rich Text (`plugins/text/src/formats.ts`), which can also be written as plain text.
-  - Pictures go inside the file. In Markdown they are at its end, out of the way of reading. A picture that is not inside an imported file, or beside it, becomes a link to it.
-  - What a Rich Text has no block for yet is kept as text: tables in columns, and the settings (YAML) at the start of a Markdown file.
-  - Markdown has no place for a picture's width, empty paragraphs or the direction of a paragraph, so they are lost there. HTML keeps widths.
+- **Formats now:** plain text for a Text; Markdown and HTML for a Rich Text (`plugins/text/src/formats.ts`), which can also be written as plain text. A Rich Text is itself a Markdown file (§8.3), so a Markdown file without pictures is copied as it is.
+  - Pictures go inside the exported file. In Markdown they are at its end, out of the way of reading. A picture that is not inside an imported file, or beside it, becomes a link to it.
+  - What a Rich Text has no block for is kept as it is written: HTML in a Markdown file, and the settings (YAML) at its start. HTML that is a table for looks is read as what is in it.
+  - Markdown has no place for empty paragraphs or the direction of a paragraph, so they are lost there. A picture's width is written as `<img>`.
 - Both dialogs (the browser's and the system's, through Rust) are one `FileDialogs`, which Workspaces and themes use too.
 - Code: `packages/shell/src/filedialogs.ts`; `data.import` and `data.export` in `shell.tsx`. A plain file (§8.3) is read as its text, brings the settings beside it along, and keeps an ending in its name that is not the usual one of its kind. Not yet: keeping the folders of what was dropped, links from one imported file to another, and dropping a Project folder to open it.
 
@@ -500,7 +500,15 @@ Every built-in editor ships as a plugin in `plugins/`. If a built-in editor need
 
 ### 8.3 Files other programs can use
 
-Agreed with the author on 2026-12-20, in three steps, all built: the Outliner as one tree, plain files, and data as code (§8.1). Next in the same line, not agreed yet: a Markdown file edited formatted ([I30](INTERACTION-REVIEW.md)).
+Agreed with the author on 2026-12-20, in three steps, all built: the Outliner as one tree, plain files, and data as code (§8.1). In the same line, agreed and built on 2026-12-28 ([I30](INTERACTION-REVIEW.md)):
+
+- **A Rich Text is a Markdown file.** Kind `markdown`, plain, `.md` and `.markdown` (`plugins/text/src/markdown.ts`). Its data is its text; the ProseMirror document is read from it (`page.ts`: `pageOf`) and never stored. The old kind `richtext` (JSON) still opens and saves, is `"retired": true` in the manifest so that New does not offer it, and becomes Markdown when the user asks (`text.markdown`).
+- **Writing back** (`rewrite`): the blocks of the new version are compared with those read from the file. Blocks that are the same keep their characters. In one that changed, only the words that differ are replaced, if reading the result gives what was meant; otherwise the block is written anew. Lists that would run into one another get another sign. `page.test.ts` edits this app's own guide at random and checks that nothing else changes.
+- **HTML** that a Rich Text has no word for is a code block, or a small tag in the line, both in the language `<>`. Preview shows what it means, without scripts, and loads nothing from the web.
+- **Pictures** are attachments by their path in the text. The app finds them by the fingerprint in the name (`attachmentsIn`), so pictures the user put there themself are shown and never touched.
+- **File Types** (`packages/shell/src/filetypes.ts`): the defaults come from the manifests (`extension`, `opens`, formats with `opens`, and `shows`). The user's changes are one hidden setting, `app.fileTypes`, so that an ending a Plugin adds later still gets its default. `project.fileType { ending, editor }` changes one; `project.opensIn(path)` says what a file opens in.
+
+Not yet: footnotes, boxes to tick in a list of tasks, and more than one paragraph in a cell.
 
 ## 9. Cross-platform notes
 

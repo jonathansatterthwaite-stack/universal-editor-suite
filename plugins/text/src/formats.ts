@@ -7,9 +7,10 @@
  */
 import type { FormatHost, Json } from '@chimerikal/plugin-api';
 import MarkdownIt from 'markdown-it';
+import type { Token } from 'markdown-it';
 import { MarkdownSerializer, defaultMarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
 import { DOMParser as BlockParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
-import { IMAGE_TYPES, changedBlocks, isAttachment, parse, safeHref, schema } from './model';
+import { FRONT, HTML, IMAGE_TYPES, changedBlocks, isAttachment, parse, safeHref, schema } from './model';
 
 const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -94,24 +95,51 @@ async function bringPictures(dom: Document, host: FormatHost) {
   if (near) host.warn('Images beside a file come along when they are dropped with it, or in the same folder.');
 }
 
-/** Tables of data become text in columns, until a Rich Text can hold grids. One that only lays out a page is left to fall apart. */
-function tablesAsText(dom: Document, host?: FormatHost) {
-  let kept = 0;
-  for (const table of dom.querySelectorAll('table')) {
-    if (table.querySelector('table, ul, ol, pre, blockquote') || table.parentElement?.closest('table')) continue;
-    const rows = [...table.rows].map(r => [...r.cells].map(c => (c.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')));
-    const width = Math.max(0, ...rows.map(r => r.length));
-    if (width < 2 || rows.length < 2) continue;
-    const wide = Array.from({ length: width }, (_, i) => Math.min(60, Math.max(3, ...rows.map(r => r[i]?.length ?? 0))));
-    const line = (cells: string[]) => `| ${wide.map((w, i) => (cells[i] ?? '').padEnd(w)).join(' | ')} |`;
-    const pre = dom.createElement('pre');
-    pre.textContent = [line(rows[0]!), line(wide.map(w => '-'.repeat(w))), ...rows.slice(1).map(line)].join('\n');
-    const caption = table.caption?.textContent?.trim();
-    if (caption) table.before(Object.assign(dom.createElement('p'), { textContent: caption }));
-    table.replaceWith(pre);
-    kept++;
+/**
+ * Tables of data as a Rich Text has them: rows of the same length, and in a cell only text. One that lays out a page, with
+ * lists or other tables in it, is taken apart: what is in its cells stays.
+ */
+function plainTables(dom: Document) {
+  for (const table of [...dom.querySelectorAll('table')].reverse()) {
+    const rows = [...table.rows], put = (...el: Node[]) => table.before(...el);
+    if (table.caption?.textContent?.trim()) put(Object.assign(dom.createElement('p'), { textContent: table.caption.textContent.trim() }));
+    if (table.querySelector('ul, ol, pre, blockquote') || Math.max(0, ...rows.map(r => r.cells.length)) < 2) {
+      for (const c of rows.flatMap(r => [...r.cells])) {
+        const div = dom.createElement('div');
+        div.append(...c.childNodes);
+        put(div);
+      }
+      table.remove();
+      continue;
+    }
+    // A cell over several columns or rows is in the first of them, and the others are empty.
+    const grid: HTMLElement[][] = rows.map(() => []);
+    const empty = () => dom.createElement('td');
+    rows.forEach((r, y) => {
+      let x = 0;
+      for (const c of r.cells) {
+        while (grid[y]![x]) x++;
+        const wide = Math.min(100, Math.max(1, c.colSpan || 1)), high = Math.min(rows.length - y, Math.max(1, c.rowSpan || 1));
+        for (let i = 0; i < high; i++) for (let k = 0; k < wide; k++) grid[y + i]![x + k] = empty();
+        const cell = grid[y]![x]!;
+        cell.setAttribute('align', c.style.textAlign || (c.getAttribute('align') ?? ''));
+        // Paragraphs in one cell become its lines.
+        for (const b of c.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6')) {
+          if (b.nextSibling && (b.parentElement === c ? c.textContent?.trim() : true)) b.after(dom.createElement('br'));
+          b.replaceWith(...b.childNodes);
+        }
+        cell.append(...c.childNodes);
+      }
+    });
+    const wide = Math.max(...grid.map(r => r.length));
+    const now = dom.createElement('table');
+    for (const r of grid) {
+      const tr = dom.createElement('tr');
+      for (let i = 0; i < wide; i++) tr.append(r[i] ?? empty());
+      now.append(tr);
+    }
+    table.replaceWith(now);
   }
-  if (kept) host?.warn(`${many(kept, 'table is', 'tables are')} there as plain text.`);
 }
 
 /** A list item of a Rich Text starts with a paragraph. Give one that starts with something else an empty one, so that it stays where it is. */
@@ -126,28 +154,39 @@ function startItems(dom: Document) {
 
 export async function fromHtml(html: string, host: FormatHost): Promise<Json> {
   const dom = new DOMParser().parseFromString(html, 'text/html');
-  tablesAsText(dom, host);
+  plainTables(dom);
   startItems(dom);
   await bringPictures(dom, host);
   return { content: BlockParser.fromSchema(schema).parse(dom.body).toJSON().content };
 }
 
-const md = new MarkdownIt({ html: true, linkify: true });
-md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
-// Addresses are checked once, when the HTML is read (`safeHref`, `pictureIn`).
-md.validateLink = () => true;
-const normalize = md.normalizeLink;
-md.normalizeLink = url => (/^(data|attachment):/i.test(url) ? url : normalize(url));
+/** A reader of Markdown as GitHub writes it: tables, struck out text, and addresses that are links by themselves. */
+export function reader(): ReturnType<typeof MarkdownIt> {
+  const md = new MarkdownIt({ html: true, linkify: true });
+  md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+  // Addresses are checked once, when the HTML is read (`safeHref`, `pictureIn`).
+  md.validateLink = () => true;
+  const normalize = md.normalizeLink;
+  md.normalizeLink = url => (/^(data|attachment):/i.test(url) ? url : normalize(url));
+  md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, i) => codeHtml(tokens[i]!.content, tokens[i]!.info.trim());
+  return md;
+}
 // The last line break of a code block is not part of the code.
-const code = (text: string) => `<pre><code>${escapeHtml(text.replace(/\n$/, ''))}</code></pre>\n`;
-md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, i) => code(tokens[i]!.content);
+export const codeHtml = (text: string, language = '') => `<pre${language ? ` data-language="${attribute(language)}"` : ''}><code>${escapeHtml(text.replace(/\n$/, ''))}</code></pre>\n`;
+const md = reader();
 
 /** The block of settings some apps put first (YAML) is not Markdown: keep it as it is. */
-const FRONT = /^---\n((?:[\w-]+:.*\n|[ \t]+.*\n|- .*\n|#.*\n)+)---\n/;
-function markdownToHtml(text: string) {
-  const front = FRONT.exec(text);
-  return (front ? code(front[1]!) : '') + md.render(front ? text.slice(front[0].length) : text);
+export const SETTINGS = /^---\n((?:[\w-]+:.*\n|[ \t]+.*\n|- .*\n|#.*\n)+)---(?:\n|$)/;
+export function markdownToHtml(text: string) {
+  const front = SETTINGS.exec(text);
+  return (front ? codeHtml(front[1]!, FRONT) : '') + md.render(front ? text.slice(front[0].length) : text);
 }
+/** What is read from a page of HTML, once its pictures and tables are as a Rich Text has them. */
+export const blocksOf = (dom: Document): PMNode => {
+  plainTables(dom);
+  startItems(dom);
+  return BlockParser.fromSchema(schema).parse(dom.body);
+};
 
 export const readMarkdown = async (file: Blob, host: FormatHost): Promise<Json> => fromHtml(markdownToHtml((await host.text(file)).replace(/\r\n?/g, '\n')), host);
 
@@ -163,7 +202,7 @@ typed.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 typed.disable(['image', 'reference', 'escape', 'entity']);
 export const richOf = (text: string): Json => {
   const dom = new DOMParser().parseFromString(typed.render(text), 'text/html');
-  tablesAsText(dom);
+  plainTables(dom);
   startItems(dom);
   return { content: BlockParser.fromSchema(schema).parse(dom.body).toJSON().content };
 };
@@ -182,6 +221,10 @@ const everyOther = (node: PMNode, parent: PMNode, index: number) => {
   return n % 2 === 1;
 };
 const blank = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && !n.childCount;
+const plainAddress = (href: string, parent: PMNode, i: number) => {
+  const c = parent.maybeChild(i), of = (n: PMNode | null | undefined) => n?.marks.some(m => m.type.name === 'link' && m.attrs.href === href);
+  return !!c?.isText && c.text === href && c.marks.length === 1 && /^https?:[^\s<>]+$/i.test(href) && !of(parent.maybeChild(i + 1)) && !(i && of(parent.child(i - 1)));
+};
 /** Whether an item starts with a list that starts with an empty item: three deep, `- - -` is a line across the page. */
 const hollow = (parent: PMNode) => {
   const list = parent.type.name === 'item' && blank(parent.child(0)) && parent.childCount > 1 ? parent.child(1) : null;
@@ -216,25 +259,44 @@ export function escapeText(text: string, o: { start?: boolean; heading?: boolean
   return o.heading ? t.replace(/(^|\s)(#+\s*)$/, '$1\\$2') : t;
 }
 
-const attribute = (s: string) => escapeHtml(String(s).replace(/\s+/g, ' ')).replace(/"/g, '&quot;');
+export const attribute = (s: string) => escapeHtml(String(s).replace(/\s+/g, ' ')).replace(/"/g, '&quot;');
 
-class Writer extends MarkdownSerializer {
-  /** `pictures`: their addresses by reference. Without it they are written with the references themselves. */
-  constructor(private pictures?: Map<string, string>, readonly used: string[] = []) {
+/** The address of a picture in the text of a file: where it is, seen from the file. */
+export const addressOf = (src: string) => (isAttachment(src) ? src.slice('attachment:'.length).replace(/[\s<>()\\%#?"]/g, encodeURIComponent).replace(/[()]/g, c => (c === '(' ? '%28' : '%29')) : href(src));
+
+export interface Writing {
+  /** The addresses of the pictures by reference, for a file that has them inside. Without it, they are written as the references. */
+  pictures?: Map<string, string>;
+  /** For a file of the Project, with its pictures beside it. */
+  file?: boolean;
+  /** The sign of a bulleted list. The next list gets the other one. */
+  bullet?: string;
+  /** The columns of tables stay under each other. */
+  even?: boolean;
+}
+export class Writer extends MarkdownSerializer {
+  readonly used: string[] = [];
+  private alone = false;
+  constructor(private o: Writing = {}) {
     const ours = defaultMarkdownSerializer;
     super(
       {
         paragraph(s, n) { s.renderInline(n); s.closeBlock(n); },
         heading(s, n) { s.write('#'.repeat(Math.min(6, Math.max(1, n.attrs.level))) + ' '); s.renderInline(n, false); s.closeBlock(n); },
-        codeblock(s, n) {
+        codeblock(s, n, parent) {
+          // HTML of a file, and the settings at its start, are not in a fence.
+          if (n.attrs.language === HTML || (n.attrs.language === FRONT && parent.child(0) === n)) {
+            s.text(n.attrs.language === FRONT ? `---\n${n.textContent}\n---` : n.textContent, false);
+            return s.closeBlock(n);
+          }
           const fence = '`'.repeat(Math.max(3, ...(n.textContent.match(/`+/g) ?? []).map(x => x.length + 1)));
-          s.write(`${fence}\n`);
+          s.write(`${fence}${[HTML, FRONT].includes(n.attrs.language) ? (n.attrs.language === HTML ? 'html' : 'yaml') : n.attrs.language}\n`);
           if (n.textContent) { s.text(n.textContent, false); s.write('\n'); }
           s.write(fence);
           s.closeBlock(n);
         },
         quote(s, n) { s.wrapBlock('> ', null, n, () => s.renderContent(n)); },
-        bullets(s, n, parent, i) { const sign = everyOther(n, parent, i) !== hollow(parent) ? '* ' : '- '; list(s, n, '  ', () => sign); },
+        bullets(s, n, parent, i) { const one = o.bullet ?? '-', sign = everyOther(n, parent, i) !== hollow(parent) ? (one === '*' ? '- ' : '* ') : `${one} `; list(s, n, '  ', () => sign); },
         numbers(s, n, parent, i) {
           const first = Math.min(Math.max(0, Math.trunc(n.attrs.start)), 999_999_999 - n.childCount), sign = everyOther(n, parent, i) ? ') ' : '. ';
           const wide = String(first + n.childCount - 1).length;
@@ -244,14 +306,27 @@ class Writer extends MarkdownSerializer {
         item(s, n) { n.forEach((c, _, i) => { if (i || n.childCount === 1 || !blank(c)) s.render(c, n, i); }); },
         // `- ---` would be one line across the page.
         rule(s, n, parent) { s.write(parent.type.name === 'item' ? '___' : '---'); s.closeBlock(n); },
+        table: (s, n) => {
+          const text = (c: PMNode) => this.serialize(schema.node('row', null, [c])).trim().replace(/\|/g, '\\|');
+          const rows = n.children.map(r => r.children.map(text)), aligns = n.child(0).children.map(c => c.attrs.align as string | null);
+          const count = Math.max(...rows.map(r => r.length));
+          const wide = Array.from({ length: count }, (_, i) => (o.even ? Math.min(60, Math.max(3, ...rows.map(r => r[i]?.length ?? 0))) : 0));
+          const line = (r: string[]) => `| ${wide.map((w, i) => (aligns[i] === 'right' ? (r[i] ?? '').padStart(w) : (r[i] ?? '').padEnd(w))).join(' | ')} |`;
+          const rule = wide.map((w, i) => (a => `${a === 'left' || a === 'center' ? ':' : '-'}${'-'.repeat(Math.max(1, w - 2))}${a === 'right' || a === 'center' ? ':' : '-'}`)(aligns[i]));
+          s.text([line(rows[0]!), line(rule), ...rows.slice(1).map(line)].join('\n'), false);
+          s.closeBlock(n);
+        },
+        cell(s, n) { s.renderInline(n, false); s.closeBlock(n); },
+        html(s, n) { s.text(n.attrs.html, false); },
         image: (s, n) => {
           const alt = escapeText(String(n.attrs.alt).replace(/\s+/g, ' '));
-          if (!this.pictures) {
+          if (!o.pictures) {
+            const src = o.file ? addressOf(n.attrs.src) : n.attrs.src;
             // Markdown has no word for a width, but it may hold HTML.
-            if (!n.attrs.width) return s.write(`![${alt}](<${n.attrs.src}>)`);
-            return s.write(`<img src="${attribute(n.attrs.src)}" alt="${attribute(n.attrs.alt)}" width="${n.attrs.width}">`);
+            if (n.attrs.width) return s.write(`<img src="${attribute(src)}" alt="${attribute(n.attrs.alt)}" width="${n.attrs.width}">`);
+            return s.write(o.file ? `![${alt}](${src})` : `![${alt}](<${src}>)`);
           }
-          const url = this.pictures.get(n.attrs.src);
+          const url = o.pictures.get(n.attrs.src);
           if (!url) return s.write(isAttachment(n.attrs.src) ? alt : `![${alt}](${href(n.attrs.src)})`);
           // The picture itself goes at the end of the file, where it is not in the way of reading.
           let at = this.used.indexOf(url) + 1;
@@ -260,16 +335,19 @@ class Writer extends MarkdownSerializer {
         },
         break(s, n, parent, i) {
           // One at the end shows nothing, and a heading is one line.
-          if (parent.type.name === 'heading') return s.write('<br>');
+          if (parent.type.name === 'heading' || parent.type.name === 'cell') return s.write('<br>');
           for (let k = i + 1; k < parent.childCount; k++) if (parent.child(k).type !== n.type) return s.write('\\\n');
         },
-        text(s, n, parent, at) {
-          const heading = parent.type.name === 'heading';
+        text: (s, n, parent, at) => {
+          if (this.alone) return s.text(n.text!, false);
+          const heading = parent.type.name === 'heading' || parent.type.name === 'cell';
           const start = !heading && (at === 0 || parent.child(at - 1).type.name === 'break');
-          const parts = n.text!.split(ADDRESS);
+          const parts = n.text!.split(ADDRESS), task = start && at === 0 && /^\[[ xX]\] /.test(n.text!);
           parts.forEach((part, i) => {
             const address = i % 2 === 1 && !/(^|\W)_|_(\W|$)/.test(part);
-            s.text(address ? part : escapeText(part, { start: start && i === 0, heading: heading && i === parts.length - 1 && at === parent.childCount - 1 }), false);
+            const said = address ? part : escapeText(part, { start: start && i === 0, heading: heading && i === parts.length - 1 && at === parent.childCount - 1 });
+            // A task in a list: its box is one, not two signs.
+            s.text(task && !i ? said.replace(/^\\\[([ xX])\\\]/, '[$1]') : said, false);
           });
         },
       },
@@ -279,7 +357,12 @@ class Writer extends MarkdownSerializer {
         strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
         underline: { open: '<u>', close: '</u>', mixable: true },
         code: ours.marks.code!,
-        link: { open: '[', close: (_s: MarkdownSerializerState, m) => `](${href(m.attrs.href)})`, mixable: true },
+        link: {
+          // An address that is its own text needs no words beside it.
+          open: (_s, m, parent, i) => ((this.alone = plainAddress(m.attrs.href, parent, i)) ? '<' : '['),
+          close: (_s, m) => (this.alone ? ((this.alone = false), '>') : `](${href(m.attrs.href)})`),
+          mixable: true,
+        },
       },
       { hardBreakNodeName: 'break' },
     );
@@ -288,25 +371,23 @@ class Writer extends MarkdownSerializer {
 
 export async function writeMarkdown(doc: { data: Json }, host: FormatHost): Promise<string> {
   const root = parse(doc.data);
-  const w = new Writer(await picturesOf(root, host));
+  const w = new Writer({ pictures: await picturesOf(root, host), even: true });
   const text = w.serialize(root, { tightLists: true }).trimEnd();
   return `${text}\n${w.used.length ? `\n${w.used.map((url, i) => `[image${i + 1}]: <${url}>`).join('\n')}\n` : ''}`;
 }
 
 // ---- editing a Rich Text as Markdown: the text of the Document itself, with its pictures by reference ----
 
-export const toSource = (doc: PMNode): string => `${new Writer().serialize(doc, { tightLists: true }).trimEnd()}\n`;
+export const toSource = (doc: PMNode): string => `${new Writer({ even: true }).serialize(doc, { tightLists: true }).trimEnd()}\n`;
 
 function readSource(text: string): PMNode {
   const dom = new DOMParser().parseFromString(markdownToHtml(text), 'text/html');
-  tablesAsText(dom);
-  startItems(dom);
   for (const img of dom.querySelectorAll('img')) {
     const src = img.getAttribute('src');
     if (isAttachment(src)) img.setAttribute('data-attachment', src);
     else without(dom, img);
   }
-  return BlockParser.fromSchema(schema).parse(dom.body);
+  return blocksOf(dom);
 }
 
 /**
@@ -328,7 +409,7 @@ export function fromSource(text: string, was: PMNode): PMNode {
 
 /** Where each heading that is not inside something else starts in the text, in order, as in the Document. */
 export function headingsIn(text: string): number[] {
-  const skip = FRONT.exec(text)?.[0].length ?? 0;
+  const skip = SETTINGS.exec(text)?.[0].length ?? 0;
   const starts = [skip];
   for (let i = text.indexOf('\n', skip); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
   return md.parse(text.slice(skip), {}).flatMap(k => (k.type === 'heading_open' && k.level === 0 && k.map ? [starts[k.map[0]]!] : []));
@@ -344,11 +425,15 @@ code { font: .92em ui-monospace, Consolas, monospace; }
 blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }
 li > p { margin: 0; }
 hr { border: 0; border-top: 1px solid #8886; margin: 2em 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { padding: .3em .8em; border: 1px solid #8886; text-align: start; vertical-align: top; }
+th { background: #8882; }
 @media print {
   body { max-width: none; margin: 0; padding: 0; font-size: 11pt; line-height: 1.5; }
   body > :first-child { margin-top: 0; }
   p, li { orphans: 2; widows: 2; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  tr { break-inside: avoid; }
   img { max-height: 90vh; object-fit: contain; break-inside: avoid; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
@@ -360,9 +445,18 @@ export async function writeHtml(doc: { name: string; data: Json }, host: FormatH
   const pictures = await picturesOf(root, host, true);
   const dom = document.implementation.createHTMLDocument();
   const body = DOMSerializer.fromSchema(schema).serializeFragment(root.content, { document: dom }) as DocumentFragment;
+  for (const html of body.querySelectorAll('[data-html]')) html.remove();
+  for (const cell of body.querySelectorAll('table tr:first-child > td')) {
+    const head = dom.createElement('th');
+    for (const { name, value } of cell.attributes) head.setAttribute(name, value);
+    head.append(...cell.childNodes);
+    cell.replaceWith(head);
+  }
   for (const img of body.querySelectorAll('img')) {
-    const url = pictures.get(img.getAttribute('data-attachment') ?? '');
+    const own = img.getAttribute('data-src') ?? '';
+    const url = pictures.get(img.getAttribute('data-attachment') ?? '') ?? (pictureIn(own) ? own : undefined);
     img.removeAttribute('data-attachment');
+    img.removeAttribute('data-src');
     if (url) img.setAttribute('src', url);
     else img.replaceWith(img.getAttribute('alt') ?? '');
   }
@@ -395,6 +489,8 @@ export function plainText(node: PMNode, addresses = false): string {
   const block = (n: PMNode): string => {
     switch (n.type.name) {
       case 'rule': return '----------';
+      // With a tab between the cells: a spreadsheet takes it as they are.
+      case 'table': return n.children.map(r => r.children.map(c => inline(c).replace(/\s*\n\s*/g, ' ')).join('\t')).join('\n');
       case 'quote': return under(blocks(n), '> ', '> ');
       case 'bullets': return n.children.map(i => under(blocks(i), '- ', '  ')).join('\n');
       case 'numbers': return n.children.map((i, k) => { const sign = `${n.attrs.start + k}. `; return under(blocks(i), sign, ' '.repeat(sign.length)); }).join('\n');

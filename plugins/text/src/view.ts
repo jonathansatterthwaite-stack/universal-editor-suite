@@ -9,7 +9,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import type { Step } from 'prosemirror-transform';
 import { imageView, type ImageHost } from './image';
-import { safeHref, schema } from './model';
+import { cellAt, evenRows, newRow, putTable, safeHref, schema } from './model';
 
 const N = schema.nodes;
 
@@ -30,6 +30,48 @@ const tabInCode: Command = (s, d) => {
   d?.(s.tr.insertText('\t').scrollIntoView());
   return true;
 };
+/** To the next cell, or the one before. After the last one comes a new row. */
+const toCell = (by: 1 | -1): Command => (s, d) => {
+  const here = cellAt(s.doc, s.selection.head);
+  if (!here) return false;
+  const { at, table, row, column } = here, wide = table.child(0).childCount, to = row * wide + column + by;
+  if (to < 0) return true;
+  if (to >= table.childCount * wide) {
+    const now = table.copy(table.content.addToEnd(schema.node('row', null, newRow(table))));
+    d?.(putTable(s.tr, at, table, now, table.childCount, 0).scrollIntoView());
+    return true;
+  }
+  let pos = at + 1;
+  for (let i = 0; i < Math.floor(to / wide); i++) pos += table.child(i).nodeSize;
+  const r = table.child(Math.floor(to / wide));
+  for (let i = 0; i < to % wide; i++) pos += r.child(i).nodeSize;
+  // What is in it is selected, as in a spreadsheet: typing takes its place.
+  d?.(s.tr.setSelection(TextSelection.create(s.doc, pos + 2, pos + 2 + r.child(to % wide).content.size)).scrollIntoView());
+  return true;
+};
+/** Enter in a table goes to the cell below, and from the last row out of the table, to write on. */
+const belowCell: Command = (s, d) => {
+  const here = cellAt(s.doc, s.selection.head);
+  if (!here) return false;
+  const { at, table, row, column } = here;
+  if (row + 1 < table.childCount) {
+    let pos = at + 1;
+    for (let i = 0; i <= row; i++) pos += table.child(i).nodeSize;
+    for (let i = 0; i < column; i++) pos += table.child(row + 1).child(i).nodeSize;
+    d?.(s.tr.setSelection(TextSelection.create(s.doc, pos + 2)).scrollIntoView());
+    return true;
+  }
+  const end = at + table.nodeSize, next = s.doc.resolve(end).nodeAfter;
+  if (next?.isTextblock) d?.(s.tr.setSelection(TextSelection.create(s.doc, end + 1)).scrollIntoView());
+  else d?.((tr => tr.setSelection(TextSelection.create(tr.doc, end + 1)).scrollIntoView())(s.tr.insert(end, N.paragraph!.create())));
+  return true;
+};
+/** Down from the last row of a table that ends the Document. */
+const downOutOfTable: Command = (s, d, view) => {
+  const here = s.selection.empty ? cellAt(s.doc, s.selection.head) : undefined;
+  if (!here || here.row < here.table.childCount - 1 || here.at + here.table.nodeSize < s.doc.content.size || (view && !view.endOfTextblock('down'))) return false;
+  return belowCell(s, d);
+};
 const lineBreak: Command = (s, d) => {
   d?.(s.tr.replaceSelectionWith(N.break!.create()).scrollIntoView());
   return true;
@@ -39,6 +81,7 @@ const lineBreak: Command = (s, d) => {
 const found = new PluginKey<DecorationSet>('found');
 
 const plugins = [
+  new Plugin({ appendTransaction: (trs, _old, s) => (trs.some(t => t.docChanged) ? evenRows(s.doc, s.tr) : undefined) }),
   new Plugin<DecorationSet>({
     key: found,
     state: { init: () => DecorationSet.empty, apply: (tr, marks) => (tr.getMeta(found) as DecorationSet | undefined) ?? marks.map(tr.mapping, tr.doc) },
@@ -60,12 +103,12 @@ const plugins = [
     ],
   }),
   keymap({
-    Enter: splitListItem(N.item!),
-    Tab: chainCommands(tabInCode, sinkListItem(N.item!)),
-    'Shift-Tab': liftListItem(N.item!),
+    Enter: chainCommands(belowCell, splitListItem(N.item!)),
+    Tab: chainCommands(tabInCode, toCell(1), sinkListItem(N.item!)),
+    'Shift-Tab': chainCommands(toCell(-1), liftListItem(N.item!)),
     'Shift-Enter': chainCommands(exitCode, lineBreak),
     Backspace: chainCommands(undoInputRule, plainFirst),
-    ArrowDown: downOutOfCode,
+    ArrowDown: chainCommands(downOutOfCode, downOutOfTable),
   }),
   keymap(baseKeymap),
   dropCursor({ color: 'var(--accent)', width: 2, class: 'fl-drop' }),
@@ -73,8 +116,8 @@ const plugins = [
 
 export interface RichView {
   readonly view: EditorView;
-  /** Take in the steps of a Command, so the caret stays where it was in the text. */
-  take(steps: readonly Step[]): void;
+  /** Take in the steps of a Command, so the caret stays where it was in the text, or goes to `caret`. */
+  take(steps: readonly Step[], caret?: { from: number; to: number }): void;
   /** Show another version of the Document, changing only what differs. */
   show(doc: PMNode, cause: string): void;
   /** `locked` may be different now. */
@@ -202,9 +245,10 @@ export function createView(el: HTMLElement, doc: PMNode, on: {
   return {
     view,
     relock: () => view.setProps({ editable: () => !on.locked() }),
-    take(steps) {
+    take(steps, caret) {
       const tr = view.state.tr.setMeta(HOST, true);
       for (const s of steps) tr.step(s);
+      if (caret) tr.setSelection(TextSelection.create(tr.doc, caret.from, caret.to)).scrollIntoView();
       view.dispatch(tr);
     },
     mark(ranges, active) {

@@ -215,12 +215,16 @@ _Avoid_: Data-block, model, asset
 A Document of plain characters, every one kept as it is. It is the base of the **Text Editor**, which shows it as it is written, and what New makes there. Its file is a **Plain file**.
 _Avoid_: Note
 
+**File Types**:
+Which editor opens files with which ending: a panel in Preferences, with a box for each editor. What a Plugin's manifest says is the default, the user's choice goes before it, and the longest ending wins.
+_Avoid_: File association, default app
+
 **Plain file**:
-A file in the Project that holds text and nothing else, such as `.txt`, `.md`, `.csv` or source code. It opens as a Text when the user asks, not with the folder, goes by its whole name, and is saved back exactly.
+A file in the Project that holds text and nothing else, such as `.txt`, `.md`, `.csv` or source code. It opens when the user asks, as the kind its ending says (else a Text), not with the folder, goes by its whole name, and is saved back exactly.
 _Avoid_: Text file Document, raw file
 
 **Rich Text**:
-Text with more to it: headings, formats, lists, quotes, links and pictures, without pages. A Document kind of its own, in the same Text Editor, which shows it **Formatted**, as **Markdown** or as a **Preview**, which is only for reading: three views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
+Text with more to it: headings, formats, lists, tables, quotes, links and pictures, without pages. Its file is Markdown, a **Plain file** (`.md`); until 2026-12-28 it was JSON (`.richtext.json`), which still opens. A Document kind of its own, in the same Text Editor, which shows it **Formatted**, as **Markdown** or as a **Preview**, which is only for reading: three views of one Document. A Text can be made a Rich Text and the other way round; it stays the same Document.
 _Avoid_: Flow (its name until 2026-12-20), word document, article
 
 **Drawing**:

@@ -49,11 +49,11 @@ Built:
 - **Workspaces** as tabs in the top bar, like Blender's: add, rename, reorder,
   delete, import and export them. The app reopens exactly as you left it, and
   you can save your own Default Workspaces or Load Factory Settings.
-- The **Text Editor**, for plain text and for writing: headings, lists, quotes, code, formatting,
+- The **Text Editor**, for plain text and for writing: headings, lists, tables, quotes, code, formatting,
   links and images, with every change in the one Undo history. Its headings and
   images are in the Outliner. Switch to **Markdown** to edit the same text as it is
-  written. Any text file in your folder opens in it too, such as `.md`, `.csv` or code, and is
-  saved back exactly. (Tables are still to come.)
+  written. It is saved as Markdown (`.md`), and only the words you edit change in the file. Any other text file in your folder opens
+  in it too, such as `.csv` or code, and is saved back exactly. **File Types** in Preferences says which editor opens what.
 - **Find and Replace** (Ctrl+F, Ctrl+H) in every editor of text.
 - **Import and export**: Markdown, HTML and plain text, with the pictures inside the file. Drop files or a whole folder on the app to import them, with the pictures beside them. Plugins can add formats.
 - **Print and PDF** (Ctrl+P): Text and Rich Text, on the paper of your choice. The Windows app saves a PDF directly; elsewhere the print dialog does.
@@ -66,7 +66,7 @@ Built:
   motion from formulas, driven by your own sliders.
 - A Tauri 2 desktop window.
 
-Not built yet: tables in Rich Text, and the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.
+Not built yet: the Grid and Page editors. See [docs/SUITE.md](docs/SUITE.md) for the phases.
 
 ## Run it
 

@@ -22,6 +22,8 @@ export interface SelectorDeps {
   onShown(f: () => void): () => void;
   /** The kinds whose file is its text. */
   plain(): string[];
+  /** Its files open, but a new Document is of another kind. */
+  retired(kind: string): boolean;
   /** Whether it can be opened again from its file. */
   canClose(doc: string): boolean;
   run(command: string, args: unknown): unknown;
@@ -41,9 +43,11 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   };
   const root = make('span', 'ck-docsel');
   const kinds = typeof o.kind === 'string' ? [o.kind] : o.kind;
+  /** Those a new one can be. */
+  const offered = kinds.filter(k => !d.retired(k));
   /** The kind of the Document shown, else the one to offer first. */
-  const kind = () => (cur => (cur && d.store.info(cur)?.kind) || kinds[0]!)(d.current());
-  const all = kinds.map(d.title).join(' or ');
+  const kind = () => (cur => (k => (k && !d.retired(k) ? k : offered[0] ?? kinds[0]!))(cur && d.store.info(cur)?.kind))(d.current());
+  const all = (offered.length ? offered : kinds).map(d.title).join(' or ');
   const browse = make('button', 'ck-docsel-browse', `Browse ${all} Documents`);
   browse.type = 'button';
   browse.innerHTML = `${ICON}<span class="chev">▾</span>`;
@@ -56,9 +60,9 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   del.type = 'button';
   // A bin: a cross would say it only closes.
   del.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg>';
-  const newBtn = make('button', 'ck-docsel-new', `New ${d.title(kinds[0]!)}`);
+  const newBtn = make('button', 'ck-docsel-new', `New ${d.title(offered[0] ?? kinds[0]!)}`);
   newBtn.type = 'button';
-  newBtn.textContent = `+ New ${d.title(kinds[0]!)}`;
+  newBtn.textContent = `+ New ${d.title(offered[0] ?? kinds[0]!)}`;
   root.append(browse, name, add, del, newBtn);
   el.append(root);
 
@@ -87,7 +91,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
   };
   function fillBlank() {
     const templates = templatesOf();
-    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${all} is open here.` }), ...kinds.map(k => button(`New ${d.title(k)}`, `A new, empty ${d.title(k)}`, () => create(k))));
+    blank.replaceChildren(Object.assign(doc.createElement('p'), { textContent: `No ${all} is open here.` }), ...offered.map(k => button(`New ${d.title(k)}`, `A new, empty ${d.title(k)}`, () => create(k))));
     if (canImport()) blank.append(button('Import…', `A ${all} from a file of another app`, importFile));
     const row = (says: string, buttons: HTMLElement[]) => {
       if (!buttons.length) return;
@@ -137,7 +141,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
       shown = cur;
     }
     if (info) {
-      add.title = `New ${d.title(info.kind)}`;
+      add.title = `New ${d.title(kind())}`;
       del.title = `Delete this ${d.title(info.kind)} (Undo brings it back)`;
     }
     if (o.empty && !info) {
@@ -156,7 +160,7 @@ export function mountSelector(el: HTMLElement, o: { kind: string | readonly stri
     d.popup(browse, [
       ...shows().flatMap((k): MenuItem[] => (of(k).length ? [{ header: `${d.title(k)} Documents` }, ...of(k).map((x): MenuItem => ({ label: x.name, checked: x.id === cur, run: () => o.pick(x.id) }))] : [])),
       'sep',
-      ...kinds.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
+      ...offered.map((k): MenuItem => ({ label: `New ${d.title(k)}`, run: () => create(k) })),
       { label: 'Duplicate', disabled: !cur, run: () => cur && duplicate(cur) },
       { label: 'Close', disabled: !cur || !d.canClose(cur), run: () => cur && d.run('project.close', { docs: [cur] }) },
       { label: 'Delete', disabled: !cur, run: () => cur && d.run('data.delete', { doc: cur }) },
